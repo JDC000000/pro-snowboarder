@@ -36,7 +36,7 @@ export function heroBot(tricks = true) {
     const w = line[i], d = w.z - z, vz = Math.max(4, s.v[2]), pz = z + Math.max(9, Math.min(24, vz * 0.95)); // the line itself, a second ahead
     const px = d < 11 ? w.x + (terrain.lineX(z + 14) - terrain.lineX(w.z)) : terrain.lineX(pz), Z = d < 11 ? z + 14 : pz;
     inp.steer = steerTo(s, px, Z);
-    if (s.speed > 19 && d > 40) inp.brake = 1;
+    if (s.speed > 19 * (terrain.mountain?.quick || 1) && d > 40) inp.brake = 1;
     const p = tricks && w.plan;
     if (p) {
       const eta = d / vz;
@@ -60,7 +60,7 @@ export function humanBot(rnd, { late = 0.25, wobble = 0.16, tricks = true, help 
     if (s.t > next) { next = s.t + 0.5 + rnd() * 0.6; wob = (rnd() - 0.5) * 2 * wobble; off = (rnd() - 0.5) * 0.24; }
     if (s.mode === 'air') { if (was !== 'air') idea = rnd() < 0.7 ? 1 + Math.floor(rnd() * 6) : 0; was = s.mode; inp.steer = 0; const all = s.airT + s.ttl; if (tricks && idea && all > 0.9 && s.airT > 0.2 && s.ttl > 0.38) { inp.grab = idea; inp.tweak = 1; if (idea % 3 === 0 && s.airT < 0.5) inp.spin = 1; } wait.length = 0; return inp; }
     was = s.mode; if (s.mode !== 'ground') { inp.steer = 0; return inp; }
-    const Z = z + Math.max(10, s.v[2] * 1.0), e = wrap(Math.atan2(X(Z) - s.p[0], Z - z) + wob - Math.atan2(s.v[0], s.v[2])); wait.push([s.t, Math.abs(e) > 0.13 ? -Math.sign(e) * (Math.abs(e) > 0.34 ? 1 : 0.6) : 0, s.speed > max]); while (wait.length > 1 && wait[1][0] <= s.t - late) wait.shift(); key = wait[0][1]; inp.brake = wait[0][2] && !key ? 1 : 0; inp.steer = key; inp.key = key;
+    const Z = z + Math.max(10, s.v[2] * 1.0), e = wrap(Math.atan2(X(Z) - s.p[0], Z - z) + wob - Math.atan2(s.v[0], s.v[2])); wait.push([s.t, Math.abs(e) > 0.13 ? -Math.sign(e) * (Math.abs(e) > 0.34 ? 1 : 0.6) : 0, s.speed > max * (terrain.mountain?.quick || 1)]); while (wait.length > 1 && wait[1][0] <= s.t - late) wait.shift(); key = wait[0][1]; inp.brake = wait[0][2] && !key ? 1 : 0; inp.steer = key; inp.key = key;
     const f = terrain.features.find((q) => /lip|cliff|hip|crevasse/.test(q.type) && q.kind !== 'sidehit' && q.z > z - 1 && Math.abs(X(q.z) - (q.lipX ?? q.x)) < 7), eta = f ? (f.z - z) / Math.max(4, s.v[2]) : 9; if (eta < 0.62 + off && eta > 0.05 + off * 0.4) { inp.crouch = 1; inp.brake = 0; if (key) inp.steer = key * 0.4; }
     if (!inp.steer && !inp.brake && help) { const a = z + 16 + s.speed * 0.7; inp.steer = Math.max(-help, Math.min(help, -1.6 * wrap(Math.atan2(X(a) - s.p[0], a - z) - Math.atan2(s.v[0], s.v[2])))); }
     return inp;

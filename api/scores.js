@@ -1,4 +1,4 @@
-// The shared leaderboard: GET ?m=grouse, or ?m=daily&day=2026-12-25, and POST a score. The rules are in server/table.js; this keeps the boards in one private Vercel Blob store.
+// The shared leaderboard: GET ?m=seymour, or ?m=daily&day=2026-12-25, and POST a score. The rules are in server/table.js; this keeps the boards in one private Vercel Blob store.
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 import { makeTable, WAS } from '../server/table.js';
 

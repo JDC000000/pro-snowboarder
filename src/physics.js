@@ -1,7 +1,7 @@
 // The rider: a point on the snow with a board heading and an edge. Fixed step, plain numbers,
 // no three.js, no clock, no Math.random: Node and Chrome give the same ride.
 // yaw is where the nose points (0 = down the face, + = to the rider's left). steer + = right.
-import { CFG, snowOf, COUSIN, SHIFTY } from './config.js';
+import { CFG, snowAt, COUSIN, SHIFTY } from './config.js';
 import { shape, segAt, pointAt, beside, railById } from './rails.js';
 
 const DEG = Math.PI / 180, PI = Math.PI, TAU = PI * 2;
@@ -12,14 +12,14 @@ const n = [0, 1, 0], n2 = [0, 1, 0]; // scratch
 export const EV = { NONE: 0, TAKEOFF: 1, LAND: 2, BAIL: 3, SLASH: 4, FINISH: 5, RAIL: 6, RAILOFF: 7, RESET: 8, BRUSH: 9 };
 
 export function newRider(terrain, snow) {
-  const { x, z } = terrain.start;
+  const { x, z } = terrain.start, go = terrain.mountain?.gate || 2.5; // gate: how fast the start ramp lets go of him
   return {
-    t: 0, mode: 'ground', p: [x, terrain.height(x, z), z], v: [0, 0, 2.5], q: [0, 0, 0, 1], up: [0, 1, 0],
+    t: 0, mode: 'ground', p: [x, terrain.height(x, z), z], v: [0, 0, go], q: [0, 0, 0, 1], up: [0, 1, 0],
     yaw: 0, edge: 0, crouch: 0, switch: false, slide: 0, slideSide: 1,
     hold: 0, wind: 0, windDir: 0, popLate: 0, stun: 0, align: 0, bailT: 0,
     spinRate: 0, spunTotal: 0, cork: 0, corkT: 0, flip: 0, flipRate: 0, flipLock: 0, sig: null, keyed: 0, goal: null, grab: 0, grabKey: 0, reach: 0, tweak: 0, grabT: 0, airT: 0, ttl: 9, lastSteer: 0, far: 9, late: 0, held: 0, lipY: terrain.height(x, z), bite: 0, biteDir: 0, flipDir: 0, flipEnd: 0,
-    popped: false, lip: [0, 1, 0], windT: 0, spinLock: 0, keep: 0, skid: 0, speed: 2.5, slashT: 0, slashPeak: 0, slashAt: 0, brakeAgo: 99, rest: 0,
-    snow: snowOf(snow),
+    popped: false, lip: [0, 1, 0], windT: 0, spinLock: 0, keep: 0, skid: 0, speed: go, slashT: 0, slashPeak: 0, slashAt: 0, brakeAgo: 99, rest: 0,
+    snow: snowAt(terrain, snow),
     // on a rail: which one, metres along, speed along it, board angle to it, how that angle is changing, where it rests with no key held (in quarter turns)
     railId: null, railType: '', railU: 0, railV: 0, railT: 0, turn: 0, turnV: 0, stay: 0, press: 0, pressOk: 0, keyWas: 0, mute: 0, offLat: 0, offLatV: 0, offY: 0, offYV: 0, wall: 0, wallV: 0, kink: 0, railOn: 0, railFlips: 0, railFlipDir: 0, railSide: 0, railHit: 0, railOffT: -9, onDir: 0, offT: 0, fromRail: null, fromLat: 0, out: 0, outGoal: 0,
     // pump button: how deep in the stroke, seconds into it, speed still to come from it, how long since the last one, its rhythm, its quality for the tape
@@ -325,7 +325,7 @@ function air(s, inp, terrain, dt) {
   s.crouch += ((s.grab ? 0.9 : 0.35) - s.crouch) * Math.min(1, 9 * dt);
   s.edge *= Math.exp(-6 * dt);
 
-  const sp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), k = C.airDrag * sp * dt;
+  const sp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), k = C.airDrag * s.snow.air * sp * dt;
   v[0] -= v[0] * k; v[1] -= v[1] * k + C.g * dt; v[2] -= v[2] * k;
   if (pit && s.popped) v[1] += CARRY * dt; // a jump over a hole hangs a little
   else if (pit && !s.hold) v[1] -= 13 * clamp((ROLL - Math.sqrt(v[0] * v[0] + v[2] * v[2])) / 3, 0, 1) * dt; // rolled off the lip with no jump: only real speed carries across

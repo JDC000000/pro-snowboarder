@@ -10,7 +10,7 @@ import { slabReach, makeSlide, BURY, nearPay } from './slabpath.js';
 import { chaserOf, planHunts, makeHunt, REACH } from './chase.js';
 import { hash01 } from './rng.js';
 import { placePicks, reach } from './picks.js';
-import { drinksOf, takes, gloryBelongs, namedBy, PAY } from './beers.js';
+import { drinksOf, takes, reachOf, NEAR, gloryBelongs, namedBy, PAY } from './beers.js';
 import { medalFor, starMarks } from './goals.js';
 
 const blank = Object.freeze({ steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0 });
@@ -133,11 +133,11 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   const back = (why) => { rec.event('reset', s.t, { x: s.p[0], z: s.p[2], why }); near = null; still = null; wide = null; pit = 0; edgeT = 0; saveAt = s.t + 0.5; };
   function collect() { if (work < 0.3) return; const got = reach(run.picks, s.p); if (got && !rec.events.some((e) => e.type === 'pick' && e.data.id === got.id)) { rec.event('pick', s.t, { id: got.id, of: run.picks.length }); if (!run.found.includes(got.id)) hype.bonus(earn(300, 0.5), s.t, 'reel'); } }
   // ---- beers, joints, the glory beer and the jumps with a name ----
-  const drinks = drinksOf(terrain), pay = (n) => { hype.points += n; return n; }; let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
+  const drinks = drinksOf(terrain), arm = reachOf(terrain), pay = (n) => { hype.points += n; return n; }; let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
   function drink() {
     while (from < drinks.length && drinks[from].z < s.p[2] - 6) from++;
-    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p)) continue; run.taken.add(q); const type = family ? 'beer' : q.type; run[type === 'joint' ? 'joints' : 'beers']++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 0.05)) }); }
-    const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 0.05)) }); }
+    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p, NEAR * arm)) continue; run.taken.add(q); const type = family ? 'beer' : q.type; run[type === 'joint' ? 'joints' : 'beers']++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 0.05)) }); }
+    const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2 * arm)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 0.05)) }); }
   }
   function glorious() { // one stands on the line ahead each time another thousand is passed, never two at once
     const n = Math.floor(hype.points / 1000), g = run.glory; if (n > round) { owed = Math.min(3, owed + n - round); round = n; }

@@ -4,7 +4,7 @@ import { SUN } from './shade.js';
 import * as THREE from 'three';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-// ---- the six zones: each from the true heights of the true place (tools/dem7.py), looking the true way. ----
+// ---- the five zones: each from the true heights of the true place (tools/dem7.py), looking the true way. ----
 // water: height of the sea in the game's metres. city: lights below; cityAt, bridges, ships: at their true places (tools/dem7.py bearing). wood: tree line. sea: how much cloud lies in the valley. stone: colour of the rock. flute: how ribbed the walls are.
 // tusk: a summit to look for [name, x, z]. sees: what stands in the picture, for whoever aims a camera
 const REAL = {

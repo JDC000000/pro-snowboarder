@@ -6,12 +6,12 @@ import { HEIR } from './terrain.js';
 let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }; // the family switch: what the goals call a beer
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each zone is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'x-games': [44000, 29000, 16500, 6000], seymour: [42000, 27000, 16000, 6000], grouse: [42000, 28000, 16000, 6000], callahan: [44000, 27000, 16000, 5000], 'peak-chair': [46000, 28000, 16500, 5000], backcountry: [46000, 28000, 16000, 5000] };
+const PAR = { 'x-games': [47000, 32000, 18500, 6500], seymour: [42000, 27000, 16000, 6000], callahan: [44000, 27000, 16000, 5000], 'peak-chair': [46000, 28000, 16500, 5000], backcountry: [46000, 28000, 16000, 5000] };
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;
 const KINDPAR = { freeride: 'callahan', alaska: 'backcountry', park: 'x-games', trees: 'seymour' };
-export function medalsOf(m) { if (!m || !m.id) return MEDALS; const p = PAR[m.id] || PAR[KINDPAR[m.kind]] || PAR.grouse; return ['platinum', 'gold', 'silver', 'bronze'].map((k, i) => [k, p[i]]); }
+export function medalsOf(m) { if (!m || !m.id) return MEDALS; const p = PAR[m.id] || PAR[KINDPAR[m.kind]] || PAR.seymour; return ['platinum', 'gold', 'silver', 'bronze'].map((k, i) => [k, p[i]]); }
 export const nextMedal = (p, mountain) => { const m = medalsOf(mountain).findLast((q) => p < q[1]); return m ? [m[0][0].toUpperCase() + m[0].slice(1), m[1]] : null; }; // the one still to win
 // Stars: three for everyone to see, counted up from one, and a fourth nobody is told about until they have three. Same sums as the medals they replace.
 export const STARS = { bronze: 1, silver: 2, gold: 3, platinum: 4 };
@@ -87,12 +87,11 @@ export function goal(id) {
 export const SETS = {
   'x-games': [['rail:1', 'grabs:2', 'beers:3'], ['stomp:2', 'reels:2', 'board:1'], ['champagne:1', 'both', 'metres:60'], ['rail:6', 'grab:5:1', 'spin:720'], ['reels:5', 'named:7', 'score:15000']],
   seymour: [['bottom', 'beers:3', 'log:1'], ['named:2', 'reels:2', 'spin:360'], ['champagne:1', 'grabs:3', 'flip'], ['sky:storm', 'glory:3', 'linked:4'], ['reels:5', 'named:5', 'clean']],
-  grouse: [['bottom', 'slash:1', 'grabs:2'], ['method', 'reels:2', 'spin:360'], ['champagne:1', 'beers:6', 'flip'], ['sky:storm', 'both', 'score:12000'], ['reels:5', 'named:4', 'clean']],
   callahan: [['drop:6', 'grabs:2', 'chain'], ['named:2', 'reels:2', 'spin:540'], ['onsnow:ice', 'escape', 'flips:2'], ['sky:night', 'crew:1', 'bank:9000'], ['reels:5', 'named:4', 'clean']],
   'peak-chair': [['bottom', 'beers:3', 'grabs:2'], ['named:3', 'reels:2', 'speed:90'], ['escape', 'drop:15', 'spin:540'], ['sky:night', 'flips:2', 'upright'], ['reels:5', 'named:8', 'score:26000']],
   backcountry: [['bottom', 'slash:1', 'named:1'], ['escape', 'reels:2', 'speed:80'], ['air:2', 'glory:4', 'flip'], ['sky:dawn', 'crew:1', 'upright'], ['reels:5', 'named:6', 'score:24000']],
 };
-const KINDSET = { alaska: 'backcountry', park: 'x-games', trees: 'seymour' }, setsOf = (m) => SETS[m?.id] || SETS[KINDSET[m?.kind]] || SETS.grouse;
+const KINDSET = { alaska: 'backcountry', park: 'x-games', trees: 'seymour' }, setsOf = (m) => SETS[m?.id] || SETS[KINDSET[m?.kind]] || SETS.seymour;
 const DAY = { easy: ['bottom', 'slash:2', 'grab:2:1', 'grab:1:1', 'grabs:2', 'speed:80'], learn: ['chain', 'flip', 'spin:360', 'grab:5:1', 'grab:6:1', 'both', 'stomp:2', 'sig'], hard: ['upright', 'score:12000', 'bank:6000', 'flips:3', 'spin:720', 'linked:5'], alaska: ['beers:5'], park: ['rail:3', 'board:1'], trees: ['near:1', 'log:1'] };
 export function dayGoals(m, date) { let h = 2166136261; for (const c of `${date}goals`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; const pick = (l, k) => l[(h >>> k) % l.length]; return [pick(DAY.easy, 3), pick(DAY[m.kind] ? [...DAY[m.kind], ...DAY.learn.slice(0, 3)] : DAY.learn, 9), pick(DAY.hard, 15)]; }
 export const setAt = (m, page) => { const all = setsOf(m), i = all.findIndex((s) => !s.every((id) => page?.goals?.[id])); return { i: i < 0 ? all.length - 1 : i, of: all.length, all: i < 0 }; };
@@ -105,7 +104,7 @@ export function mend(b) {
   if (!plain(b)) return {}; for (const k of Object.keys(b)) { const p = b[k]; if (k === '__proto__' || !plain(p)) { if (Number.isFinite(p) && p > 0 && k !== '_') b[k] = { best: Math.round(p), goals: {}, ...(WAS[k] && { stars: wonThen(k, p) }) }; else delete b[k]; continue; } if (k === '_') { if (!plain(p.rode)) p.rode = {}; if (!plain(p.badges)) p.badges = {}; if (typeof p.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(p.day)) p.day = null; continue; }
     p.best = Number.isFinite(+p.best) && +p.best > 0 ? Math.round(+p.best) : 0; if (Array.isArray(p.goals)) p.goals = Object.fromEntries(p.goals.filter((g) => typeof g === 'string').map((g) => [g, 1])); else if (!plain(p.goals)) p.goals = {}; if ('reels' in p) p.reels = Array.isArray(p.reels) ? [...new Set(p.reels.filter((n) => Number.isInteger(n) && n >= 0 && n < 5))] : []; if (!('stars' in p) && WAS[k] && p.best) p.stars = wonThen(k, p.best); if ('stars' in p) p.stars = Math.max(0, Math.min(3, p.stars | 0)); } return heirs(b);
 }
-// The six zones took the places of older mountains: each takes over the page of the one before it. Done once, nothing is lost.
+// The five zones took the places of older mountains: each takes over the page of the one before it. Done once, nothing is lost.
 function heirs(b) {
   for (const [old, now] of Object.entries(HEIR)) { if (plain(b[old])) { join(b, { [now]: b[old] }); delete b[old]; } if (b._?.rode?.[old]) { b._.rode[now] = 1; delete b._.rode[old]; } }
   return b;

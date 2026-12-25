@@ -21,7 +21,7 @@ export const FEATS = {
 };
 // Who gets what and when. The first five outfits, three boards and one style are there from the start.
 // 'reels:<mountain>' opens when all five film reels there are found.
-const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:grouse', 7, 'gold', 9, 'reels:x-games', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:callahan', 'rails', 6, 'reels:backcountry', 'gaps', 11, 'reels:seymour', 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:peak-chair', 'medals'] } };
+const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:seymour', 7, 'gold', 9, 'reels:x-games', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:callahan', 'rails', 6, 'reels:backcountry', 'gaps', 11, 13, 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:peak-chair', 'medals'] } };
 const PLACE = Object.fromEntries(MOUNTAINS.map((m) => [m.id, m.name]));
 const feat = (by) => (FEATS[by] || [`Find all five film reels on ${PLACE[by.slice(6)]}`, (c, book) => reelsOf(book, by.slice(6)).length, REELS]);
 export function locks(names) { // { kit: [...], board: [...], style: [...] } → everything that has to be earned

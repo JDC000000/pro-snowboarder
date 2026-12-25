@@ -97,7 +97,7 @@ export const GRABS = ['none', 'method', 'indy', 'tail', 'nose', 'mute', 'stalefi
 // Tap a grab twice and hold the second time: the hand goes for its harder cousin. Shifty is the one with no hands: the board thrown across and brought back.
 export const COUSIN = { 1: 11, 2: 12, 3: 13, 8: 14, 9: 15, 10: 16 }, SHIFTY = 17;
 // What the snow is like. Every number is a share of the packed one, so packed is exactly the ride the tests know.
-const PACKED = { mu: 1, drag: 1, gripMax: 1, gripFlat: 1, gripEdge: 1, edge: 1, brake: 1, skid: 1, pop: 1, legs: 1, compress: 1, clean: 1, hard: 1, wash: 1, deep: 0.35, turnIn: 1 };
+const PACKED = { mu: 1, drag: 1, gripMax: 1, gripFlat: 1, gripEdge: 1, edge: 1, brake: 1, skid: 1, pop: 1, legs: 1, compress: 1, clean: 1, hard: 1, wash: 1, deep: 0.35, turnIn: 1, air: 1 };
 export const SNOWS = [
   { id: 'powder', name: 'Deep powder', about: 'Slow, quiet and soft. Land anything', ...PACKED, mu: 1.5, drag: 1.18, gripMax: 0.85, gripFlat: 0.75, gripEdge: 0.6, edge: 0.72, brake: 0.85, skid: 1.25, pop: 0.94, legs: 1.7, compress: 0.5, clean: 1.45, hard: 1.5, wash: 0.5, deep: 1, turnIn: 1.3 },
   { id: 'packed', name: 'Packed', about: 'A bit of everything', ...PACKED },
@@ -105,6 +105,8 @@ export const SNOWS = [
   { id: 'ice', name: 'Hard and fast', about: 'Quick, loud and slippery. Land it soft', ...PACKED, mu: 0.45, drag: 0.92, gripMax: 0.66, gripFlat: 0.4, gripEdge: 0.4, edge: 1.15, brake: 0.55, skid: 0.6, pop: 1.04, legs: 0.85, compress: 1.2, clean: 0.76, hard: 0.8, wash: 1.6, deep: 0.05 },
 ].map(Object.freeze);
 export const snowOf = (v) => (v && typeof v === 'object' ? v : SNOWS.find((q) => q.id === v) || SNOWS[v ?? 1] || SNOWS[1]);
+// A fast hill (quick in terrain.js: 1.4 is two fifths faster): wax and a hard, rolled surface. Less wind and drag on the snow and in the air, and a landing costs less of the speed.
+export const snowAt = (terrain, v) => { const W = snowOf(v), q = terrain?.mountain?.quick; return q ? { ...W, drag: W.drag / (q * q), air: W.air / (q * q), wash: W.wash * 0.5, compress: W.compress * 0.5, clean: W.clean * 1.15 } : W; };
 const KEY = 'video-part-tune';
 
 export function applyTune(obj) {

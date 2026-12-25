@@ -2,7 +2,7 @@
 import { HEIR } from './terrain.js';
 const TOP = 9999999;
 export const cleanNick = (s) => String(s ?? '').normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 10).toUpperCase(); // plain letters only: it comes from a stranger's address bar
-// '#beat=grouse.31200.sunset.ACE'. The light and the name may be left out. Anything else in it is dropped, anything odd is refused.
+// '#beat=seymour.31200.sunset.ACE'. The light and the name may be left out. Anything else in it is dropped, anything odd is refused.
 export function readBeat(hash, mountains, moods, day = '') {
   const m = /(?:^#|[#&])beat=([a-z0-9-]{1,40})\.(\d{1,7})((?:\.[A-Za-z]{1,16}){0,2})(?:&|$)/.exec(String(hash || '').slice(0, 200)); if (!m) return null; const id = HEIR[m[1]] || m[1], n = m[2], points = Math.min(TOP, parseInt(n, 10)), more = m[3].split('.').filter(Boolean); if (!(points > 0)) return null;
   const daily = /^daily-(\d{4})(\d\d)(\d\d)$/.exec(id), date = daily ? daily.slice(1).join('-') : ''; if (!daily && !mountains.some((q) => q.id === id)) return null; let mood = ''; if (more.length && moods.includes(more[0].toLowerCase())) mood = more.shift().toLowerCase();

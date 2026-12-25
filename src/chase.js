@@ -108,6 +108,7 @@ export function makeYeti(terrain, s, C, { seed = 0, life = 25, zEnd = Infinity }
 export const HABITS = ['cut', 'jump', 'draft', 'weave']; // cuts the corner; jumps when you jump; sits in your track; swings wide and throws snow
 export function makeMates(terrain, s, C, { seed = 0, life = 24, zEnd = Infinity } = {}) {
   const r = (k) => hash01(Math.round(seed * 89 + k * 1123 + 41)), R = rider(terrain, s, C), H = terrain.rim || terrain.height, line = terrain.lineX || (() => s.p[0]), n = 2 + Math.floor(r(1) * 2.99), deal = (k0) => [0, 1, 2, 3].map((v, i) => [r(k0 + i), v]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+  const quick = !!terrain.mountain?.quick; // on a fast hill a small slip is already many metres: they forgive a little more of it
   const data = { kind: 'crew', n, seed: Math.floor(r(2) * 9999), who: deal(110).slice(0, n), habit: deal(120).slice(0, n).map((v) => HABITS[v]), x: s.p[0], z: s.p[2] - 16, tape: [], falls: [], reaches: [], laughs: [] }, first = r(3) > 0.5 ? 1 : -1;
   const pack = Array.from({ length: n }, (_, i) => { const side = i % 2 ? -first : first; let x = s.p[0] + side * (8 + 2.2 * i), z = Math.max(3, s.p[2] - 11 - 2.4 * i - 2 * r(10 + i)); for (let k = 0; k < 9 && (terrain.hitTree(x, -1e6, z, 1.2) || terrain.hole?.(x, z)); k++) x += side * 1.5; return { x, z, y: H(x, z), vx: -side * 1.5, vy: 0, v: Math.max(7, s.v[2] * 1.05), air: false, lean: 0, out: false, how: '', side, back: 3.4 + 1.7 * i + r(50 + i), w: 0.9 + 0.5 * r(60 + i), ph: 6.3 * r(70 + i), quit: 0, hopAt: 0, jumped: false }; });
   const w = { data, kind: 'crew', age: 0, gap: 16, near: 0, close: 99, state: 'on', far: 0, left: n, knocked: 0, laughAt: 1.2, dodged: 0, shook: -9, quitAt: 0, x: s.p[0], turn: -1, turnAt: 3.2, tries: 0, reach: null, level: 0, slow: 0, was: s.mode, how: 'tag' }, H0 = Object.keys(R).filter((k) => typeof R[k] !== 'function'), trail = []; // trail: where he has been, one place a metre
@@ -119,7 +120,7 @@ export function makeMates(terrain, s, C, { seed = 0, life = 24, zEnd = Infinity 
   // A big clean trick and she has to stop and cheer; a wall of snow and she goes over in it. The nearest first. Returns how many.
   w.scare = (most, reach, px, pz, how = 'trick') => { if (w.state !== 'on' || w.age < (how === 'slash' ? 3 : 5) || w.age < w.shook + 2.6) return 0; const near = pack.map((g, i) => [Math.hypot(g.x - px, g.z - pz), g, i]).filter((q) => !q[1].out && q[0] < reach).sort((a, b) => a[0] - b[0]).slice(0, most); for (const [, g, i] of near) drop(g, i, how); w.knocked += near.length; if (near.length) w.shook = w.age; return near.length; };
   w.step = (dt, s, inp, emit, idle = 0) => {
-    w.age += dt; const a = w.age, going = w.state === 'on', px = s.p[0], pz = s.p[2], up = s.p[1] - terrain.height(px, pz); let got = ''; R.look(dt, s, inp, idle, w.gap); const slow = w.slow = c01(R.angry + 2.6 * R.lost + R.doze), now = Math.min(R.v, s.v[2]); let least = 99;
+    w.age += dt; const a = w.age, going = w.state === 'on', px = s.p[0], pz = s.p[2], up = s.p[1] - terrain.height(px, pz); let got = ''; R.look(dt, s, inp, idle, w.gap); const slow = w.slow = c01(R.angry + 2.6 * (quick ? 0.6 : 1) * R.lost + R.doze), now = Math.min(R.v, s.v[2]); let least = 99;
     { const k = Math.floor(pz); if (trail[k] === undefined) trail[k] = px; } const took = s.mode === 'air' && w.was !== 'air'; w.was = s.mode;
     if (going && a > w.turnAt && w.turn < 0 && s.mode !== 'bail') { const c = pack.map((g, i) => i).filter((i) => !pack[i].out); if (c.length) { w.turn = c[(w.tries + data.seed) % c.length]; w.level = 0; } }
     for (let i = 0; i < n; i++) {
@@ -145,7 +146,7 @@ export function makeMates(terrain, s, C, { seed = 0, life = 24, zEnd = Infinity 
         const q = a > 1 && terrain.hitTree(g.x, g.y, g.z, 0.15); if (q) { const e = g.x >= q.x ? 1 : -1; g.x += e * 4 * dt; g.vx = Math.max(Math.abs(g.vx), 2.5) * e; }
         if (mine && going) {
           if (!L) { const ready = Math.abs(gap - 0.3) < 1.7 && Math.abs(g.x - px) < 3.9 && s.mode !== 'bail'; w.level = ready ? w.level + dt : Math.max(0, w.level - dt); if (w.level > (slow > 0.5 ? 0.12 : 0.45) && s.mode === 'ground') { w.reach = { i, t: a }; data.reaches.push({ i, t: a, hit: false }); w.tries++; laugh(i, emit, px, pz); emit('reach', { i, side: Math.sign(g.x - px), in: REACH }); } else if (a > w.turnAt + 7) { w.turn = -1; w.turnAt = a + 0.5; w.tries++; } }
-          else { const u = (a - L.t) / REACH, on = Math.abs(gap) < 1.7 && Math.abs(g.x - px) < mix(0.95, 1.4, slow) && up < 1.1 && Math.abs(g.y - s.p[1]) < 1.6; if (u > 0.55 && on && s.mode !== 'done') { data.reaches.at(-1).hit = true; got = 'caught'; }
+          else { const u = (a - L.t) / REACH, on = Math.abs(gap) < 1.7 && Math.abs(g.x - px) < mix(quick ? 0.72 : 0.95, 1.4, slow) && up < 1.1 && Math.abs(g.y - s.p[1]) < 1.6; if (u > 0.55 && on && s.mode !== 'done') { data.reaches.at(-1).hit = true; got = 'caught'; }
             else if (u >= 1) { w.reach = null; w.turn = -1; w.turnAt = a + 2.2 + 1.8 * r(200 + w.tries) - 1.2 * slow; w.dodged++; if (s.mode !== 'bail') emit('dodged', { by: 'crew', jumped: up > 0.4 }); } }
         }
       }
