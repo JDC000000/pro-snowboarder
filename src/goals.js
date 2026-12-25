@@ -3,9 +3,10 @@ import { F } from './recorder.js';
 import { SHIFTY } from './config.js';
 import { keepReels, caught } from './picks.js';
 import { HEIR } from './terrain.js';
+let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }; // the family switch: what the goals call a beer
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each zone is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'x-games': [44000, 29000, 16500, 6000], seymour: [42000, 27000, 16000, 6000], grouse: [42000, 28000, 15500, 6000], callahan: [44000, 27000, 16000, 5000], 'peak-chair': [46000, 28000, 16500, 5000], backcountry: [46000, 28000, 15000, 5000] };
+const PAR = { 'x-games': [44000, 29000, 16500, 6000], seymour: [42000, 27000, 16000, 6000], grouse: [42000, 28000, 16000, 6000], callahan: [44000, 27000, 16000, 5000], 'peak-chair': [46000, 28000, 16500, 5000], backcountry: [46000, 28000, 16000, 5000] };
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;
@@ -64,11 +65,11 @@ const KINDS = {
   linked: [(k) => `Link ${n(+k)} tricks in one chain`, (r, f, k) => r.hype.longest >= +k],
   bank: [(p) => `Bank ${big(p)} in one chain`, (r, f, p) => r.hype.best >= +p],
   reels: [(k) => (k > 4 ? 'Find all five film reels' : `Find ${many(+k, 'film reel')}`), (r, f, k) => new Set([...(r.found || []), ...caught(r)]).size >= +k],
-  beers: [(k) => `Pick up ${n(+k)} beers in one ride`, (r, f, k) => f.beers >= +k],
-  glory: [(k) => `Drink ${n(+k)} glory beers in one ride`, (r, f, k) => f.glory >= +k],
+  beers: [(k) => `Pick up ${n(+k)} ${root}beers in one ride`, (r, f, k) => f.beers >= +k],
+  glory: [(k) => `Drink ${n(+k)} glory ${root}beers in one ride`, (r, f, k) => f.glory >= +k],
   named: [(k) => (k > 1 ? `Land ${n(+k)} named jumps in one ride` : 'Land a named jump'), (r, f, k) => f.named.length >= +k],
   crew: [() => 'Shake off the beach crew', (r, f) => f.shaken > 0],
-  champagne: [() => 'Jump through the champagne', (r, f) => f.champagne > 0],
+  champagne: [() => (root ? 'Jump through the waterfall' : 'Jump through the champagne'), (r, f) => f.champagne > 0],
   score: [(p) => `Score ${big(p)} points`, (r, f, p) => r.hype.points >= +p],
   speed: [(k) => `Go faster than ${k} km/h`, (r, f, k) => r.topSpeed * 3.6 > +k],
   bottom: [() => 'Ride to the bottom', home],
@@ -80,7 +81,7 @@ const KINDS = {
 const OLD = { method: 'grab:1:1', chain: 'linked:3', escape: ['Outrun the avalanche', (r) => r.escaped && (r.worked ?? 9) > 3], flip: ['Land a backflip', (r, f) => f.tricks.some((t) => t.flips && t.flipDir < 0)], spin: 'spin:540', clean: ['Top to bottom, no falls, no rewinds', (r) => home(r) && !r.stats.bails && !r.rewinds], sig: ['Land your signature trick', (r, f) => f.tricks.some((t) => t.sig)], fast: 'speed:100', points: 'bank:5000' };
 export function goal(id) {
   const old = OLD[id]; if (Array.isArray(old)) return { id, text: old[0], met: (r) => !!old[1](r, facts(r)) };
-  const [k, ...p] = (old || id).split(':'), K = KINDS[k]; if (!K) throw new Error(`no goal called ${id}`); return { id, text: K[0](...p), met: (r) => !!K[1](r, facts(r), ...p) };
+  const [k, ...p] = (old || id).split(':'), K = KINDS[k]; if (!K) throw new Error(`no goal called ${id}`); return { id, get text() { return K[0](...p); }, met: (r) => !!K[1](r, facts(r), ...p) };
 }
 // Each row is one set: an easy one, one that teaches something, a hard one. Finish the set and the next opens.
 export const SETS = {

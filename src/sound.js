@@ -172,9 +172,9 @@ export function makeSound({ ctx: given = null } = {}) {
   }
   function follow() { // the music listens to the ride. Only the made songs go dull in the air: a recording of a band just sounds broken
     if (!ctx) return; const { air, hype, paused, down } = st, hot = clamp(st.chase), danger = Math.max(st.danger, hot * 0.9), sl = clamp((1 - st.slow) / 0.6), ch = 1 - Math.exp(-Math.max(0, st.chain) / 3), code = !!playing?.s.made, up = clamp(air); const m = music;
-    const open = down ? 330 : paused ? 480 : code ? 20000 * (420 / 20000) ** (up * (0.82 + 0.18 * sl)) : 20000 * (1 - 0.4 * up), fast = !down && !paused && up < 0.3 ? 0.022 : down ? 0.3 : 0.16;
-    to(m.f1.frequency, open, fast); to(m.f2.frequency, Math.min(20000, open * 1.25), fast); to(m.level.gain, 0.45 * (down ? 0.42 : paused ? 0.36 : (1 - (code ? 0.55 : 0.15) * up) * (1 + 0.12 * hype + 0.08 * ch) * (1 - 0.42 * hot) * (1 - 0.72 * hush)), hush ? 0.05 : fast);
-    to(m.send.gain, down ? 0.35 : paused ? 0.2 : (code ? 0.42 : 0.10) * up, up > 0.3 ? 0.2 : 0.09); to(m.sheen.gain, (code ? -1.5 : 0) + 3 * hype + 1.5 * ch, 0.25); to(m.drive.gain, 0.02 + 0.12 * hype + 0.06 * ch + 0.10 * hot, 0.25);
+    const open = down ? 330 : paused ? 20000 : code ? 20000 * (420 / 20000) ** (up * (0.82 + 0.18 * sl)) : 20000 * (1 - 0.4 * up), fast = !down && !paused && up < 0.3 ? 0.022 : down ? 0.3 : 0.16;
+    to(m.f1.frequency, open, fast); to(m.f2.frequency, Math.min(20000, open * 1.25), fast); to(m.level.gain, 0.45 * (down ? 0.42 : paused ? 0.62 : (1 - (code ? 0.55 : 0.15) * up) * (1 + 0.12 * hype + 0.08 * ch) * (1 - 0.42 * hot) * (1 - 0.72 * hush)), hush ? 0.05 : fast);
+    to(m.send.gain, down ? 0.35 : paused ? 0 : (code ? 0.42 : 0.10) * up, up > 0.3 ? 0.2 : 0.09); to(m.sheen.gain, (code ? -1.5 : 0) + 3 * hype + 1.5 * ch, 0.25); to(m.drive.gain, 0.02 + 0.12 * hype + 0.06 * ch + 0.10 * hot, 0.25);
     if (playing?.src) to(playing.src.playbackRate, down ? 0.32 : code ? 1 - 0.055 * sl : 1, down ? 0.3 : 0.12);
     const d = paused ? danger * 0.25 : danger; to(N.rG.gain, d * (0.25 + 0.75 * d) * 0.62, 0.3); to(N.ten.gain, d * d * 0.2, 0.4); to(N.tf.frequency, 160 + 520 * d, 0.4); { const q = paused || down ? 0 : hot; to(N.rushG.gain, q * q * 0.34, 0.2); to(N.rush.frequency, 260 + 2600 * q * q, 0.25); }
   }

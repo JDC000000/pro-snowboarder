@@ -1,6 +1,5 @@
-# Washed: Weekends in Whistler
+# Jon Cartwright's Washed: Weekends in Whistler
 
-Jon Cartwright, Pro Snowboarder.
 
 A snowboard game that runs in the browser. Six zones, from a park to double black: ride the jumps, hold your grabs, collect the beers, and stay ahead of the beach crew, the avalanche and now and then the yeti. A Family switch on the first page hides the beers, joints and swimwear. Everyone in the game is invented and an adult. Zone and jump names are a fond nod to real places; the game is not connected with any resort, event or brand. Plain JavaScript modules and three.js, no build step.
 

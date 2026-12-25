@@ -16,7 +16,7 @@ import { medalFor, starMarks } from './goals.js';
 const blank = Object.freeze({ steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0 });
 const WAIT = 75; // whoever is still above the slide after this long is met by it anyway
 const GAP = 1.4; // a rewind goes to the last calm moment at least this long before the trouble
-export function makeRun(terrain, { goofy = false, slab = false, snow, found = [], kind = 0, tryNo = 0, chaser = slab, family = false } = {}) { // chaser: whether the crew and the yeti may come too. family: no joints on the hill // kind 1: the first slide of a player's life. tryNo: how many times this mountain has been ridden, so the slide is not the same twice
+export function makeRun(terrain, { goofy = false, slab = false, snow, found = [], kind = 0, tryNo = 0, chaser = slab, family = false } = {}) { // chaser: whether the crew and the yeti may come too. family: every joint is a root beer worth the same // kind 1: the first slide of a player's life. tryNo: how many times this mountain has been ridden, so the slide is not the same twice
   const s = newRider(terrain, snow), rec = makeRecorder(), watch = makeTrickWatch(), tricks = [];
   const stats = { ground: 0, fast: 0, slow: 0, stops: 0, slashes: 0, bails: 0, down: 0, turned: 0 };
   const quickEnough = terrain.mountain?.kind === 'park' ? 8 : 12; // a park is ridden slower
@@ -133,23 +133,24 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   const back = (why) => { rec.event('reset', s.t, { x: s.p[0], z: s.p[2], why }); near = null; still = null; wide = null; pit = 0; edgeT = 0; saveAt = s.t + 0.5; };
   function collect() { if (work < 0.3) return; const got = reach(run.picks, s.p); if (got && !rec.events.some((e) => e.type === 'pick' && e.data.id === got.id)) { rec.event('pick', s.t, { id: got.id, of: run.picks.length }); if (!run.found.includes(got.id)) hype.bonus(earn(300, 0.5), s.t, 'reel'); } }
   // ---- beers, joints, the glory beer and the jumps with a name ----
-  const drinks = drinksOf(terrain, family), pay = (n) => { hype.points += n; return n; }; let from = 0, round = 0, wants = 0, up = null; // from: the first one still ahead. round: thousands passed. wants: since when one is owed. up: where the last take-off was
+  const drinks = drinksOf(terrain), pay = (n) => { hype.points += n; return n; }; let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
   function drink() {
     while (from < drinks.length && drinks[from].z < s.p[2] - 6) from++;
-    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p)) continue; run.taken.add(q); run[q.type === 'joint' ? 'joints' : 'beers']++; rec.event(q.type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 0.05)) }); }
-    const g = run.glory; if (g && !g.taken && takes(g, s.p)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 0.05)) }); }
+    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p)) continue; run.taken.add(q); const type = family ? 'beer' : q.type; run[type === 'joint' ? 'joints' : 'beers']++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 0.05)) }); }
+    const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 0.05)) }); }
   }
   function glorious() { // one stands on the line ahead each time another thousand is passed, never two at once
-    const n = Math.floor(hype.points / 1000), g = run.glory; if (n > round) { round = n; wants = s.t; }
+    const n = Math.floor(hype.points / 1000), g = run.glory; if (n > round) { owed = Math.min(3, owed + n - round); round = n; }
     if (g && (g.taken ? s.t > g.t1 + 0.8 : s.p[2] > g.z + 9)) { if (!g.taken) rec.event('gloryGone', s.t, { n: g.id }); run.glory = null; }
-    if (k % 6 === 0 && s.mode === 'ground') passed();
-    if (!wants || run.glory || k % 12 || s.mode !== 'ground' && s.mode !== 'air' || s.mode === 'air' && s.ttl > 0.5) return; if (alive() || s.t > wants + 12 || run.finished) { if (!alive()) wants = 0; return; }
-    const p = gloryBelongs(terrain, s, dice + round); if (!p) return; wants = 0; run.glory = { id: round, ...p, t0: s.t, taken: false }; rec.event('glory', s.t, { n: round, ...p });
+    falls(); if (k % 6 === 0 && s.mode === 'ground') passed();
+    if (!owed || run.glory || k % 12 || s.mode !== 'ground' && s.mode !== 'air' || s.mode === 'air' && s.ttl > 0.5) return; if (alive() || run.finished) return;
+    const p = gloryBelongs(terrain, s, dice + round); if (!p) return; owed--; run.glory = { id: round, ...p, t0: s.t, taken: false }; rec.event('glory', s.t, { n: round, ...p });
   }
   function call(q, k) { if (!q || rec.events.some((e) => e.type === 'named' && e.data.name === q.name)) return; rec.event('named', s.t, { name: q.name, points: pay(earn(PAY.named * k, 1)) }); }
   function named(result) { const at = up; up = null; if (at && result !== 'bail' && s.airT > 0.5) call(namedBy(terrain, at, s.p), result === 'clean' ? 1 : 0.6); }
+  function falls() { for (const q of terrain.scenes || []) if (q.type === 'champagne' && s.p[2] >= q.z && s.p[2] < q.z + 3 && Math.abs(s.p[0] - q.x) < 5) call({ name: 'Champagne Falls' }, 1); }
   function passed() { for (const q of terrain.named || []) { const end = q.z + Math.max(8, q.len || 0) + 4; if (!/lip|cliff|hip/.test(q.type) && s.p[2] > end && s.p[2] < end + 24 && Math.abs(s.p[0] - q.x) < (q.wide || 10) + 14 && s.t - fellAt > 4) call(q, 0.6); } } // a pipe or a row of bumps is ridden, not jumped
-  const sober = (q) => { run.taken = new Set(q.taken); run.beers = q.beers; run.joints = q.joints; run.glories = q.glories; run.glory = q.glory && { ...q.glory }; ({ from, round, wants } = q); up = null; }; // wound back: what was drunk since then stands there again
+  const sober = (q) => { run.taken = new Set(q.taken); run.beers = q.beers; run.joints = q.joints; run.glories = q.glories; run.glory = q.glory && { ...q.glory }; ({ from, round, owed } = q); up = null; }; // wound back: what was drunk since then stands there again
   // Nobody stays stuck: in a hole, going nowhere, or riding along the edge of the map, the rider is set back on the line.
   function rescue(inp) {
     if (s.mode !== 'ground' || s.p[2] > terrain.finishZ - 14) { if (s.mode === 'done' || s.mode === 'air' && s.airT > 0.9 || s.mode === 'rail') { still = null; wide = null; pit = 0; } return; } const b = terrain.bounds, x = s.p[0], z = s.p[2];
@@ -173,7 +174,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     if ((on || air) && !near && s.speed > 11 && s.t - nearAt > 1.4) { const q = terrain.hitTree(s.p[0], s.p[1], s.p[2], 1.1); if (q && !gone.includes(q)) { near = q; nearAt = s.t; } }
     if (on && s.speed > 27.8) { quick += 0.05; if (quick > 1.5 && s.t > quickAt) { hype.bonus(earn(250, 4), s.t, 'speed'); quickAt = s.t + 12; quick = 0; } } else if (on) quick = 0;
   }
-  const snap = () => ({ taken: [...run.taken], beers: run.beers, joints: run.joints, glories: run.glories, glory: run.glory && { ...run.glory }, from, round, wants, work, medal, atSlab, hunts, atHunt, pack, packed: pack?.save(), s: structuredClone(s), count: rec.count, events: rec.events.length, tricks: tricks.length, stats: { ...stats }, k, top, topAt, stopped, slid, slide: slide?.save(), escaped: run.escaped, hype: hype.save() });
+  const snap = () => ({ taken: [...run.taken], beers: run.beers, joints: run.joints, glories: run.glories, glory: run.glory && { ...run.glory }, from, round, owed, work, medal, atSlab, hunts, atHunt, pack, packed: pack?.save(), s: structuredClone(s), count: rec.count, events: rec.events.length, tricks: tricks.length, stats: { ...stats }, k, top, topAt, stopped, slid, slide: slide?.save(), escaped: run.escaped, hype: hype.save() });
   return run;
 }
 

@@ -8,7 +8,7 @@ import { makeDust } from './beasts.js';
 import { LOOK, AIR_GLSL } from './shade.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), sin = Math.sin, cos = Math.cos, mix = (a, b, k) => a + (b - a) * k, TAU = 6.28319;
-const NAMES = ['crew1', 'crew2', 'crew3', 'crew4'], FAR = 15, REST = ['laugh', 'wave', 'point', 'stand'], TAIL = 14; // FAR: from here the light body does. TAIL: seconds they stand about after it is over
+const NAMES = ['crew1', 'crew2', 'crew3', 'crew4'], FAR = 24, REST = ['laugh', 'wave', 'point', 'stand'], TAIL = 14; // FAR: from here the light body does. TAIL: seconds they stand about after it is over
 
 export function makeCrew(scene, terrain, people, { family = false, low = false, sunAt = null } = {}) {
   if (!chaserOf(terrain.mountain) || chaserOf(terrain.mountain) === 'yeti') return { update() {}, dispose() {}, people: [] };
@@ -27,6 +27,7 @@ export function makeCrew(scene, terrain, people, { family = false, low = false, 
 
   function mate(e, i, t, eye, rec) {
     const D = e.data, age = t - e.t, c = cast[D.who[i]], p = c.p, r = (k) => hash01(D.seed + i * 71 + k), g = mateAt(D, i, age, o), side = r(2) > 0.5 && D.n > 2 || i % 2 ? -1 : 1, root = p.root, B = p.bones;
+    { const s = i % 2 ? 1 : -1, dx = (g.x - eye.x) * s, dz = g.z - eye.z, k = Math.exp(-dz * dz / 10) * smooth(-3.6, -1.6, dx); g.x += s * Math.max(0, 2.3 - dx) * k; } // she goes round the camera, never through it
     const halt = halts(e)[i], still = age - halt, gone = D.end !== undefined ? age - D.end : 0, away = Math.hypot(g.x - eye.x, g.y - eye.y, g.z - eye.z); if (gone > TAIL || away < 1.7 || age < 0.02 && !D.tape.length) { root.visible = false; return; }
     root.visible = true; p.light(low || away > FAR);
     const out = g.out ? age - g.out.t : -1, over = out >= 0 && g.out.how !== 'trick', ground = terrain.height(g.x, g.z), high = Math.max(0, g.y - ground), air = smooth(0.08, 0.45, high) * (over ? 0 : 1), v = Math.max(0, g.speed), up = g.out && g.out.how !== 'trick' ? smooth(1.05, 1.55, age - g.out.t) : still > 0 ? smooth(0, 0.55, still) : 0, lap = age * (0.9 + 0.2 * r(3)) + r(4) * 9; // lap: her own clock, so no two move as one

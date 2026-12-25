@@ -12,13 +12,14 @@ export function planHunts(who, { slabZ = Infinity, finishZ = 1400, dice = 0, yet
   if (!who) return []; const r = (k) => hash01(Math.round(dice * 53 + k * 977 + 5)), end = Math.min(slabZ - 65, finishZ - 220), z = 165 + 80 * r(1);
   if (who === 'yeti') return [{ kind: 'yeti', z, life: 25, zEnd: end }];
   const half = z + (end - z) * 0.46; if (yeti && r(2) < 0.34) return [{ kind: 'crew', z: 120 + 20 * r(1), life: 15, zEnd: half - 40 }, { kind: 'yeti', z: half, life: 17, zEnd: end }];
-  return end - z > 640 ? [{ kind: 'crew', z, life: 22, zEnd: z + 420 }, { kind: 'crew', z: z + 540 + 50 * r(3), life: 20, zEnd: end }] : [{ kind: 'crew', z, life: 24, zEnd: end }]; // on a hill with no slide they come back for more
+  return end - z > 640 ? [{ kind: 'crew', z, life: 22, zEnd: z + 420 }, { kind: 'crew', z: Math.min(z + 610 + 50 * r(3), end - 190), life: 20, zEnd: end }] : [{ kind: 'crew', z, life: 24, zEnd: end }]; // on a hill with no slide they come back for more
 }
 export const huntEvents = (rec, t = Infinity) => (rec?.events || []).filter((e) => e.type === 'chaser' && e.data?.kind && e.t <= t);
 export function huntAt(rec, t) { const E = rec?.events; if (E) for (let i = E.length - 1; i >= 0; i--) if (E[i].type === 'chaser' && E[i].data?.kind && E[i].t <= t) return E[i]; return null; }
 
 // ---- reading the tape ----
-const at = (T, w, age, k, o) => { const n = T.length / w; if (!n) return 0; const q = Math.max(0, Math.min(n - 1, age / TAPE)), i = Math.min(n - 1, Math.floor(q)), j = Math.min(n - 1, i + 1); return T[i * w + k + (o || 0)] * (1 - q + i) + T[j * w + k + (o || 0)] * (q - i); };
+// Past the last mark, while the tape is still being written, everyone goes on the way they were going.
+const at = (T, w, age, k, o) => { const n = T.length / w; if (!n) return 0; const u = age / TAPE; if (u > n - 1 && n > 1) { const z = (n - 1) * w + k + (o || 0), b = T[z]; return b + (b - T[z - w]) * Math.min(1, u - n + 1); } const q = Math.max(0, Math.min(n - 1, u)), i = Math.min(n - 1, Math.floor(q)), j = Math.min(n - 1, i + 1); return T[i * w + k + (o || 0)] * (1 - q + i) + T[j * w + k + (o || 0)] * (q - i); };
 export const Y = 5; // x, y, z, speed, stride
 export function yetiAt(D, age, o) {
   const T = D.tape; o.age = age; o.x = at(T, Y, age, 0); o.y = at(T, Y, age, 1); o.z = at(T, Y, age, 2); o.speed = at(T, Y, age, 3); o.stride = at(T, Y, age, 4);
@@ -108,7 +109,7 @@ export const HABITS = ['cut', 'jump', 'draft', 'weave']; // cuts the corner; jum
 export function makeMates(terrain, s, C, { seed = 0, life = 24, zEnd = Infinity } = {}) {
   const r = (k) => hash01(Math.round(seed * 89 + k * 1123 + 41)), R = rider(terrain, s, C), H = terrain.rim || terrain.height, line = terrain.lineX || (() => s.p[0]), n = 2 + Math.floor(r(1) * 2.99), deal = (k0) => [0, 1, 2, 3].map((v, i) => [r(k0 + i), v]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
   const data = { kind: 'crew', n, seed: Math.floor(r(2) * 9999), who: deal(110).slice(0, n), habit: deal(120).slice(0, n).map((v) => HABITS[v]), x: s.p[0], z: s.p[2] - 16, tape: [], falls: [], reaches: [], laughs: [] }, first = r(3) > 0.5 ? 1 : -1;
-  const pack = Array.from({ length: n }, (_, i) => { const side = i % 2 ? -first : first; let x = s.p[0] + side * (8 + 2.2 * i), z = Math.max(3, s.p[2] - 13 - 3.4 * i - 3 * r(10 + i)); for (let k = 0; k < 9 && (terrain.hitTree(x, -1e6, z, 1.2) || terrain.hole?.(x, z)); k++) x += side * 1.5; return { x, z, y: H(x, z), vx: -side * 1.5, vy: 0, v: Math.max(7, s.v[2] * 1.05), air: false, lean: 0, out: false, how: '', side, back: 3.4 + 1.7 * i + r(50 + i), w: 0.9 + 0.5 * r(60 + i), ph: 6.3 * r(70 + i), quit: 0, hopAt: 0, jumped: false }; });
+  const pack = Array.from({ length: n }, (_, i) => { const side = i % 2 ? -first : first; let x = s.p[0] + side * (8 + 2.2 * i), z = Math.max(3, s.p[2] - 11 - 2.4 * i - 2 * r(10 + i)); for (let k = 0; k < 9 && (terrain.hitTree(x, -1e6, z, 1.2) || terrain.hole?.(x, z)); k++) x += side * 1.5; return { x, z, y: H(x, z), vx: -side * 1.5, vy: 0, v: Math.max(7, s.v[2] * 1.05), air: false, lean: 0, out: false, how: '', side, back: 3.4 + 1.7 * i + r(50 + i), w: 0.9 + 0.5 * r(60 + i), ph: 6.3 * r(70 + i), quit: 0, hopAt: 0, jumped: false }; });
   const w = { data, kind: 'crew', age: 0, gap: 16, near: 0, close: 99, state: 'on', far: 0, left: n, knocked: 0, laughAt: 1.2, dodged: 0, shook: -9, quitAt: 0, x: s.p[0], turn: -1, turnAt: 3.2, tries: 0, reach: null, level: 0, slow: 0, was: s.mode, how: 'tag' }, H0 = Object.keys(R).filter((k) => typeof R[k] !== 'function'), trail = []; // trail: where he has been, one place a metre
   const sofas = (terrain.scenes || []).filter((q) => /sofa|cheer|mushrooms/.test(q.type)), gates = (terrain.scenes || []).filter((q) => q.type === 'champagne'), bars = terrain.rails || [], laugh = (i, emit, px, pz) => { data.laughs.push({ i, t: w.age }); emit('cackle', { gap: pz - pack[i].z, side: Math.sign(pack[i].x - px), n: w.left }); };
   w.note = (what) => { R.angry = Math.min(1, R.angry + ({ sketchy: 0.45, bail: 1 }[what] || 0)); };

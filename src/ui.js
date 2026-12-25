@@ -82,7 +82,7 @@ export function makeHud(names) {
       set('hg', Math.round(gap), (v) => near(e, c.kind, v)); set('hj', c.leap ? 'Jump' : '', (v) => { e.lastElementChild.textContent = v; }); set('hn', !!c.leap || gap < 9, (v) => e.classList.toggle('now', v));
     },
     // The host at the lip with a drink held out. d: { at } points reached, or null when it is over
-    glory(d) { const e = $('glory'); e.hidden = !d; if (!d) return; const fam = document.body.classList.contains('family'); e.firstChild.innerHTML = MUG(fam); e.querySelector('b').textContent = fam ? 'Glory root beer' : 'Glory beer'; e.querySelector('span').textContent = `${d.at ? `${TICK(d.at)} points. ` : ''}Jump past the host and grab it`; gloryOff = performance.now() + 9000; },
+    glory(d) { const e = $('glory'); e.hidden = !d; if (!d) return; const fam = document.body.classList.contains('family'); e.firstChild.innerHTML = MUG(fam); e.querySelector('b').textContent = fam ? 'Glory root beer' : 'Glory beer'; e.querySelector('span').textContent = `${d.at ? `${TICK(d.at)} points. ` : ''}Grab it`; gloryOff = performance.now() + 9000; },
     // t: the one thing to go for, '' for nothing. The same one is not shown twice.
     target(t) { if (!t) { if (aimLeft > 0) aimLeft = 0; return; } if (t !== aimed) { aimed = t; aimLeft = FIVE; delete was.gg; } },
     // a small word on the left. low: a place name, dropped when anything else is being said

@@ -2,8 +2,8 @@
 import { hash01 } from './rng.js';
 export const PAY = { beer: 100, joint: 150, glory: 500, named: 150 }, NEAR = 2.2; // NEAR: metres from the middle of the rider that count as taking it
 const cache = new WeakMap();
-export const drinksOf = (t, family = false) => { let q = cache.get(t); if (!q) cache.set(t, (q = [...(t.pickups || [])].sort((a, b) => a.z - b.z))); return family ? q.filter((p) => p.type !== 'joint') : q; };
-export const takes = (q, p) => { const dx = q.x - p[0], dz = q.z - p[2]; if (dx * dx + dz * dz > NEAR * NEAR) return false; const y = q.y - p[1]; return y > -NEAR && y < 1.8 + NEAR; };
+export const drinksOf = (t) => { let q = cache.get(t); if (!q) cache.set(t, (q = [...(t.pickups || [])].sort((a, b) => a.z - b.z))); return q; };
+export const takes = (q, p, near = NEAR) => { const dx = q.x - p[0], dz = q.z - p[2]; if (dx * dx + dz * dz > near * near) return false; const y = q.y - p[1]; return y > -NEAR && y < 1.8 + NEAR; };
 
 // Which way he is on: the way down the middle, or the other side of a fork.
 const wayOf = (t, x, z) => { let line = t.lineX || (() => x), best = Math.abs(line(z) - x); for (const q of t.routes || []) if (q.risk > 1 && z > q.z0 + 30 && z < q.z1 - 30 && Math.abs(q.lineX(z) - x) < best) { best = Math.abs(q.lineX(z) - x); line = (v) => (v < q.z1 - 10 ? q.lineX(v) : t.lineX(v)); } return line; };
