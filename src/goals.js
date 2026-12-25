@@ -3,7 +3,7 @@ import { F } from './recorder.js';
 import { keepReels, caught } from './picks.js';
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each mountain is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'last-light': [45000, 26000, 14000, 3000], 'broken-stairs': [48000, 33000, 12500, 3200], 'the-long-quiet': [41000, 27000, 14000, 3500], 'the-far-teeth': [45000, 32000, 13500, 3500], 'second-shift': [18000, 13800, 8500, 1500], 'needle-and-thread': [22000, 17800, 12000, 3000] };
+const PAR = { 'last-light': [45000, 26000, 14000, 3000], 'broken-stairs': [48000, 33000, 12500, 3200], 'the-long-quiet': [41000, 27000, 14000, 2800], 'the-far-teeth': [45000, 32000, 13500, 3500], 'second-shift': [18000, 13800, 8500, 1500], 'needle-and-thread': [22000, 17800, 12000, 3000] };
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-long-quiet': [22000, 13000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;

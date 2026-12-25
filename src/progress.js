@@ -28,8 +28,6 @@ export const isOpen = (book, l) => { const c = career(book); return typeof l.by 
 export function lockOn(book, names, kind, i) { const l = locks(names).find((q) => q.kind === kind && q.i === i); if (!l || isOpen(book, l)) return null; const f = typeof l.by === 'string' && feat(l.by); return { ...l, text: f && f[2] > 1 ? `${l.text}. ${Math.min(f[2], f[1](career(book), book))} of ${f[2]} so far` : l.text }; }
 
 export const totalStars = (book, list) => list.reduce((n, m) => n + starsIn(book, m), 0);
-// How much of the menu is open: 1 nothing but the ride, 2 the mountains and your patches, 3 everything.
-export const menuOpen = (book, all = false) => (all || career(book).rides > 1 ? 3 : career(book).rides ? 2 : 1);
 
 export const dayName = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayNumber = (s) => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };

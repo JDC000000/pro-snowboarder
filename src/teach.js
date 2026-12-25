@@ -7,18 +7,18 @@ export const LESSONS = [
 export const ALL = (1 << LESSONS.length) - 1, bit = (id) => 1 << LESSONS.findIndex((l) => l[0] === id);
 // known: the lessons already learnt, one bit each. onDone(id, words, known) is called once for each new one.
 export function makeCoach(known = 0, onDone = () => {}) {
-  let turned = 0, held = 0, now = null, wait = 0; const has = (id) => !!(known & bit(id)), learn = (id) => { if (has(id)) return; known |= bit(id); wait = 1.6; onDone(id, LESSONS.find((l) => l[0] === id)[2], known); if (now === id) now = null; };
+  let turned = 0, held = 0, braked = 0, now = null, wait = 0; const has = (id) => !!(known & bit(id)), learn = (id) => { if (has(id)) return; known |= bit(id); wait = 1.6; onDone(id, LESSONS.find((l) => l[0] === id)[2], known); if (now === id) now = null; };
   return {
     has, learn, get known() { return known; }, get done() { return known === ALL; }, get id() { return now; }, get goal() { return now && !(wait > 0) ? LESSONS.find((l) => l[0] === now)[1] : ''; }, get resting() { return wait > 0; },
     // s: the rider, inp: what the player pressed (not the help), ahead: { jump, rail } what is still to come on this mountain
     step(s, inp, dt, ahead = {}) {
-      wait = Math.max(0, wait - dt); if (s.mode === 'ground' && Math.abs(inp.steer) > 0.4 && s.speed > 3) { turned += dt; if (turned > 0.6) learn('steer'); }
+      braked = inp.brake ? 1.2 : Math.max(0, braked - dt); wait = Math.max(0, wait - dt); if (s.mode === 'ground' && Math.abs(inp.steer) > 0.4 && s.speed > 3) { turned += dt; if (turned > 0.6) learn('steer'); }
       if (s.mode === 'air' && s.grab) { held += dt; if (held > 0.3) learn('grab'); } else held = 0;
       if (s.mode === 'ground' || !now) now = LESSONS.find(([id]) => !has(id) && (id === 'rail' ? ahead.rail : /grab|spin|flip/.test(id) ? ahead.jump : true))?.[0] || null; // never changed in the air
     },
     hear(e) {
       const t = e.data?.trick; if (e.type === 'takeoff' && e.data?.popped) learn('pop'); if (e.type === 'land' && t && t.landing !== 'bail') { if (Math.abs(t.spin) >= 180) learn('spin'); if (t.flips) learn('flip'); if (t.grab && t.grabHold > 0.3) learn('grab'); }
-      if (e.type === 'railoff') learn('rail'); if (e.type === 'slash') learn('slash');
+      if (e.type === 'railoff') learn('rail'); if (e.type === 'slash' && braked > 0) learn('slash'); // meant, not a turn that happened to throw snow
     },
     // What to do this second, in the words of the thing in the player's hands; '' when it cannot be done yet. Words between stars are controls.
     // near: { eta: seconds to the next jump, on: in line with it, rail: a rail is close, open: nothing in the way }

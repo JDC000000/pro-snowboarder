@@ -8,7 +8,7 @@ import { makeHype } from './hype.js';
 import { slabReach, makeSlide, BURY, nearPay } from './slabpath.js';
 import { hash01 } from './rng.js';
 import { placePicks, reach } from './picks.js';
-import { medalFor } from './goals.js';
+import { medalFor, starMarks } from './goals.js';
 
 const blank = Object.freeze({ steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0 });
 const WAIT = 75; // whoever is still above the slide after this long is met by it anyway
@@ -86,7 +86,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     const was = alive(), end = slide.step(STEP, s, inp, tell, idle); run.danger = was && s.mode !== 'done' ? slabReach(rec, s.t, s.p) : Math.max(0, run.danger - STEP * 0.5); if (!was) return;
     if (s.mode === 'done') { if (slide.gap > 0) out('line'); return; }
     if (end === 'caught' && small) { slide.state = 'out'; run.chase = null; saves.length = 0; if (s.mode !== 'bail') { knock(); fell = true; } return; } // a sluff takes your feet, not your life
-    if (end === 'caught') { const lose = hype.wipe(atSlab); run.lost = lose.lost; run.kept = lose.kept; medal = medalFor(hype.points, terrain.mountain); if (s.mode !== 'bail') stats.bails++; knock(); run.end = 'buried'; buriedAt = s.t; run.danger = 1; rec.event('bail', s.t, { why: 'slab', trick: null, ...lose }); rec.event('buried', s.t, { x: s.p[0], z: s.p[2], ...lose, points: hype.points, surf: slide.surf, dur: BURY }); Object.assign(run.chase || {}, { gap: 0, near: 1 }); return; }
+    if (end === 'caught') { const lose = hype.wipe(atSlab, starMarks(terrain.mountain).filter((v) => v <= hype.points).at(-1) || 0); run.lost = lose.lost; run.kept = lose.kept; medal = medalFor(hype.points, terrain.mountain); if (s.mode !== 'bail') stats.bails++; knock(); run.end = 'buried'; buriedAt = s.t; run.danger = 1; rec.event('bail', s.t, { why: 'slab', trick: null, ...lose }); rec.event('buried', s.t, { x: s.p[0], z: s.p[2], ...lose, points: hype.points, surf: slide.surf, dur: BURY }); Object.assign(run.chase || {}, { gap: 0, near: 1 }); return; }
     if (end) return out(end);
     const f = slide.data.fingers.at(-1); run.chase = { gap: Math.max(0, slide.gap), near: slide.near, speed: slide.v, left: Math.max(0, slide.life - slide.age), level: slide.level, surf: slide.surf, pay: earn(Math.min(4000, slide.risk), 8), life: slide.life, habit: slide.data.habit, small, quiet: slide.age < 1.1, tongue: f && slide.age < f.t + 3.6 ? { side: Math.sign(f.lat), in: Math.max(0, f.t - slide.age), hit: slide.inFinger } : null };
   }

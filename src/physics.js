@@ -131,6 +131,7 @@ export function step(s, inp, terrain, dt) {
   else ev = tumble(s, terrain, dt);
   // stay on the mountain
   const b = terrain.bounds;
+  if (p[0] < b.x0 + 4 || p[0] > b.x1 - 4) { v[0] *= 0.99; v[1] *= 0.99; v[2] *= 0.99; } // the edge of the map is deep: no racing along it
   if (p[0] < b.x0 + 4) { p[0] = b.x0 + 4; if (v[0] < 0) v[0] *= -0.2; }
   if (p[0] > b.x1 - 4) { p[0] = b.x1 - 4; if (v[0] > 0) v[0] *= -0.2; }
   if (p[2] < 1) { p[2] = 1; if (v[2] < 0) v[2] = 0; }

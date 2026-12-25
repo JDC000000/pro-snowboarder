@@ -138,7 +138,7 @@ body:not(.touch) #hint{max-width:min(46rem,86vw)}@media(max-height:560px) and (m
 #target{margin-top:.55rem;font:600 1.2rem/1.1 var(--f);text-align:right}#target .bar{width:clamp(9rem,17vw,16rem);height:.5rem;margin:.3rem 0 0 auto}#target.won .bar u{background:#7ee0a0}
 #chase{position:absolute;left:50%;bottom:clamp(20px,5vh,54px);transform:translateX(-50%);width:min(30rem,46vw);text-align:center;background:#0b1620b8;padding:.55rem 1.3rem .5rem;text-shadow:none}#chase b{font:italic 700 clamp(2.4rem,5vw,4.2rem)/.85 var(--f);font-variant-numeric:tabular-nums;display:block}#chase b small{font:600 1.2rem/1 var(--f);margin-left:.5rem}#chase .way{position:relative;height:1.1rem;margin-top:.5rem;background:#0b1620a6;transform:skewX(-14deg);overflow:hidden}#chase .way u{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:0 0;background:repeating-linear-gradient(104deg,#fff 0 .5rem,#cfe6f5 .5rem 1rem)}#chase .way i{position:absolute;right:0;top:0;bottom:0;width:.55rem;background:var(--sun)}#chase>span{display:block;font-size:1.2rem;margin-top:.35rem;min-height:1.6rem}#chase.hot b{color:#ffd21f}#chase.surf>span{color:#ffd21f}#hud.chased #hint{bottom:calc(clamp(20px,5vh,54px) + 9.4rem)}#hud.chased #speed{opacity:.75}
 .touch #chase{bottom:max(8px,env(safe-area-inset-bottom));width:32vw;padding:.3rem 1rem}.touch #chase b{font-size:1.7rem}.touch #chase .way{margin-top:.25rem;height:.8rem}.touch #chase>span{font-size:1.05rem;min-height:0;margin-top:.15rem}.touch #marks{margin-top:.4rem}.touch #target{font-size:1rem}
-#danger{box-shadow:inset 0 0 20vmin 5vmin #dfeefa,inset 0 0 0 .5vmin #ffd21f}
+#danger{box-shadow:inset 0 0 20vmin 5vmin #dfeefa}
 /* first screen */
 #home{--gap:.55rem}.nav{width:min(44rem,64vw);display:grid;grid-template-columns:1fr 1fr;gap:.35rem .55rem}.nav button{margin:0;padding:.35rem .85rem .5rem;flex-wrap:wrap;column-gap:.6rem;row-gap:0;background:#0b162066;align-content:center}.nav b{font-size:1.75rem}.nav span{font-size:1.05rem}.nav .first{grid-column:1/-1;margin:0;padding:.6rem 1.2rem .72rem;flex-wrap:nowrap}.nav button:hover:not(.first),.nav button:focus-visible:not(.first){transform:none}.nav em{font:600 .95rem/1 var(--f);background:var(--sun);color:#14100a;padding:.12rem .45rem .2rem;font-style:normal}
 .nav.few{grid-template-columns:1fr;width:min(30rem,100%)}
@@ -207,6 +207,20 @@ body:not(.touch) #hint{max-width:min(46rem,86vw)}@media(max-height:560px) and (m
 @media(max-height:360px){#tip,#nextup,#setNote{display:none}.sum{min-height:0}#disc .st{width:12vh;height:12vh}}
 @media(prefers-reduced-motion:reduce){#chase.now{animation:none}}
 #home h1{font-size:clamp(2.6rem,min(8.6vw,17vh),8.6rem);line-height:.84}#home h1 small{display:block;font-size:.36em;letter-spacing:.02em;line-height:1.25;color:var(--sun)}@media(max-height:560px){#home h1{font-size:clamp(2rem,11vh,3.6rem)}}@media(max-height:360px){#home h1{font-size:1.7rem}}
+#marks .st:not(.got)>svg+svg{opacity:.45}
+/* the first page: every mountain, then ride */
+#home .tag{margin-bottom:auto}#pick{margin:1rem 0 .45rem;color:var(--ink);font-size:1.3rem}
+.hills{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.45rem}
+.hills button{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:0 .7rem .6rem;border:0;background:#0b1620b8;color:var(--ink);text-align:left;min-height:48px;transition:background .15s}
+.hills svg{display:block}.hills .peak-art{width:calc(100% + 1.4rem);margin:0 -.7rem .45rem;overflow:hidden}.hills .peak-art>svg{width:100%;height:clamp(2.4rem,8vh,4.8rem);color:#8aa6ba}
+.hills b{font:italic 700 1.35rem/1 var(--f)}.hills span.what{font-size:1.02rem;line-height:1.15;color:var(--soft);margin:.25rem 0 .4rem;flex:1}.hills .stars .st{width:1.25rem;height:1.25rem}
+.hills button:hover{background:#1c3346d9}.hills [aria-selected=true],.hills [aria-selected=true]:hover{background:var(--sun);color:#14100a}.hills [aria-selected=true] .what{color:#3a2408}.hills [aria-selected=true] .peak-art>svg{color:#fff0d8}.hills [aria-selected=true] .peak-art{background:#0b162055}
+#home .nav{width:100%;grid-template-columns:1.9fr repeat(5,1fr);margin-top:.45rem}#home .nav .first{grid-column:auto;padding:.55rem 1.1rem .65rem;flex-wrap:nowrap}#home .nav .first b{font-size:2.7rem}#home .nav .first span{font-size:1.15rem}#home .nav b{font-size:1.4rem}#home .nav button{background:#0b1620b8}#home .nav .first{background:var(--sun)}
+#home .nav{align-items:stretch}#home .nav button:not(.first) span{flex-basis:100%}.hills [aria-selected=true] .stars{background:#0b1620;padding:.15rem .4rem .2rem;margin:-.15rem -.4rem -.2rem}#howto{margin:.6rem 0 0;display:flex;flex-wrap:wrap;gap:.2rem 1.4rem;font-size:1.1rem;text-shadow:0 1px 6px #0b1620}#howto i{font-style:normal;font-weight:700;color:var(--sun)}
+#home h1{font-size:clamp(2.2rem,min(6.6vw,13vh),6.6rem)}
+@media(max-width:900px){#home .nav{grid-template-columns:repeat(5,minmax(0,1fr))}#home .nav .first{grid-column:1/-1}}
+@media(max-height:560px){#pick{margin:.3rem 0 .2rem;font-size:1.05rem}.hills span.what{display:none}.hills .peak-art>svg{height:1.7rem}.hills b{font-size:1.1rem}.hills button{padding-bottom:.3rem;gap:.15rem}#home .nav .first b{font-size:1.9rem}#home .nav b{font-size:1.15rem}#home .nav span:not(#where){display:none}#howto{display:none}#home h1{font-size:clamp(1.7rem,9vh,3rem)}}
+@media(max-aspect-ratio:1/1){.hills{grid-template-columns:1fr 1fr}.hills button{padding:.5rem .7rem}.hills .peak-art{display:none}.hills span.what{margin:.1rem 0 .25rem}#home{overflow-y:auto}#home h1{margin-top:3rem}#home .nav{grid-template-columns:repeat(2,minmax(0,1fr))}#home .nav button:last-child{grid-column:auto}.hills button:last-child{grid-column:1/-1}}
 </style></head><body>
 <canvas id="view" tabindex="-1" aria-label="The mountain"></canvas>
 <div id="msg"><b>Jon Cartwright Pro Snowboarder</b><span id="loading">Getting ready</span><i class="bar" id="loadbar"><u></u></i><span id="loadsay"></span></div>
@@ -216,14 +230,15 @@ body:not(.touch) #hint{max-width:min(46rem,86vw)}@media(max-height:560px) and (m
   <div class="page" id="home">
     <h1><small>Jon Cartwright</small> Pro <br>Snowboarder</h1><p class="tag">Ride the mountain. Get the film.</p>
     <div id="dare" hidden><p><b id="dareWho"></b><span id="dareSay"></span></p><button type="button" class="main" id="dareGo">Take it on</button><button type="button" class="alt" id="dareNo">Not now</button></div>
-    <div class="nav" id="nav"><button type="submit" class="first" id="drop"><b>Ride now</b><span id="where"></span></button>
-      <button type="button" id="goMountains"><b>Mountains</b><span id="mountSay"></span></button>
-      <button type="button" id="goDay"><b>Today's mountain</b><span id="daySay"></span></button>
-      <button type="button" id="goPatches"><b>Your patches</b><span id="patchSay"></span></button>
-      <button type="button" id="goSetup"><b>Make it yours</b><span>Light, snow, outfit, board</span></button>
-      <button type="button" id="goPass"><b>Pass the board</b><span>Two players, one laptop</span></button>
-      <button type="button" id="goSettings"><b>Settings</b><span>Controls, picture, sound</span></button>
-      <button type="button" id="skip" hidden><b>I have done this before</b><span>Opens everything, no lessons</span></button></div>
+    <p class="cap" id="pick">Pick a mountain</p>
+    <div class="hills" id="hills" role="tablist" aria-label="Pick a mountain"></div>
+    <div class="nav" id="nav"><button type="submit" class="first" id="drop"><b>Ride</b><span id="where"></span></button>
+      <button type="button" id="goMountains"><b>Goals here</b><span id="mountSay"></span></button>
+      <button type="button" id="goSetup"><b>Make it yours</b><span>Light, snow, outfit</span></button>
+      <button type="button" id="goPass"><b>Two players</b><span>One laptop</span></button>
+      <button type="button" id="goPatches"><b>Patches</b><span id="patchSay"></span></button>
+      <button type="button" id="goSettings"><b>Settings</b><span>Keys, picture, sound</span></button></div>
+    <p id="howto"></p>
     <div id="me"><b></b><span></span><i class="bar"><u></u></i><p id="starSay"></p></div>
   </div>
   <div class="page" id="mountains" hidden>
@@ -287,7 +302,7 @@ body:not(.touch) #hint{max-width:min(46rem,86vw)}@media(max-height:560px) and (m
   <button type="button" class="row" id="pView2"><span>Camera</span><b><span></span></b></button>
   <button type="button" class="row" id="pSong2"><span>Music</span><b><span></span></b></button>
   <button type="button" class="row" id="pVol"><span>Music level</span><b><span></span></b></button>
-  <button type="button" class="row one" id="how2"><span>Controls</span></button><button type="button" class="row one" id="quit"><span>Back to the start</span></button></div></section>
+  <button type="button" class="row one" id="how2"><span>Controls</span></button><button type="button" class="row one" id="quit"><span>Change mountain</span></button></div></section>
 <div id="photo" hidden><span></span><div><button type="button" class="alt" id="snap">Take it</button><button type="button" class="alt" id="snapdone">Done</button></div></div>
 <div id="fps" hidden></div>
 <div id="film" hidden>Any key skips the film</div><div id="bug" hidden></div>
