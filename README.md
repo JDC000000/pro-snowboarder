@@ -8,8 +8,8 @@ A snowboard game that runs in the browser. Ride six mountains, hold your grabs, 
 |---|---|---|
 | Turn | A D or the arrows | Left stick |
 | Load and pop | Hold and let go of Space | A or Cross |
-| Spin | Q E | Shown on screen |
-| Grab | J K L I | Shown on screen |
+| Spin | Q E | Right stick left or right |
+| Grab | J K L I | X, and more on the Controls page |
 
 Every key can be changed in Settings, Controls. F shows the frame rate.
 
