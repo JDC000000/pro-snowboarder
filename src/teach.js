@@ -1,23 +1,26 @@
 // The first rides: one thing to learn at a time, asked for only when it can be done, and said out loud once it is. Plain sums, no page.
-// Each lesson: its goal, what is said when it is done. The order is the order of teaching.
+// Each lesson: its goal, what is said when it is done.
 export const LESSONS = [
   ['steer', 'Turn left and right', 'You can steer'], ['pop', 'Jump', 'That is a jump'], ['grab', 'Grab the board in the air', 'That is a grab'], ['spin', 'Land a spin', 'Spin landed'],
   ['flip', 'Land a flip', 'Flip landed'], ['rail', 'Slide a rail', 'Rail slid'], ['slash', 'Throw up a wall of snow', 'What a wall'],
+  ['pump', 'Pump for speed', 'That is a pump'], ['butter', 'Do a butter', 'That is a butter'],
 ];
+const ORDER = ['steer', 'pop', 'pump', 'grab', 'spin', 'flip', 'rail', 'butter', 'slash']; // the order of teaching. LESSONS only ever grows at its end: what a player has learnt is kept by place
 export const ALL = (1 << LESSONS.length) - 1, bit = (id) => 1 << LESSONS.findIndex((l) => l[0] === id);
 // known: the lessons already learnt, one bit each. onDone(id, words, known) is called once for each new one.
 export function makeCoach(known = 0, onDone = () => {}) {
-  let turned = 0, held = 0, braked = 0, now = null, wait = 0; const has = (id) => !!(known & bit(id)), learn = (id) => { if (has(id)) return; known |= bit(id); wait = 1.6; onDone(id, LESSONS.find((l) => l[0] === id)[2], known); if (now === id) now = null; };
+  let turned = 0, held = 0, braked = 0, now = null, wait = 0, pumps = 0; const has = (id) => !!(known & bit(id)), learn = (id) => { if (has(id)) return; known |= bit(id); wait = 1.6; onDone(id, LESSONS.find((l) => l[0] === id)[2], known); if (now === id) now = null; };
   return {
     has, learn, get known() { return known; }, get done() { return known === ALL; }, get id() { return now; }, get goal() { return now && !(wait > 0) ? LESSONS.find((l) => l[0] === now)[1] : ''; }, get resting() { return wait > 0; },
     // s: the rider, inp: what the player pressed (not the help), ahead: { jump, rail } what is still to come on this mountain
     step(s, inp, dt, ahead = {}) {
       braked = inp.brake ? 1.2 : Math.max(0, braked - dt); wait = Math.max(0, wait - dt); if (s.mode === 'ground' && Math.abs(inp.steer) > 0.4 && s.speed > 3) { turned += dt; if (turned > 0.6) learn('steer'); }
       if (s.mode === 'air' && s.grab) { held += dt; if (held > 0.3) learn('grab'); } else held = 0;
-      if (s.mode === 'ground' || !now) now = LESSONS.find(([id]) => !has(id) && (id === 'rail' ? ahead.rail : /grab|spin|flip/.test(id) ? ahead.jump : true))?.[0] || null; // never changed in the air
+      if (s.mode === 'ground' || !now) now = ORDER.find((id) => !has(id) && (id === 'rail' ? ahead.rail : /grab|spin|flip/.test(id) ? ahead.jump : true)) || null; // never changed in the air
     },
     hear(e) {
       const t = e.data?.trick; if (e.type === 'takeoff' && e.data?.popped) learn('pop'); if (e.type === 'land' && t && t.landing !== 'bail') { if (Math.abs(t.spin) >= 180) learn('spin'); if (t.flips) learn('flip'); if (t.grab && t.grabHold > 0.3) learn('grab'); }
+      if (e.type === 'pump' && e.data?.k > 0.25 && ++pumps > 2) learn('pump'); if (e.type === 'butter' && e.data?.did) learn('butter');
       if (e.type === 'railoff') learn('rail'); if (e.type === 'slash' && braked > 0) learn('slash'); // meant, not a turn that happened to throw snow
     },
     // What to do this second, in the words of the thing in the player's hands; '' when it cannot be done yet. Words between stars are controls.
@@ -30,7 +33,9 @@ export function makeCoach(known = 0, onDone = () => {}) {
         if (now === 'flip') return s.flipDir ? 'Hold it round' : s.airT + s.ttl > 1.3 ? (touch ? '*Swipe down and hold* now' : `Hold *${N.flip}* now`) : ''; return ''; }
       if (s.mode !== 'ground') return '';
       if (now === 'steer') return s.t > 0.8 ? `Turn with *${N.turn}*` : '';
-      if (now === 'pop') return s.crouch > 0.5 ? 'Now let go' : s.speed > 5 ? `${pop}, then let go to jump` : '';
+      if (now === 'pop') return s.crouch > 0.93 ? 'Now let go' : s.hold > 0 ? 'Hold it. Longer is higher' : s.speed > 5 ? `${pop}, then let go to jump` : '';
+      if (now === 'pump') return s.speed > 4 && !(near.on && near.eta < 1.6) ? pumps ? 'Again, in a steady beat. Dips give the most' : `Press *${N.pump || N.tweak}* once a second to pump for speed` : '';
+      if (now === 'butter') return s.butter ? 'Let go to come round' : near.open && s.speed > 6 ? touch ? 'Press *Pump* and slide sideways to butter' : `Hold *${N.butter || N.spinR}* on the snow to butter` : '';
       if (now === 'rail' && near.rail) return `${pop}, let go, and land on it`;
       if (/grab|spin|flip/.test(now || '')) { if (lip) return s.crouch > 0.3 && near.eta < 0.3 ? 'Let go' : `${pop}. Let go at the edge`; if (soon) return now === 'grab' ? (touch ? 'In the air: hold *a grab spot*' : `In the air: hold *${N.grab}*`) : now === 'spin' ? (touch ? 'In the air: *swipe sideways and hold*' : `In the air: hold *${N.spinR}* to spin`) : (touch ? 'In the air: *swipe down and hold*' : `In the air: hold *${N.flip}* to flip`); return near.eta > 3.6 && near.guide ? 'Follow the arrows to the next jump' : ''; }
       if (now === 'slash' && near.open && s.speed > 8) return touch ? 'Pull *your left thumb down* and to one side' : (N.brake ? `Hold *${N.brake}* and *${N.left}* or *${N.right}*` : `Hold *${N.slash}*`);

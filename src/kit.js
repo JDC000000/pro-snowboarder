@@ -15,7 +15,9 @@ export async function loadKit(renderer) {
   const [sky, s1, s2, rock, rockn, pine, nearMap, farMap, fabric, crease, near, far, bin, meta] = await Promise.all([
     tex('sky.jpg', { srgb: true }), tex('snow1.jpg'), tex('snow2.jpg'), tex('rock.jpg'), tex('rockn.jpg'), tex('pine.png', { repeat: false }), tex('near.jpg', { repeat: false }), tex('far.jpg', { repeat: false }), tex('fabric.jpg'), tex('rider_crease.jpg'),
     bytes('near.bin').then(range), bytes('far.bin').then(range), bytes('rider.bin'), fetch(at('rider.json')).then((r) => r.json())]);
+  const art = await tex('board_art.webp', { repeat: false }); // distances to the edges of the lettering on the boards, not colours
+  const logo = await tex('logo.webp', { repeat: false, srgb: true }).catch(() => null); if (logo) { logo.premultiplyAlpha = true; logo.needsUpdate = true; } // the band's own colours, for the sticker
   sky.wrapT = THREE.ClampToEdgeWrapping; sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter; for (const t of [nearMap, farMap]) t.flipY = false; for (const t of [nearMap, farMap]) t.needsUpdate = true;
   LOOK.tSky.value = sky; LOOK.tSnow1.value = s1; LOOK.tSnow2.value = s2; LOOK.tRock.value = rock; LOOK.tRockN.value = rockn; LOOK.tPine.value = pine;
-  return { near, far, nearMap, farMap, fabric, crease, body: { bin, meta } };
+  return { near, far, nearMap, farMap, fabric, crease, body: { bin, meta }, art, logo };
 }

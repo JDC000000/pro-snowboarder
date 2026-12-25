@@ -41,7 +41,7 @@ export function heroBot(tricks = true) {
     if (p) {
       const eta = d / vz;
       if (p.slash && eta < 0.5 && s.speed > 9) { inp.brake = 1; inp.steer = -1; }
-      const crouch = 0.06 + Math.max(0.46 * p.pop, 0.5 * (p.wind || 0) + (p.wind ? 0.15 : 0));
+      const crouch = 0.06 + Math.max(0.56 * p.pop, 0.5 * (p.wind || 0) + (p.wind ? 0.15 : 0));
       if (p.pop !== undefined && eta < crouch && eta > 0.05) {
         plan = p; inp.crouch = 1; inp.brake = 0;
         inp.steer = p.wind ? (eta < 0.5 * p.wind + 0.21 ? -p.dir : 0) : inp.steer * 0.3;

@@ -30,8 +30,8 @@ function letter(g, text, seed) { text = plain(text); // two drawings of the same
 // ---- the ink ----
 // dark: a hill at night takes pale ink. key: how bright the picture of that hour is, so the printed frames split it in the right places.
 export const canLetter = (s) => /^[A-Z0-9 .'!-]*$/.test(plain(s)), plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase(); // names in other scripts keep the printed type
-export const TINTS = { sunset: { tint: '#ff7a3d', key: 1 }, bluebird: { tint: '#ffc42e', key: 1.05 }, storm: { tint: '#8fc4d8', key: 0.9 }, night: { tint: '#7fa8ff', key: 0.42, dark: 1 }, dawn: { tint: '#ff7f98', key: 0.95 }, overcast: { tint: '#ff8a5c', key: 1 }, clearing: { tint: '#ffb14a', key: 0.9 }, aurora: { tint: '#54e0a4', key: 0.42, dark: 1 } };
-const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), INK = '#101b38', BLUE = '#17418f', PAPER = '#f6f0e2';
+export const TINTS = { sunset: { tint: '#ff3a86', key: 1 }, bluebird: { tint: '#ff3a86', key: 1.05 }, storm: { tint: '#ff3a86', key: 0.9 }, night: { tint: '#ff5c9c', key: 0.42, dark: 1 }, dawn: { tint: '#ff3a86', key: 0.95 }, overcast: { tint: '#ff3a86', key: 1 }, clearing: { tint: '#ff3a86', key: 0.9 }, aurora: { tint: '#ff5c9c', key: 0.42, dark: 1 } };
+const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), INK = '#121214', BLUE = '#3a3a44', PAPER = '#f7f9fb';
 const FRAG = /* glsl */`
   varying vec2 vUv; uniform sampler2D tScene, tText; uniform vec2 uAt, uPx, uVan; uniform float uAsp, uN, uK, uPow, uRad, uDark, uKey, uSoft, uInk; uniform int uKind; uniform vec3 cInk, cBlue, cPaper, cTint; uniform vec4 uBox; uniform vec3 uTurn; uniform float uText, uRow, uSide;
   float h1(float n) { return fract(sin(n * 127.1 + 3.7) * 43758.5453); } float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

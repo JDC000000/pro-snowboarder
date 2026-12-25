@@ -12,8 +12,3 @@ export function fitPhase(x, rate, bpm, phase) {
   for (let d = -0.04; d <= 0.0401; d += 0.005) { const v = score(phase + d); sum += v; m++; if (v > top) { top = v; best = phase + d; } }
   return top > home * 1.35 && top > (sum / m) * 1.3 ? best : phase;
 }
-
-export async function loadSong(url) {
-  const bytes = await (await fetch(url)).arrayBuffer(), C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const buffer = await new C(2, 44100, 44100).decodeAudioData(bytes); CFG.phase = fitPhase(buffer.getChannelData(0), buffer.sampleRate, CFG.bpm, CFG.phase); return buffer;
-}

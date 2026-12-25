@@ -1,7 +1,7 @@
 // Everything that does not move: the ridden face, the real range around it, trees, gates, sky and light.
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
-import { ownOf } from './terrain.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
+import { ownOf } from './terrain.js'; import { makeShards } from './shards.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -12,7 +12,7 @@ const PLACES = {
   'last-light': { own: true, vale: 0, sea: 1, wood: 60, stone: [1, 1, 1] },
   'broken-stairs': { turn: 2.3, flip: 1, at: [5200, 3900], gain: 0.95, lift: 60, axis: [700, 2700, 1.15, 430, 900], floor: -210, vale: 1, sea: 0, wood: -40, stone: [0.78, 0.62, 0.54], flute: 0.35,
     walls: [[760, 1250, 2700, 330, 560, 760], [1700, 900, 3600, 700, 800, 1250], [-1500, -600, 700, 760, 640, 300]], peaks: [[-1900, 5400, 1750, 2100], [900, 6300, 1500, 1700]] },
-  'the-long-quiet': { turn: 0.9, flip: 0, at: [-9000, -6500], gain: 0.42, lift: -60, axis: [-300, 2900, -0.55, 620, 2300], floor: -190, vale: 2, sea: 0, wood: 190, stone: [1.0, 0.95, 0.9], flute: 0,
+  lake: { turn: 0.9, flip: 0, at: [-9000, -6500], gain: 0.42, lift: -60, axis: [-300, 2900, -0.55, 620, 2300], floor: -190, vale: 2, sea: 0, wood: 190, stone: [1.0, 0.95, 0.9], flute: 0,
     walls: [[-1500, 300, 1700, 330, 1000], [1700, 500, 1900, 260, 1100]], peaks: [[2600, 9500, 1500, 3600]] },
   'the-far-teeth': { turn: -1.9, flip: 1, at: [1500, 9000], gain: 1.45, lift: 60, axis: [-250, 3600, -0.12, 900, 700], floor: -260, vale: 3, sea: 0, wood: -9999, stone: [0.52, 0.55, 0.62], flute: 1,
     walls: [[820, -300, 2300, 980, 470, 240], [-620, -300, 1900, 1330, 430, 620], [2300, 900, 5200, 900, 900, 1250], [-1650, 300, 3900, 1750, 820, 1150]], peaks: [[2100, 5600, 2150, 1500], [-2500, 5200, 2000, 1500], [-1500, 9200, 1900, 2000], [3400, 8600, 2500, 2100], [1150, 12500, 2100, 2200]] },
@@ -20,8 +20,10 @@ const PLACES = {
     walls: [[-1350, 200, 2100, 520, 900], [1500, -200, 1300, 480, 800]], peaks: [[1050, 7200, 2350, 1900], [-1500, 8800, 1300, 2400]] },
   'needle-and-thread': { turn: 4.4, flip: 1, at: [3000, -9000], gain: 0.62, lift: 0, axis: [100, 2400, 0.35, 170, 650], floor: -160, vale: 2, sea: 0, wood: 620, stone: [0.70, 0.76, 0.70], flute: 0,
     walls: [[760, 300, 3000, 640, 600, 300], [-700, 100, 2700, 820, 580, 420]], peaks: [[-600, 5200, 1250, 1600]] },
+  'the-undertaker': { turn: 0.55, flip: 0, at: [6200, 8200], gain: 1.35, lift: 90, axis: [160, 3300, -0.22, 520, 620], floor: -300, vale: 0, sea: 1, wood: -9999, stone: [0.235, 0.245, 0.285], flute: 1,
+    walls: [[790, -300, 1500, 800, 430, 330], [-560, -300, 2300, 1500, 440, 780], [1500, 1900, 4600, 760, 760, 1300], [-1750, 600, 4600, 2050, 860, 1500]], peaks: [[-900, 7600, 2500, 1500], [1500, 9800, 2450, 1700], [-3100, 5400, 2300, 1500], [3300, 7400, 2300, 1900], [300, 13500, 2600, 2300]] },
 };
-const KINDS = { freeride: ['broken-stairs', 'the-long-quiet'], alaska: ['the-far-teeth'], park: ['second-shift'], trees: ['needle-and-thread'] };
+const KINDS = { freeride: ['broken-stairs', 'lake'], alaska: ['the-far-teeth'], park: ['second-shift'], trees: ['needle-and-thread'] };
 function placeOf(t) { // the mountain of the day borrows a place of its kind and looks at it from another side
   const m = t.mountain; if (!m) return PLACES['last-light']; if (PLACES[m.id]) return PLACES[m.id]; const rnd = mulberry32(t.seed * 13 + 3), pick = KINDS[m.kind] || KINDS.freeride, P = PLACES[pick[Math.floor(rnd() * pick.length)]], mir = rnd() < 0.5 ? -1 : 1, near = (v, k) => v * (1 + (rnd() - 0.5) * k);
   return { ...P, turn: rnd() * 6.28, at: P.at.map((v) => v + (rnd() - 0.5) * 5000), axis: [P.axis[0] * mir, P.axis[1], P.axis[2] * mir, P.axis[3], P.axis[4]], walls: P.walls.map((w) => [w[0] * mir, w[1], w[2], near(w[3], 0.25), w[4], w[5] ?? w[3]]), peaks: P.peaks.map((q) => [q[0] * mir * near(1, 0.8), near(q[1], 0.3), near(q[2], 0.3), q[3]]) };
@@ -136,7 +138,7 @@ function gates(t) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFoot', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('aWave', new THREE.Float32BufferAttribute(W, 1)); g.setAttribute('aAO', new THREE.Float32BufferAttribute(W.map(() => 1), 1)); g.setIndex(I); g.computeVertexNormals(); g.feet = feet; return g;
 }
 
-// Six skies in one shader, so changing the mood never waits for the graphics card. It is drawn after the ground, only where nothing hides it.
+// Every sky in one shader, so changing the mood never waits for the graphics card. It is drawn after the ground, only where nothing hides it.
 export function makeSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(30000, 48, 24), new THREE.ShaderMaterial({ uniforms: { ...LOOK, uEnv: { value: 0 } }, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
@@ -189,11 +191,13 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
   const light = (n, f) => { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(f(i), i * 3); return new THREE.BufferAttribute(a, 3); }; // sun, open sky, lamp
   const flags = gates(t), glow = bakeLamps(t, flags.feet); bakeTrees(t, open);
 
+  for (const [z0, z1] of t.mountain?.walls || []) for (let j = 0; j < t.nz; j++) { const k = smooth(z0 - 20, z0 + 20, j * t.cell) * (1 - smooth(z1 - 10, z1 + 30, j * t.cell)); if (k > 0) for (let i = 0; i < t.nx; i++) open[j * t.nx + i] *= 1 + 0.75 * k; } // snow light thrown back and forth between the walls: blue shade you can still read
   const face = gridGeo(t.nx, t.nz, (i, j, p, k) => { p[k] = t.x0 + i * t.cell; p[k + 1] = t.h[j * t.nx + i]; p[k + 2] = j * t.cell; });
   face.setAttribute('normal', new THREE.BufferAttribute(t.normals, 3)); face.setAttribute('aLight', light(t.nx * t.nz, (i) => [sun[i], open[i], glow[i]])); const keep = new Float32Array(t.nx * t.nz); // the line itself holds snow; bare rock stays on cliff faces and beside it
   if (t.lineX) for (let j = 0; j < t.nz; j++) { const z = j * t.cell, x0 = t.lineX(z), drop = t.features.some((f) => /cliff|waterfall/.test(f.kind || f.type) && !f.way && z > f.z - 2 && z < f.z + 26); if (!drop) for (let i = 0; i < t.nx; i++) keep[j * t.nx + i] = smooth(17, 7, Math.abs(t.x0 + i * t.cell - x0)); }
+  if (t.rocky) for (let k = 0; k < keep.length; k++) if (t.rocky(t.x0 + (k % t.nx) * t.cell, Math.floor(k / t.nx) * t.cell) > 0.5) keep[k] = -0.7;
   face.setAttribute('aMix', new THREE.BufferAttribute(keep, 1));
-  const gear = bakeGear(t), painted = paintShade(t, low), kind = t.mountain?.kind === 'alaska' ? [1, 0.18] : [0, 0]; if (gear) face.setAttribute('aGear', gear);
+  const gear = bakeGear(t), painted = paintShade(t, low), kind = t.mountain?.face === 'couloir' ? [0.7, -0.04] : t.mountain?.kind === 'alaska' ? [1, 0.18] : [0, 0]; if (gear) face.setAttribute('aGear', gear);
   const fine = new Uint16Array(t.nx * t.nz * 4), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < t.nx * t.nz; i++) { fine[i * 4] = half(t.normals[i * 3]); fine[i * 4 + 1] = half(t.normals[i * 3 + 2]); fine[i * 4 + 2] = half(sun[i]); fine[i * 4 + 3] = half(open[i]); }
   const lean = new THREE.DataTexture(fine, t.nx, t.nz, THREE.RGBAFormat, THREE.HalfFloatType); lean.magFilter = lean.minFilter = THREE.LinearFilter; lean.needsUpdate = true;
   add(face, makeMat({ ...painted, kind, low, fine: lean, grid: [(t.nx - 1) / t.nx, (t.nz - 1) / t.nz, 0.5 / t.nx, 0.5 / t.nz], place }), { receiveShadow: true });
@@ -209,6 +213,7 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
     const g = gridGeo(ln, ln, (i, j, p, k) => { const x = X(i), z = Z(j); p[k] = x; p[k + 2] = z; p[k + 1] = L.h[(j * L.n + i) * st] - (inN(x, z, 0) ? 60 : 0); }, (i, j) => inN(X(i), Z(j), m) && inN(X(i + 1), Z(j + 1), m));
     g.computeVertexNormals(); g.setAttribute('aLight', light(ln * ln, (i) => [L.sun ? L.sun[at(i)] : 1, L.ao[at(i)] / 255, 0])); g.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(ln * ln).fill(1), 1)); if (L.hold) g.setAttribute('aHold', new THREE.BufferAttribute(Float32Array.from({ length: ln * ln }, (_, i) => L.hold[at(i)]), 1)); add(g, makeMat({ low, outer: true, map: kit.farMap, mapAt: [0, 750, L.size], place, mapped: [...range.map, range.own ? 1 : 2] }), { frustumCulled: false }); }
 
+  { const m = makeShards(t, (x, z) => sun[Math.max(0, Math.min(t.nz - 1, Math.round(z / t.cell))) * t.nx + Math.max(0, Math.min(t.nx - 1, Math.round((x - t.x0) / t.cell)))], low); if (m) group.add(m); }
   // trees: the ones you can hit, and more of the same forest beyond the ridden face
   const forest = t.trees.map((q) => ({ ...q, lit: sun[Math.min(t.nz - 1, Math.round(q.z / t.cell)) * t.nx + Math.round((q.x - t.x0) / t.cell)] }));
   if (t.noise && !low && place.wood > -999) { const rnd = mulberry32(t.seed + 99); let n = 0; for (let k = 0; k < 26000 && n < 1500; k++) { const x = B.x0 - 420 + rnd() * (B.x1 - B.x0 + 840), z = 620 + rnd() * 1500, s = 0.8 + rnd() * 0.9, r = rnd(); if (inside(x, z, -3)) continue; const y = ground(x, z), slope = Math.hypot(ground(x + 6, z) - y, ground(x, z + 6) - y) / 6;

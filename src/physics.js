@@ -22,6 +22,10 @@ export function newRider(terrain, snow) {
     snow: snowOf(snow),
     // on a rail: which one, metres along, speed along it, board angle to it, how that angle is changing, where it rests with no key held (in quarter turns)
     railId: null, railType: '', railU: 0, railV: 0, railT: 0, turn: 0, turnV: 0, stay: 0, press: 0, pressOk: 0, keyWas: 0, mute: 0, offLat: 0, offLatV: 0, offY: 0, offYV: 0, wall: 0, wallV: 0, kink: 0, railOn: 0, railFlips: 0, railFlipDir: 0, railSide: 0, railHit: 0, railOffT: -9, onDir: 0, offT: 0, fromRail: null, fromLat: 0, out: 0, outGoal: 0,
+    // pump button: how deep in the stroke, seconds into it, speed still to come from it, how long since the last one, its rhythm, its quality for the tape
+    pump: 0, pumpT: 9, pumpLeft: 0, pumpGap: 9, pumpBeat: 0, pumpWas: 9, pumpDid: 0, pumpKey: 0, pumpHeld: 0, pumpBuf: 0,
+    // butter: on or not, board angle off the way of travel, its speed, which end, seconds in it, is it a revert. did: a trick on the snow just finished, for the run to pay
+    butter: 0, but: 0, butV: 0, butDir: 1, butT: 0, butRev: 0, butTap: 0, spinWas: 0, revBuf: 0, landAgo: 9, landAir: 0, drag: 0, did: null, outOf: null, own: 0,
     load: 0, loadDir: 0, pumped: 0, grabWas: 0, grabWasT: -9, buf: 0, bufHold: 0, airHold: 0, magnet: false,
     safe: 0, resetWhy: '', // safe: seconds left in which no tree can take the rider down
     land: { flips: 0, flipDir: 0, sig: false, late: false, held: false, drop: 0, result: 'clean', headErr: 0, impact: 0, air: 0, spin: 0 }, bailWhy: '', slash: { t: 0, speed: 0 },
@@ -32,7 +36,7 @@ function orient(s, dt, rate) { // ease the board's up vector toward n2, then reb
   const u = s.up, k = 1 - Math.exp(-rate * dt);
   u[0] += (n2[0] - u[0]) * k; u[1] += (n2[1] - u[1]) * k; u[2] += (n2[2] - u[2]) * k;
   let m = 1 / Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]); u[0] *= m; u[1] *= m; u[2] *= m;
-  const y = s.yaw + s.slide * s.slideSide, sx = Math.sin(y), sz = Math.cos(y);
+  const y = s.yaw + s.slide * s.slideSide + s.but, sx = Math.sin(y), sz = Math.cos(y);
   let fx = sx, fy = -(sx * u[0] + sz * u[2]) / Math.max(0.2, u[1]), fz = sz; m = 1 / Math.sqrt(fx * fx + fy * fy + fz * fz); fx *= m; fy *= m; fz *= m;
   const lx = u[1] * fz - u[2] * fy, ly = u[2] * fx - u[0] * fz, lz = u[0] * fy - u[1] * fx; // left = up x forward
   // matrix columns (left, up, forward) to quaternion
@@ -54,13 +58,21 @@ function onto(v, nx, ny, nz) { // turn v onto the plane, keep its length; return
   return into < 0 ? -into : 0;
 }
 
+// Out of a butter, wherever the board points: the angle becomes the rider's own heading.
+function unbutter(s) {
+  const a = s.but; s.but = 0; s.butter = 0; s.butV = 0; s.butRev = 0; if (!a) return 0; s.yaw = wrap(s.yaw + a); if (Math.cos(a) < 0) s.switch = !s.switch; return a;
+}
+
 function takeoff(s) {
+  const on = s.butter && s.butT > 0.12 && !s.butRev, v = s.butV, nose = s.press >= 0 ? 1 : -1, turned = s.but, rest = unbutter(s); s.outOf = on ? { nose, spin: Math.round(Math.abs(turned) / PI) * 180 } : null; s.press = 0; s.revBuf = 0; s.drag = 0; if (s.pumpT < 0.4) s.pumpT = 0.4;
   s.mode = 'air'; s.airT = 0; s.spunTotal = 0; s.spinRate = -s.windDir * CFG.spinMax * s.wind;
   s.grab = 0; s.grabKey = 0; s.reach = 0; s.tweak = 0; s.grabT = 0; s.ttl = 9; s.slide = 0; s.skid = 0; s.wind = 0; s.windT = 0; s.spinLock = 0; s.corkT = 0; s.keyed = 0; s.goal = null;
   s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.flipLock = 1; s.sig = null; s.far = 9; s.late = 0; s.held = 0; s.lipY = s.p[1]; s.bite = 0; s.biteDir = 0; s.out = 0; s.fromRail = null; s.fromLat = 0; s.airHold = 0; s.buf = 0; s.magnet = false; s.load = 0;
+  if (on && Math.abs(v) > 1) { if (Math.abs(v) > Math.abs(s.spinRate)) s.spinRate = v; s.keyed = Math.sign(v); s.spunTotal = rest - Math.round(rest / PI) * PI; } // the turn goes on in the air
 }
 
 function bail(s, why) {
+  unbutter(s); s.press = 0; s.pump = 0; s.pumpLeft = 0;
   s.mode = 'bail'; s.bailT = 0; s.cork = 0; s.flip = 0; s.sig = null; s.bailWhy = why; s.grab = 0; s.tweak = 0; s.slide = 0; s.wind = 0; s.hold = 0; s.crouch = 0;
   return EV.BAIL;
 }
@@ -107,6 +119,9 @@ function flips(s, inp, terrain, dt, velYaw) {
   return false;
 }
 
+// Would the hill throw the rider here without any jump? Half a second of air on its own counts as a full lip.
+const lift = (s, terrain) => { if (s.speed < 3) return 0; const { p, v } = s, y = (T) => p[1] + v[1] * T - 0.5 * CFG.g * T * T - terrain.height(p[0] + v[0] * T, p[2] + v[2] * T); return clamp((Math.max(y(0.3), y(0.45)) - 0.12) / 0.7, 0, 1); };
+
 function windUp(s, steer, dt, key) {
   if (key) { s.windDir = -key; s.wind = Math.min(1, s.wind + dt / 0.2); s.windT = 0; return; } // Q and E need no timing // shoulders wind while a turn is held; let go of it and they come back
   if (Math.abs(steer) > 0.5) {
@@ -115,15 +130,16 @@ function windUp(s, steer, dt, key) {
   } else { s.windT = 0; s.wind = Math.max(0, s.wind - dt / 0.3); }
 }
 
-function pop(s, charge) {
-  const k = (CFG.popMin + (CFG.popMax - CFG.popMin) * charge) * s.snow.pop, v = s.v;
+// lift: how much of a take-off this is, 0 on flat snow to 1 off a real lip. The hill does part of the work there, so the legs give a little less and the landing stays where it was built.
+function pop(s, charge, lift = 0, rail = false) {
+  const top = rail ? CFG.popRail : CFG.popMax + (CFG.popLip - CFG.popMax) * lift, k = (CFG.popMin + (top - CFG.popMin) * charge) * s.snow.pop, v = s.v; s.own = k;
   v[0] += n[0] * k; v[1] += n[1] * k; v[2] += n[2] * k; s.popped = true;
 }
 
 export function step(s, inp, terrain, dt) {
   const { p, v } = s;
   let ev = EV.NONE;
-  s.t += dt; s.brakeAgo += dt;
+  s.t += dt; s.brakeAgo += dt; s.landAgo += dt; s.pumpGap += dt;
   if (s.mode === 'ground' || s.mode === 'done') ev = ground(s, inp, terrain, dt);
   else if (s.mode === 'air') ev = air(s, inp, terrain, dt);
   else if (s.mode === 'rail') ev = rail(s, inp, terrain, dt);
@@ -140,17 +156,54 @@ export function step(s, inp, terrain, dt) {
   s.speed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
   if (terrain.hole && s.mode !== 'rail' && s.mode !== 'done' && !(s.mode === 'bail' && s.bailWhy === 'crevasse') && belowRim(terrain, p)) {
     const was = s.mode; bail(s, 'crevasse'); if (was !== 'bail') return EV.BAIL; } // sliding in after a fall is still the same fall
+  s.spinWas = Math.sign(inp.spin || 0); s.pumpHeld = inp.pump ? s.pumpHeld + dt : 0; s.pumpKey = inp.pump ? 1 : 0;
   if (s.mode === 'ground' && p[2] >= terrain.finishZ) { s.mode = 'done'; return EV.FINISH; }
   if (s.safe > 0) s.safe -= dt;
   if (s.mode === 'ground' && s.speed > 3) { const q = treed(s, terrain); if (q) return q; }
   return ev;
 }
 
+// How much the ground under the way ahead bends up: the bottom of a dip, a roller, the foot of a wall. 0 flat, 1 a real one.
+function dip(s, terrain) {
+  const { p, v } = s, h = Math.sqrt(v[0] * v[0] + v[2] * v[2]); if (h < 2) return 0; const y = (T) => terrain.height(p[0] + v[0] * T, p[2] + v[2] * T);
+  const past = (y(-0.08) - y(-0.26)) / (0.18 * h), now = (y(0.06) - y(-0.06)) / (0.12 * h), next = (y(0.40) - y(0.20)) / (0.20 * h); return clamp((Math.max(next - now, 0.9 * (now - past)) - 0.025) / 0.17, 0, 1);
+}
+
+// The pump button: legs in, legs out. Best in a dip, on the way up a wall or right after a landing, and at a steady beat; on plain snow it is a push. Hammering it gives next to nothing.
+function pumping(s, inp, terrain, dt, sp, free) {
+  const C = CFG, landed = s.landAgo < 0.45 && s.landAir > 0.45;
+  if (free && (inp.pump && !s.pumpKey || s.pumpBuf > 0 && s.landAgo < 0.05)) {
+    const gap = s.pumpGap, fresh = clamp((gap - 0.25) / (C.pumpRest - 0.25), 0.04, 1), good = Math.max(dip(s, terrain), landed ? 1 : 0), steady = gap > 0.5 && gap < 1.9 && Math.abs(gap - s.pumpWas) < 0.25; s.pumpBeat = steady ? Math.min(3, s.pumpBeat + 1) : gap < 0.5 ? 0 : good > 0.6 ? s.pumpBeat : 0; s.pumpWas = gap;
+    const k = Math.min(1, fresh * (C.pumpFlat + (1 - C.pumpFlat) * good) * (1 + 0.14 * s.pumpBeat)), room = clamp((C.pumpTop - sp) / 9, 0, 1);
+    s.pumpLeft = sp < 5 ? Math.max(1.3 * fresh, C.pumpGive * k) : C.pumpGive * k * room; s.pumpT = 0; s.pumpGap = 0; s.pumpDid = Math.max(0.01, k);
+  }
+  if (s.pumpT < 1) s.pumpT += dt; const u = s.pumpT, want = free && u < 0.45 ? (u < 0.12 ? u / 0.12 : 1 - (u - 0.12) / 0.33) : 0; s.pump += clamp(want - s.pump, -12 * dt, 12 * dt); s.pumpBuf = 0;
+  if (s.pumpLeft > 0) { const { v } = s, take = Math.min(s.pumpLeft, C.pumpGive / 0.2 * dt); s.pumpLeft -= take; if (sp > 0.8) { const k = 1 + take / sp; v[0] *= k; v[1] *= k; v[2] *= k; } else { const y = s.yaw + (s.switch ? PI : 0); v[0] += Math.sin(y) * take; v[2] += Math.cos(y) * take; } }
+}
+
+// Butters: Q or E on the snow turns the board with the weight on one end; let go and it comes round to a half turn. S or W picks the end. Right after a landing it is a revert.
+const TIRED = 3;
+function buttering(s, inp, dt, sp, free) {
+  const key = Math.sign(inp.spin || 0), fresh = key && key !== s.spinWas, lean = Math.sign(inp.flip || 0), press = inp.pump && s.pumpHeld > 0.32 && lean && !inp.crouch; if (s.revBuf && s.landAgo > 0.05) s.revBuf = 0;
+  if (!s.butter) {
+    if (!free || sp < 3 || inp.crouch || !(fresh || press || s.revBuf)) { if (s.press) s.press = Math.abs(s.press) < 0.02 ? 0 : s.press * Math.exp(-14 * dt); return; }
+    s.butter = 1; s.butT = 0; s.but = 0; s.butV = 0; s.butDir = s.revBuf || key || 1; s.butTap = key || s.revBuf ? 1 : 0; s.butRev = (s.revBuf || fresh && s.landAgo < 0.35) && s.landAir > 0.5 ? 1 : 0; s.revBuf = 0;
+  }
+  s.butT += dt; const end = lean < 0 ? -1 : lean > 0 ? 1 : s.press < -0.2 ? -1 : 1; s.press += clamp((s.butRev ? 0.35 : end) - s.press, -9 * dt, 9 * dt);
+  const hold = key && !s.butRev && s.butT < TIRED && free ? key : 0; if (hold) s.butDir = hold;
+  const d = s.butDir, a = s.but * d, goal = s.butRev ? PI : PI * Math.ceil((a - 0.12) / PI), left = goal - a, want = hold ? CFG.butterSpin : Math.abs(a) < 0.12 && s.butTap && !s.butRev && s.butT < 0.12 ? CFG.butterSpin : clamp(left * 10, -8, s.butRev ? 8.5 : 6);
+  s.butV += (want * d - s.butV) * (1 - Math.exp(-18 * dt)); s.but += s.butV * dt;
+  if (hold || press && s.butT < TIRED && free || inp.crouch && free || Math.abs(left) > 0.05) return;
+  const half = Math.round(goal / PI), nose = s.press >= 0 ? 1 : -1; s.but = goal * d; const rev = s.butRev, time = s.butT, dir = s.butDir, from = s.switch; unbutter(s); s.yaw = wrap(s.yaw);
+  if (half || time > 0.45) s.did = { kind: rev ? 'revert' : 'butter', nose, spin: Math.abs(half) * 180, dir, time, from };
+}
+
 function ground(s, inp, terrain, dt) {
   const { p, v } = s, C = CFG, W = s.snow, done = s.mode === 'done';
   let ev = EV.NONE;
   const stun = s.stun > 0; if (stun) s.stun -= dt;
-  const steer = done || stun ? 0 : clamp(inp.steer, -1, 1), braking = done || (inp.brake && !inp.crouch);
+  const speed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); buttering(s, inp, dt, speed, !done && !stun);
+  const steer = done || stun ? 0 : clamp(inp.steer, -1, 1), braking = done || (inp.brake && !inp.crouch && !s.butter); pumping(s, inp, terrain, dt, speed, !done && !stun && !inp.crouch && !braking);
   terrain.face(p[0], p[2], n);
   if (terrain.rails?.length && !done && rollOn(s, inp, terrain, dt)) return EV.RAIL;
 
@@ -160,17 +213,17 @@ function ground(s, inp, terrain, dt) {
     s.hold += dt;
     windUp(s, steer, dt, inp.spin);
   } else if (s.buf > 0 && s.rest <= 0 && !done) { // Space let go just before the snow: it counts now
-    pop(s, Math.min(0.55, s.bufHold / C.popCharge)); s.buf = 0; s.hold = 0; s.crouch = 0; takeoff(s); for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; return EV.TAKEOFF;
+    pop(s, Math.min(0.55, s.bufHold / C.popCharge), lift(s, terrain), railAhead(s, terrain)); s.buf = 0; s.hold = 0; s.crouch = 0; takeoff(s); for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; return EV.TAKEOFF;
   } else if (s.hold > 0 && s.rest > 0) { s.hold = 0; s.wind = 0; // knees are still soaking up the landing
   } else if (s.hold > 0) {
-    pop(s, Math.min(1, s.hold / C.popCharge)); s.hold = 0; s.crouch = 0;
+    pop(s, Math.min(1, s.hold / C.popCharge), lift(s, terrain), railAhead(s, terrain)); s.hold = 0; s.crouch = 0;
     takeoff(s); for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; return EV.TAKEOFF;
   } else { s.wind = 0; s.windT = 0; }
-  s.crouch += ((inp.crouch ? Math.min(1, s.hold / C.popCharge) : inp.tuck ? 0.6 : 0) - s.crouch) * Math.min(1, 14 * dt);
+  s.crouch += ((inp.crouch ? Math.min(1, s.hold / C.popCharge) : Math.max(inp.tuck ? 0.6 : 0, s.pump * 0.75)) - s.crouch) * Math.min(1, 14 * dt);
 
   let sp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
   // edge
-  const lean = steer * C.edgeMaxDeg * DEG * (inp.crouch ? 0.35 : 1) * (inp.tuck ? 0.7 : 1);
+  const lean = steer * C.edgeMaxDeg * DEG * (inp.crouch ? 0.35 : 1) * (inp.tuck ? 0.7 : 1) * (s.butter ? 0.4 : 1);
   s.edge += (lean - s.edge) * Math.min(1, (sp > 20 ? C.edgeRateFast : C.edgeRate) * W.edge * dt);
   const e = clamp(Math.abs(s.edge) / (C.edgeMaxDeg * DEG), 0, 1), dir = s.edge > 0 ? -1 : 1;
 
@@ -215,7 +268,7 @@ function ground(s, inp, terrain, dt) {
   sp = Math.abs(vf);
   const mu = terrain.inTrees(p[0], p[2]) ? C.muTrees : C.mu;
   let slow = mu * W.mu * C.g * n[1] + (inp.tuck && !braking ? C.dragTuck : C.drag) * W.drag * sp * sp;
-  if (braking) slow += C.brake * W.brake; else slow += C.skidLoss * W.skid * s.skid;
+  if (braking) slow += C.brake * W.brake; else slow += C.skidLoss * W.skid * s.skid; if (s.butter) slow += C.butterDrag;
   vf = Math.sign(vf) * Math.max(0, sp - slow * dt);
   v[0] = fx * vf + lx * vs; v[1] = fy * vf + ly * vs; v[2] = fz * vf + lz * vs;
 
@@ -223,6 +276,9 @@ function ground(s, inp, terrain, dt) {
   if (!braking && !stun && e > 0.45 && s.skid < 0.2 && sp > 6) { if (s.loadDir !== dir) { s.loadDir = dir; s.load = 0; } s.load = Math.min(1, s.load + dt / 0.75); }
   else if (s.load > 0 && (e < 0.3 || braking)) { if (!braking && s.load > 0.4 && vf > 0) { const give = C.carveGive * s.load * clamp((27 - sp) / 8, 0, 1) * clamp(-v[1] / (sp || 1) / 0.25, 0, 1); s.pumped = give; const k = 1 + give / Math.max(4, sp); v[0] *= k; v[1] *= k; v[2] *= k; } s.load = 0; }
   if (s.pumped > 0) s.pumped = Math.max(0, s.pumped - 3 * dt);
+
+  // a grab key held through a full carve puts a hand on the snow
+  if (inp.grab && e > 0.8 && sp > 9 && !braking && !stun && !s.butter && !inp.crouch) s.drag += dt; else { if (s.drag > 0.6) s.did = { kind: 'drag', nose: 0, spin: 0, dir, time: s.drag, from: s.switch }; s.drag = 0; }
 
   // slash: a loaded sideways slide with a turn
   const side = sp * Math.sin(s.slide);
@@ -261,11 +317,11 @@ function air(s, inp, terrain, dt) {
   const pit = terrain.hole && terrain.hole(p[0], p[2]); if (pit && s.hold > 0 && !s.popped && s.airT < 0.6) s.popLate = Math.max(s.popLate, 2 * dt); // over a hole the legs wait longer for late hands
   if (s.popLate > 0) {
     s.popLate -= dt;
-    if (s.hold > 0 && !inp.crouch) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, Math.min(1, s.hold / C.popCharge)); s.spinRate = -s.windDir * C.spinMax * s.wind; s.hold = 0; s.wind = 0; s.popLate = 0; }
+    if (s.hold > 0 && !inp.crouch) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, Math.min(1, s.hold / C.popCharge), 1); s.spinRate = -s.windDir * C.spinMax * s.wind; s.hold = 0; s.wind = 0; s.popLate = 0; }
     else if (s.hold > 0) { s.hold += dt; windUp(s, inp.steer, dt, inp.spin); }
     else if (inp.crouch && s.airT <= 0.15 && !s.popped) { s.hold = dt; s.popLate = 0.25; } // pressed just after the lip still jumps
   } else if (s.hold > 0) { s.hold = 0; s.wind = 0; }
-  if (s.popLate <= 0) { if (inp.crouch) s.airHold += dt; else if (s.airHold > 0) { if (s.airHold < 0.4 && s.airT > 0.3) { s.buf = 0.12; s.bufHold = s.airHold; } s.airHold = 0; } } if (s.buf > 0) s.buf -= dt;
+  if (s.popLate <= 0) { if (inp.crouch) s.airHold += dt; else if (s.airHold > 0) { if (s.airHold < 0.4 && s.airT > 0.3) { s.buf = 0.2; s.bufHold = s.airHold; } s.airHold = 0; } } if (s.buf > 0) s.buf -= dt;
   s.crouch += ((s.grab ? 0.9 : 0.35) - s.crouch) * Math.min(1, 9 * dt);
   s.edge *= Math.exp(-6 * dt);
 
@@ -277,6 +333,9 @@ function air(s, inp, terrain, dt) {
   p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
   if (terrain.rails?.length && s.airT > 0.04) { const got = reachRail(s, inp, terrain, dt); if (got) return got; }
 
+  if (s.ttl < 0.16 && inp.spin && Math.sign(inp.spin) !== s.spinWas) s.revBuf = Math.sign(inp.spin); // pressed just before the snow: a revert as he lands
+  if (inp.pump && !s.pumpKey && s.ttl < 0.2) s.pumpBuf = 1;
+  s.pump = Math.max(0, s.pump - 8 * dt);
   // spin
   const velYaw = Math.atan2(v[0], v[2]);
   if (((s.t * 120 + 0.5) | 0) % 4 === 0) s.ttl = timeToLand(s, terrain);
@@ -324,7 +383,7 @@ function air(s, inp, terrain, dt) {
     s.reach += dt; if (s.reach >= C.grabReach) s.grab = hand;
   } else { s.grabKey = hand; s.reach = 0; s.grab = 0; }
   if (s.grab) s.grabT += dt;
-  if (!sig && s.ttl < 0.2) { if (inp.spin || inp.flip) s.late += dt; else if (inp.grab) s.held += dt; } // still busy with the snow coming up
+  if (!sig && s.ttl < 0.2) { if (inp.spin && !s.revBuf || inp.flip) s.late += dt; else if (inp.grab) s.held += dt; } // still busy with the snow coming up
   s.tweak = clamp(s.tweak + (s.grab && (sig || inp.tweak) ? 1 : -1) * dt / C.tweakTime, 0, 1);
 
   // nose follows the flight path; close to the snow it matches the landing
@@ -343,7 +402,7 @@ function air(s, inp, terrain, dt) {
   let err = Math.abs(wrap(velYaw - s.yaw)); const tail = err > PI / 2; if (tail) err = PI - err;
   err /= DEG;
   const R = s.land; R.headErr = err; R.impact = impact; R.air = s.airT; R.spin = s.spunTotal;
-  const drop = Math.max(0, s.lipY - gy), room = err <= 15 ? Math.min(7, 0.5 * Math.max(0, drop - 4)) : 0; R.drop = drop; // a long way down, set down straight: the legs were ready for it
+  const drop = Math.max(0, s.lipY - gy), room = err <= 15 ? Math.min(7, 0.5 * Math.max(0, drop - 4)) + (s.popped ? Math.max(0, s.own - 3) * 0.7 : 0) : 0; R.drop = drop; // a long way down, set down straight: the legs were ready for it
   const soft = C.cleanImpact * s.snow.clean + room, hard = C.sketchImpact * s.snow.hard + room, small = s.airT < 0.3 && impact < soft, holding = s.grab > 0;
   const tilt = Math.abs(wrap(s.flip)) / DEG; R.flips = Math.round(Math.abs(s.flip) / TAU); R.flipDir = Math.sign(s.flip); R.sig = !!s.sig && R.flips > 0;
   R.result = small || (err <= C.cleanErrDeg && impact <= soft && !holding) ? 'clean'
@@ -355,6 +414,7 @@ function air(s, inp, terrain, dt) {
   const skip = s.airT < 0.3 && !s.popped && small, hold = skip ? s.hold : 0, wind = skip ? s.wind : 0; // brushing the ramp does not unload the legs
   s.grab = 0; s.tweak = 0; s.cork = 0; s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.sig = null; s.popLate = 0; s.wind = wind; s.hold = hold;
   if (R.result === 'bail') { s.spinRate = 0; return bail(s, 'landing'); }
+  if (!skip) { s.landAgo = 0; s.landAir = s.airT; } if (R.result !== 'clean') s.revBuf = 0;
   s.mode = 'ground'; s.rest = skip ? 0 : C.popRest; s.switch = tail; s.align = 0.2; s.spinRate = 0; s.crouch = Math.min(1, 0.4 + impact / 9);
   const slopeSp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1, down = clamp(-v[1] / slopeSp / 0.45, 0, 1), good = R.result === 'clean' && s.airT > 0.5 ? clamp(1 - err / C.cleanErrDeg, 0, 1) * down * clamp((30 - slopeSp) / 8, 0, 1) : 0; // set down on the way down, board straight: the drop turns into speed
   const keep = R.result === 'sketchy' ? C.sketchKeep : 1 - C.landLoss * s.snow.wash * impact * (1 - good) + good * Math.min(C.landGain, 0.28 * impact) / slopeSp;
@@ -398,7 +458,7 @@ function open(terrain, x, z, far) {
 }
 function put(s, terrain, x, z, speed) { // standing at (x, z), already sliding the way open() found
   const { p, v } = s, far = Math.abs(x - p[0]) + Math.abs(z - p[2]) > 2.6; p[0] = x; p[2] = z; p[1] = terrain.height(x, z); terrain.normal(x, z, n); v[0] = H.x * speed; v[1] = 0; v[2] = H.z * speed; onto(v, n[0], n[1], n[2]);
-  s.mode = 'ground'; s.bailWhy = ''; s.switch = false; s.skid = 0; s.stun = 0; s.edge = 0; s.slide = 0; s.hold = 0; s.wind = 0; s.align = 0.2; s.yaw = Math.atan2(H.x, H.z); s.crouch = 0.4; s.safe = 2.4; s.speed = speed; n2[0] = n[0]; n2[1] = n[1]; n2[2] = n[2]; if (far) { s.up[0] = n[0]; s.up[1] = n[1]; s.up[2] = n[2]; } orient(s, 1 / 120, far ? 999 : 14); return far;
+  s.but = 0; s.butter = 0; s.press = 0; s.pump = 0; s.pumpLeft = 0; s.drag = 0; s.mode = 'ground'; s.bailWhy = ''; s.switch = false; s.skid = 0; s.stun = 0; s.edge = 0; s.slide = 0; s.hold = 0; s.wind = 0; s.align = 0.2; s.yaw = Math.atan2(H.x, H.z); s.crouch = 0.4; s.safe = 2.4; s.speed = speed; n2[0] = n[0]; n2[1] = n[1]; n2[2] = n[2]; if (far) { s.up[0] = n[0]; s.up[1] = n[1]; s.up[2] = n[2]; } orient(s, 1 / 120, far ? 999 : 14); return far;
 }
 // After a fall: the nearest clear place between here and the line. True when that is more than a step away.
 function stand(s, terrain) {
@@ -418,6 +478,7 @@ const Q = { u: 0, lat: 0, y: 0, g: null }, O = { x: 0, y: 0, z: 0, g: null };
 
 function lock(s, G, inp) { // the board meets the line: settle the angle, keep the speed
   const { p, v } = s, g = Q.g, along = v[0] * g.dx + v[1] * g.dy + v[2] * g.dz, sp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  unbutter(s); s.pump = 0; s.pumpLeft = 0;
   const was = s.mode, dh = p[1] - Q.y, vlat = v[0] * g.hz - v[2] * g.hx, vy = v[1] - (v[0] * g.hx + v[2] * g.hz) * g.dy / g.h;
   s.railId = G.id; s.railType = G.type; s.railU = Q.u; s.railV = along + (sp - along) * 0.5; s.railT = 0; s.mode = 'rail'; s.kink = 0; s.wall = 0; s.offT = 0;
   s.offLat = Q.lat; s.offLatV = vlat; s.offY = dh; s.offYV = vy; s.railSide = was === 'air' ? s.railSide : 0;
@@ -437,6 +498,13 @@ function lock(s, G, inp) { // the board meets the line: settle the angle, keep t
 
 function lockWall(s, G, side, up) { // up the face of a wall
   const hold = s.hold; lock(s, G, { }); if (s.mode !== 'rail') return EV.BAIL; s.hold = hold; s.wall = side; s.wallV = up; s.stay = 0; s.offLat = Q.lat - side * (G.half + 0.08); return EV.RAIL;
+}
+
+// A rail right in front or beside: he jumps to land on it, not over it.
+function railAhead(s, terrain) {
+  if (!terrain.rails?.length) return false; const { p, v } = s;
+  for (const r of terrain.rails) { const G = shape(r); if (p[0] < G.x0 - 8 || p[0] > G.x1 + 8 || p[2] < G.z0 - 20 || p[2] > G.z1 || !G.segs.length) continue; beside(G, p[0], p[2], Q); const g = Q.g, along = v[0] * g.hx + v[2] * g.hz, vlat = v[0] * g.hz - v[2] * g.hx; if (along < 2.5 || Q.u > G.len - 1 || Q.u < -along * 0.85 || p[1] - Q.y > 1.6) continue; const T = clamp(-Q.u / along, 0.3, 0.8); if (Math.abs(Q.lat + vlat * T) < G.half + CFG.railPull) return true; }
+  return false;
 }
 
 function reachRail(s, inp, terrain, dt) { // in the air: draw the rider toward a rail they are about to meet, and lock on when they do
@@ -474,7 +542,7 @@ function rollOn(s, inp, terrain, dt) { // on the snow: ride straight onto the en
 function leave(s, G, popped, side) { // back into the air, with whatever spin the rider asked for
   const g = segAt(G, s.railU), wind = s.wind, dir = s.windDir, hold = s.hold, a = s.turn, V = s.v, w = Math.max(1.5, s.railV);
   V[0] = g.dx * w + g.hz * side; V[1] = g.dy * w; V[2] = g.dz * w - g.hx * side; s.lip[0] = -g.dy * g.hx; s.lip[1] = g.h; s.lip[2] = -g.dy * g.hz;
-  if (popped) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, Math.min(1, hold / CFG.popCharge) * 0.85 + 0.15); }
+  if (popped) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, Math.min(1, hold / CFG.popCharge) * 0.85 + 0.15, 1); }
   s.railOffT = s.t; s.wind = popped ? wind : 0; s.windDir = dir; takeoff(s); s.popped = popped; s.hold = popped ? 0 : hold; if (!popped) { s.wind = wind; s.popLate = hold > 0 ? CFG.popLate : 0; }
   s.yaw = wrap(s.yaw + a); s.slide = 0; if (popped && Math.abs(s.spinRate) > 0.5) s.keyed = Math.sign(s.spinRate); else s.spinRate = 0; s.outGoal = -a; s.out = s.keyed ? 2 : 1; s.wall = 0; s.press = 0; s.tweak = 0; s.ttl = 0.6; return EV.RAILOFF;
 }

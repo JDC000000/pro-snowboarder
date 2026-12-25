@@ -1,14 +1,15 @@
 // Watches one air and writes it up as a trick record.
-import { CFG } from './config.js';
+import { CFG, GRABS } from './config.js';
 import { scoreTrick } from './score.js';
 
+const GN = GRABS.length, zeros = () => new Array(GN).fill(0);
 export function makeTrickWatch() {
   let on = null, fidget = 0, lastGrab = 0, lastSpin = 0, lastFlip = 0; // on: the rail this trick has been on; fidget: how often the hands changed their mind
-  let t0 = 0, y0 = 0, from = false, grabs = [0, 0, 0, 0, 0, 0, 0], grabAt = [0, 0, 0, 0, 0, 0, 0], reversals = 0, last = 0, calm = 0, tweakSum = [0, 0, 0, 0, 0, 0, 0], slowed, high = 0; const up = [0, 1, 0];
+  let t0 = 0, y0 = 0, from = false, grabs = zeros(), grabAt = zeros(), reversals = 0, last = 0, calm = 0, tweakSum = zeros(), slowed, high = 0, out = null; const up = [0, 1, 0];
   return {
     begin(s) {
-      t0 = s.t; y0 = s.p[1]; from = s.switch; grabs = [0, 0, 0, 0, 0, 0, 0]; grabAt = [0, 0, 0, 0, 0, 0, 0]; on = null; fidget = 0; lastGrab = 0; lastSpin = 0; lastFlip = 0; reversals = 0; last = 0; calm = 0;
-      high = 0; tweakSum = [0, 0, 0, 0, 0, 0, 0]; slowed = s.brakeAgo < 1.5;
+      t0 = s.t; y0 = s.p[1]; from = s.switch; grabs = zeros(); grabAt = zeros(); on = null; out = s.outOf || null; s.outOf = null; fidget = 0; lastGrab = 0; lastSpin = 0; lastFlip = 0; reversals = 0; last = 0; calm = 0;
+      high = 0; tweakSum = zeros(); slowed = s.brakeAgo < 1.5;
     },
     step(s, inp, dt, terrain) {
       if (terrain) { terrain.normal(s.p[0], s.p[2], up); high = Math.max(high, (s.p[1] - (terrain.rim || terrain.height)(s.p[0], s.p[2])) * up[1]); } // how far off the snow, square to it: a pop on flat snow makes about a metre
@@ -17,7 +18,7 @@ export function makeTrickWatch() {
       const d = Math.sign(inp.steer); if (d) { if (last && d !== last) reversals++; last = d; }
       calm = Math.abs(s.spinRate) < 1 ? calm + dt : 0;
     },
-    rail(s) { on = { type: s.railType, time: 0, len: 0, on: s.railOn, onDir: s.onDir, side: s.railSide, from, flips: s.railFlips, flipDir: s.railFlipDir, air: s.t - t0, kind: { flat: 0, nose: 0, tail: 0, slide: 0, noseslide: 0, tailslide: 0, wall: 0 }, way: 0, swaps: 0, hit: s.railHit, grab: 0 }; for (let i = 1; i < 7; i++) if (grabs[i] > (on.grab ? grabs[on.grab] : 0.12)) on.grab = i; grabs.fill(0); grabAt.fill(0); tweakSum.fill(0); },
+    rail(s) { on = { type: s.railType, time: 0, len: 0, on: s.railOn, onDir: s.onDir, side: s.railSide, from, flips: s.railFlips, flipDir: s.railFlipDir, air: s.t - t0, kind: { flat: 0, nose: 0, tail: 0, slide: 0, noseslide: 0, tailslide: 0, wall: 0 }, way: 0, swaps: 0, hit: s.railHit, grab: 0 }; for (let i = 1; i < GN; i++) if (grabs[i] > (on.grab ? grabs[on.grab] : 0.12)) on.grab = i; grabs.fill(0); grabAt.fill(0); tweakSum.fill(0); },
     slide(s, dt) { // what the board is doing on it, second by second
       const a = Math.abs(s.turn) > 0.95, way = Math.sign(s.turn), k = s.wall ? 'wall' : a ? (s.press > 0.5 ? 'noseslide' : s.press < -0.5 ? 'tailslide' : 'slide') : s.press > 0.5 ? 'nose' : s.press < -0.5 ? 'tail' : 'flat';
       on.kind[k] += dt; on.time += dt; on.len += Math.abs(s.railV) * dt; if (a) { if (on.way && way !== on.way) on.swaps++; on.way = way; }
@@ -26,13 +27,13 @@ export function makeTrickWatch() {
     get railed() { return !!on; }, get start() { return t0; },
     end(s, result, goofy = false) { // null when the air was too short to mean anything
       const airTime = on ? s.t - t0 : s.airT; if (on ? on.time < 0.04 : airTime < CFG.minAir) return null;
-      let g = 0; for (let i = 1; i < 7; i++) if (grabs[i] > (g ? grabs[g] : 0)) g = i;
+      let g = 0; for (let i = 1; i < GN; i++) if (grabs[i] > (g ? grabs[g] : 0)) g = i;
       const flat = on && Math.abs(on.leave || 0) < 0.8, turned = on ? (flat ? Math.round(Math.abs(s.spunTotal + (on.leave || 0)) / Math.PI) * 180 : Math.round(Math.abs(s.spunTotal) / Math.PI * 2) * 90) : 0; // off a rail: a quarter turn back to straight is no trick
       const spin = on ? Math.floor(turned / 180) * 180 : Math.round(Math.abs(s.spunTotal) / Math.PI) * 180;
       const left = s.spunTotal > 0; // nose turning left: frontside for a regular rider going forward, backside for a goofy one
       const tr = {
         t0, t1: s.t, airTime, drop: Math.max(0, y0 - s.p[1]), spin, flips: s.land.flips, flipDir: s.land.flipDir, sig: s.land.sig, late: s.land.late, dir: spin ? (left !== from !== goofy ? 'fs' : 'bs') : null,
-        popped: s.popped, high, grab: g, grabHold: g ? grabs[g] : 0, grabStart: g ? grabAt[g] : 0, tweakAvg: g ? tweakSum[g] / grabs[g] : 0,
+        popped: s.popped, own: s.popped ? s.own : 0, ...(out && !on && { butter: out }), high, grab: g, grabHold: g ? grabs[g] : 0, grabStart: g ? grabAt[g] : 0, tweakAvg: g ? tweakSum[g] / grabs[g] : 0,
         landing: result, headErr: s.land.headErr, impact: s.land.impact, finishedEarly: s.land.sig || spin === 0 || calm >= 0.15, reversals,
         slowedBefore: slowed, switchIn: from, switchOut: result === 'bail' ? from : s.switch, speedOut: result === 'bail' ? 0 : Math.hypot(...s.v),
         ...(on && { rail: { type: on.type, name: on.name, len: on.len, time: on.time, on: on.on, onDir: on.onDir, out: turned >= 180 ? turned : 0, gap: on.air, swaps: on.swaps, flips: on.flips, flipDir: on.flipDir, grab: on.grab, air: s.airT } }),
@@ -47,6 +48,7 @@ export function makeTrickWatch() {
 // Lipslide: the tail came over the rail first, which depends on the side it was jumped from. way > 0: the leading end points left.
 function railName(r, goofy) {
   const k = r.kind; if (k.wall > 0) { if (k.wall > r.time * 0.6) return r.time < 0.3 ? 'bonk' : 'wallride'; }
+  if (r.time < 0.32 && r.len < 5 && k.nose + k.tail > 0.02) return k.nose > k.tail ? 'nose bonk' : 'tail bonk'; // a stamp on it in passing
   let best = 'flat'; for (const q in k) if (q !== 'flat' && k[q] >= Math.min(0.25, r.time * 0.35) && (best === 'flat' || k[q] > k[best])) best = q; // what you did counts over what you did not
   if (best === 'flat' || best === 'wall') return '50-50'; if (best === 'nose') return 'nose press'; if (best === 'tail') return 'tail press';
   const chest = (r.way > 0) !== r.from !== goofy, lip = best === 'slide' && r.side && r.on <= 90 && r.side === r.way, back = best === 'tailslide' || lip ? !chest : chest;
@@ -56,13 +58,14 @@ function railName(r, goofy) {
 // What to call an air while it is still going: turns only once they are worth a name.
 export function airName(s) {
   if (s.sig) return 'SIGNATURE'; const half = Math.floor((Math.abs(s.spunTotal) + 0.45) / Math.PI) * 180, turns = Math.abs(s.flip) / Math.PI / 2;
-  return [turns > 0.35 ? `${turns > 1.35 ? 'DOUBLE ' : ''}${s.flip < 0 ? 'BACKFLIP' : 'FRONT FLIP'}` : '', half && Math.abs(s.cork) > 0.5 ? 'CORK' : '', half ? String(half) : '', NAMES[s.grab]].filter(Boolean).join(' ');
+  return [turns > 0.35 ? `${turns > 2.35 ? 'TRIPLE ' : turns > 1.35 ? 'DOUBLE ' : ''}${s.flip < 0 ? 'BACKFLIP' : 'FRONT FLIP'}` : '', half && Math.abs(s.cork) > 0.5 ? (half >= 900 ? 'DOUBLE CORK' : 'CORK') : '', half ? String(half) : '', NAMES[s.grab]].filter(Boolean).join(' ');
 }
 
-const NAMES = ['', 'METHOD', 'INDY', 'TAIL GRAB', 'NOSE GRAB', 'MUTE', 'STALEFISH'];
+const NAMES = ['', 'METHOD', 'INDY', 'TAIL GRAB', 'NOSE GRAB', 'MUTE', 'STALEFISH', 'JAPAN', 'MELON', 'ROCKET', 'CRAIL'];
 export function trickName(t) {
-  const out = [];
+  if (t.snow) return t.snow.name; const out = [];
   if (t.switchIn) out.push('SWITCH');
+  if (t.butter) out.push(t.butter.nose > 0 ? 'NOSE BUTTER TO' : 'TAIL BUTTER TO');
   if (t.rail) { // 270 on, backside boardslide, to 270 out
     const r = t.rail, q = [r.grab ? `${NAMES[r.grab]} TO` : '', r.flips ? (r.flipDir < 0 ? 'BACKFLIP TO' : 'FRONT FLIP TO') : r.on >= 180 ? `${r.on} ON TO` : r.gap > 1.1 ? 'GAP TO' : '', r.name.toUpperCase(), r.swaps ? 'SWITCH-UP' : ''], o = [t.flips ? (t.flipDir < 0 ? 'BACKFLIP' : 'FRONT FLIP') : '', r.out ? String(r.out) : '', t.flips && !r.out || r.out ? 'OUT' : '', t.grab ? NAMES[t.grab] : ''].filter(Boolean);
     return [...out, ...q, ...(o.length ? ['TO', ...o] : [])].filter(Boolean).join(' ');
@@ -70,8 +73,15 @@ export function trickName(t) {
   const many = ['', '', 'DOUBLE', 'TRIPLE'][t.flips || 0] || '', off = t.flips && t.spin >= 180;
   if (off) out.push(many, t.flipDir < 0 ? 'RODEO' : 'MISTY', String(t.spin));
   else if (t.flips) out.push(many, t.flipDir < 0 ? 'BACKFLIP' : 'FRONT FLIP');
-  else if (t.spin) out.push(t.dir === 'fs' ? 'FRONTSIDE' : 'BACKSIDE', ...(t.cork ? ['CORK'] : []), String(t.spin));
+  else if (t.spin) out.push(t.dir === 'fs' ? 'FRONTSIDE' : 'BACKSIDE', ...(t.cork ? [t.spin >= 900 ? 'DOUBLE CORK' : 'CORK'] : []), String(t.spin));
   if (t.grab) out.push(NAMES[t.grab]);
   if (!t.spin && !t.grab && !t.flips) out.push(t.drop > 9 ? 'CLIFF DROP' : 'STRAIGHT AIR');
+  if (t.revert) out.push('TO REVERT');
   return out.filter(Boolean).join(' ');
+}
+
+// A trick done on the snow, written up like the others so the chain, the list and the names know it. d comes from the rider: { kind, nose, spin, time, from }.
+export function snowTrick(s, d) {
+  const name = `${d.from ? 'SWITCH ' : ''}${d.kind === 'drag' ? 'HAND DRAG' : `${d.nose > 0 ? 'NOSE' : 'TAIL'} BUTTER${d.spin ? ` ${d.spin}` : ''}`}`;
+  return scoreTrick({ t0: s.t - d.time, t1: s.t, airTime: 0, drop: 0, spin: 0, flips: 0, flipDir: 0, dir: null, sig: false, late: false, popped: true, high: 0, grab: 0, grabHold: 0, grabStart: 0, tweakAvg: 0, landing: 'clean', headErr: 0, impact: 0, finishedEarly: true, reversals: 0, slowedBefore: false, switchIn: d.from, switchOut: s.switch, speedOut: s.speed, cork: false, fidget: 0, snow: { ...d, name }, score: 0, parts: null });
 }

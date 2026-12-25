@@ -49,7 +49,7 @@ export function burialAt(rec, t) { const E = rec?.events; if (!E) return null; c
 export const SURF = 11; // closer than this is surfing
 // How much a trick is worth with the slide this close: 1 from 15 m on, 1.5 inside it, 2 with the snow at your heels.
 export const nearPay = (gap) => (gap >= 15 ? 1 : Math.round((1.5 + 0.5 * c01((14 - gap) / 9)) * 10) / 10);
-function paceOf(terrain, snow, C, z0) { // a rider who points it down the line, one number a metre
+export function paceOf(terrain, snow, C, z0) { // a rider who points it down the line, one number a metre
   const top = Math.ceil(terrain.finishZ), out = new Float32Array(Math.max(2, top + 2)), H = terrain.rim || terrain.height, L = terrain.lineX || (() => 0), y = (z) => { let q = 0; for (const d of [-12, -4, 4, 12]) q += H(L(z + d), z + d); return q / 4; };
   let v = 15; for (let z = Math.max(0, Math.floor(z0)); z <= top; z++) { const dx = L(z + 1) - L(z), dy = (y(z + 6) - y(z - 6)) / 12, ds = Math.sqrt(1 + dx * dx + dy * dy), a = -C.g * dy / ds - snow.mu * C.mu * C.g / ds - snow.drag * C.drag * v * v; v = Math.sqrt(Math.max(64, v * v + 2 * a * ds)); out[z] = v / ds; }
   return (z) => out[Math.max(Math.floor(z0), Math.min(top, Math.floor(z)))];

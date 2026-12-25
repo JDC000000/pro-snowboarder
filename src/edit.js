@@ -18,6 +18,9 @@ export function moments(rec) {
   { const e = rec.events.find((q) => q.type === 'slab' && !q.data?.small); let best = null, least = 1e9; // the slope coming down behind the rider: always in, over the least of what else happened then
     if (e) for (const k of [7.5, 6.5, 8.5, 5.5, 9.5, 4.5]) { const at = e.t + k; if (at + 1.4 > rec.duration || rec.events.some((q) => q.type === 'bail' && q.t < at + 1.2 && q.t > at - 3)) continue; const over = out.reduce((n, m) => n + (m.b > at - 1.2 && m.a < at + 1.2 ? m.worth : 0), 0); if (over < least) { least = over; best = at; } }
     if (best !== null) out.push({ type: 'slab', at: best, a: best - 1.2, b: best + 1.2, worth: 97 }); }
+  for (const kind of ['yeti', 'goblins']) { const e = rec.events.find((q) => q.type === 'chaser' && q.data?.kind === kind); let best = null, least = 1e9; // whoever came after him, a yeti or a pack of goblins, at its closest
+    if (e) for (let k = 3; k < 15; k += 0.5) { const at = e.t + k, over = rec.events.find((q) => /chasergone|caught/.test(q.type) && q.t > e.t)?.t ?? rec.duration; if (at + 0.6 > over || at + 1.4 > rec.duration || rec.events.some((q) => q.type === 'bail' && Math.abs(q.t - at) < 1.6)) continue; const D = e.data, T = D.tape, w = kind === 'yeti' ? 5 : D.n * 5, i = Math.min(T.length / w - 1, Math.floor(k / 0.05)) * w, row = Math.floor((at - rec.data[0]) * 60) * F; if (i < 0 || row / F >= rec.count) continue; const gap = rec.data[row + 3] - T[i + 2], busy = out.reduce((n, m) => n + (m.b > at - 1.2 && m.a < at + 1.2 ? m.worth : 0), 0), v = Math.abs(gap - 8) * 5 + busy * 0.5 + (rec.data[row + 11] === 0 ? 0 : 30); if (v < least) { least = v; best = at; } }
+    if (best !== null) out.push({ type: 'slab', chaser: kind, at: best, a: best - 1.2, b: best + 1.2, worth: 96 }); }
   { let best = null; for (const e of rec.events) if (e.type === 'railoff' && e.data?.len > 5 && !rec.events.some((q) => q.type === 'bail' && Math.abs(q.t - e.t) < 1.2)) { const m = { type: 'rail', at: e.t - e.data.time / 2, a: e.t - e.data.time - 0.35, b: e.t + 0.45, worth: 55 + Math.min(35, e.data.len * 1.5) }; if (!best || m.worth > best.worth) best = m; } if (best) out.push(best); } // the best slide of the run
   // fastest clean stretches, up to three that do not share snow
   const d = rec.data, n = rec.count, W = 240, step = 15, lines = [];
@@ -65,11 +68,11 @@ const EYES = {
 // opts.spot(t0, t1): a long-lens position with a clear view, or null. opts.terrain, when given, tells the cut which airs cross a crevasse or leave a cliff.
 // The shape: the rider dropping in under the whole mountain, a quiet start, tricks that grow, one breath in slow motion, the best trick twice, the ride away, and a held picture for the name.
 // A cut always sits on an odd beat, one of the two strong ones in the bar. 32 beats when little happened, up to 60 when a lot did.
-// How a film ends. Every mountain has its own way, so six films do not close on the same picture. still: walked round the stopped grab. leave: they ride off and the name comes up over it. ink: the last frame is pulled as a print.
+// How a film ends. Every mountain has its own way, so no two close on the same picture. still: walked round the stopped grab. leave: they ride off and the name comes up over it. ink: the last frame is pulled as a print.
 // wide: small in a big place, the lens rising as they go. lens: from far off, the ride going through. high: from above, the track left behind. A ride the slide ends has its own, 'buried'.
 export const ENDS = ['still', 'leave', 'ink', 'wide', 'high', 'lens'];
-const SIX = ['last-light', 'broken-stairs', 'the-long-quiet', 'the-far-teeth', 'second-shift', 'needle-and-thread'];
-export const endOf = (m) => { const k = SIX.indexOf(m?.id); if (k >= 0) return ENDS[k]; let h = 7; for (const c of String(m?.date || m?.id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return m ? ENDS[h % ENDS.length] : 'still'; };
+const OWN = ['last-light', 'broken-stairs', 'the-undertaker', 'the-far-teeth', 'second-shift', 'needle-and-thread'];
+export const endOf = (m) => { const k = OWN.indexOf(m?.id); if (k >= 0) return ENDS[k]; let h = 7; for (const c of String(m?.date || m?.id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return m ? ENDS[h % ENDS.length] : 'still'; };
 export function buildEdit(rec, { runScore = 0, spot = () => [0, 0, 0], terrain = null, bpm = CFG.bpm, phase = CFG.phase, max = 60, end = endOf(terrain?.mountain) } = {}) {
   const beat = 60 / bpm, D = rec.duration, all = moments(rec), shots = [], c = (b) => b * beat;
   if (D < 4) return null; // not enough on film

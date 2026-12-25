@@ -8,7 +8,7 @@ export const SUN_COL = new THREE.Color(2.30, 1.80, 1.30);
 // One row a mood. sh: skylight as nine numbers per colour, worked out from each sky (sunset: tools/tex.py, the rest: the sky shader in world.js). haze: away from and toward the light, then its glow.
 // air: thickness near the valley floor, thickness everywhere, how fast it thins with height, gusts. keep: how fast red, green and blue are lost. soft: how far cloud smears the shadows. drift: snow blowing along the ground.
 const MOOD = {
-  sunset: { sky: 0, sun: [2.50, 1.78, 1.14], tint: [0.80, 0.98, 1.28], haze: [[0.235, 0.285, 0.385], [0.58, 0.42, 0.35], [0.95, 0.62, 0.30]], air: [0.00034, 0.000075, 620, 0], keep: [0.72, 1.0, 1.38], cloud: 0.30, soft: 0, drift: 0, lamp: 0, sea: 0.75,
+  sunset: { sky: 0, sun: [2.72, 1.74, 0.98], tint: [0.92, 0.98, 1.10], haze: [[0.235, 0.285, 0.385], [0.58, 0.42, 0.35], [0.95, 0.62, 0.30]], air: [0.00034, 0.000075, 620, 0], keep: [0.72, 1.0, 1.38], cloud: 0.30, soft: 0, drift: 0, lamp: 0, sea: 0.75,
     sh: [[0.9694, 1.0283, 1.1431], [-0.0943, -0.0514, -0.0453], [0.0547, 0.0485, 0.0302], [0.0792, 0.0495, 0.0114], [0.0230, 0.0178, 0.0088], [0.0219, 0.0190, 0.0119], [0.0043, 0.0017, -0.0024], [0.0180, 0.0114, 0.0032], [0.0350, 0.0291, 0.0134]] },
   bluebird: { sky: 1, sun: [2.60, 2.45, 2.20], tint: [1.02, 1.03, 0.98], haze: [[0.36, 0.49, 0.69], [0.54, 0.65, 0.79], [0.50, 0.48, 0.42]], air: [0.00016, 0.000070, 560, 0], keep: [0.62, 1.0, 1.65], cloud: 0.45, soft: 0, drift: 0, lamp: 0, sea: 0.40,
     sh: [[1.2336, 1.4687, 2.0297], [-0.3922, -0.2882, -0.0859], [0.0329, 0.0391, 0.0518], [0.0684, 0.0779, 0.0983], [0.0048, 0.0065, 0.0101], [0.0054, 0.0063, 0.0077], [-0.0008, 0.0062, 0.0132], [0.0126, 0.0156, 0.0219], [0.0327, 0.0467, 0.0622]] },

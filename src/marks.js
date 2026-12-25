@@ -1,10 +1,12 @@
-// What makes one mountain not another: how it ends, and the one thing you remember of it. Six finishes to ride through, six landmarks past them.
+// What makes one mountain not another: how it ends, and the one thing you remember of it. Finishes to ride through, landmarks past them.
 // Drawn with the modelling kit of props.js, into the same mesh, so none of it costs a draw call. Origin: on the line, on the snow, looking down the hill. +x is to the rider's left.
 import * as THREE from 'three';
 import { hash01 } from './rng.js';
+import { lychgate, sexton } from './lastrites.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, UP = V(0, 1, 0), SNOWY = 0xeef2f7;
 export const FINISHES = ['bulbs', 'steps', 'boats', 'ribs', 'truss', 'logs'], LANDMARKS = ['church', 'viaduct', 'lighthouse', 'ship', 'wheel', 'oldtree'];
+FINISHES.push('lychgate'); LANDMARKS.push('sexton');
 // g(x, z): how high the snow is there, from the origin. Every gate leaves sixteen metres clear, and six above.
 const FINISH = {
   bulbs(m, K, g, low) { // Last Light: strings of warm bulbs between four painted poles, as over a village street
@@ -18,7 +20,7 @@ const FINISH = {
       const n = low ? 7 : 12; for (let i = 0; i < n; i++) { const u = i / (n - 1), x = e * (21 - u * 8.6), h = 0.3 + u * 5.0; if (i === Math.floor(n * 0.6)) continue; m.style(i % 2 ? 0x7f5f40 : 0x8c6a47, 0.85, 0, K.wood, 0.7).box(x, y + h, 0, 1.0 * 12 / n, 0.18, 2.3, 0.02); if (i % 3 === 0) m.style(0x5e4631, 0.9, 0, K.wood).box(x, y + h / 2 - 0.5, 0, 0.2, h + 1, 0.2, 0.01); } m.pillow(e * 10.3, y + 7.5, 0, 4.4, 2.8, 0.45, 7, 5, 3 + e); }
     const y = Math.max(g(-9, 0), g(9, 0)) + 7.9; m.style(0x54402f, 0.95, 0, K.bark, 0.8).tube([V(-13.5, y - 0.1, 0), V(0, y + 0.25, 0), V(13.5, y - 0.1, 0)], [0.55, 0.5, 0.46], low ? 7 : 14); m.style(0xf2b51d, 0.7, 0, K.cloth); for (let i = -4; i <= 4; i++) m.patch(1, 1, (a, b) => [i * 1.7 + (a - 0.5) * 1.3 * (1 - b), y - 0.5 - b * 1.5, 0.05], { out: V(0, 0, -1), len: [1, 1] });
   },
-  boats(m, K, g, low) { // The Long Quiet: two old rowing boats stood on their sterns, leaning bow to bow
+  boats(m, K, g, low) { // some days end by a lake: two old rowing boats stood on their sterns, leaning bow to bow
     const hull = (e, hue) => { const y = g(e * 7.6, 0), L = 11, at = (v) => { const u = v * L; return V(e * (8.9 - 6.6 * v * v - 1.4 * v), y - 0.6 + u * 0.92, 0); }, nu = low ? 6 : 14, nv = low ? 6 : 14, wide = (v) => 1.55 * Math.pow(Math.sin(Math.min(1, 0.30 + v * 0.72) * Math.PI), 0.7) + 0.03;
       const skin = (k, a, v) => { const p = at(v), q = at(Math.min(1, v + 0.01)), d = q.sub(at(Math.max(0, v - 0.01))).normalize(), out = V(e * d.y, -e * d.x, 0), an = (a - 0.5) * Math.PI, w = wide(v) * k; return [p.x + out.x * Math.cos(an) * w * 0.85, p.y + out.y * Math.cos(an) * w * 0.85, Math.sin(an) * w]; };
       m.style(hue, 0.55, 0, K.paint, 0.25).patch(nu, nv, (a, v) => skin(1, a, v), { out: V(e, 0, 0), len: [4, L] }); m.style(0x9a7650, 0.85, 0, K.wood).patch(nu, nv, (a, v) => skin(0.90, a, v), { out: V(-e, 0, 0), len: [4, L] }); m.style(0xe9e4d6, 0.6, 0, K.paint); for (const a of [0, 1]) m.tube(Array.from({ length: 9 }, (_, i) => V(...skin(0.97, a, i / 8))), 0.09, low ? 4 : 6);
@@ -28,7 +30,7 @@ const FINISH = {
   },
   ribs(m, K, g, low) { // The Far Teeth: you ride out through the ribs of a whale
     m.style(0xcfc8b4, 0.75, 0, K.stone, 0.35); const n = 7; for (let i = 0; i < n; i++) { const z = i * 3.4 - 2, big = Math.sin((i + 1.6) / (n + 1.4) * Math.PI) * 0.35 + 0.75, W = 9.4 * (0.86 + 0.14 * big), H = 8.6 * big; for (const e of [-1, 1]) { if (i === 5 && e > 0) continue; const y = g(e * W, z), cut = i === 2 && e < 0 ? 0.72 : 1, pts = []; for (let k = 0; k <= (low ? 5 : 10); k++) { const u = k / (low ? 5 : 10) * cut, a = u * Math.PI * 0.46; pts.push(V(e * (W * Math.cos(a) + 0.7 * Math.sin(u * 3.1)), y - 0.9 + (H + 0.9) * Math.sin(a), z + 1.1 * u)); } m.tube(pts, pts.map((_, k) => 0.44 * (1 - 0.72 * k / (pts.length - 1))), low ? 5 : 9); } }
-    { const y = g(15, 26); m.at(14, y, 25, 0.5); m.style(0xd8d1be, 0.75, 0, K.stone, 0.5).patch(low ? 8 : 16, low ? 5 : 10, (a, v) => { const an = a * Math.PI, w = 2.1 * (1 - v) ** 0.55 + 0.25; return [Math.cos(an) * w, Math.sin(an) * w * (1.05 - 0.5 * v) - 0.4, v * 7.5]; }, { out: UP, len: [6, 7] }); m.style(0x2b2a28, 0.9); for (const e of [-1, 1]) m.ball(e * 1.55, 0.9, 1.5, 0.38, 0.38, 0.5, 7); m.pop(); } // the skull
+    { const y = g(24, 9); m.at(23.5, y, 8, 0.5); m.style(0xd8d1be, 0.75, 0, K.stone, 0.5).patch(low ? 8 : 16, low ? 5 : 10, (a, v) => { const an = a * Math.PI, w = 2.1 * (1 - v) ** 0.55 + 0.25; return [Math.cos(an) * w, Math.sin(an) * w * (1.05 - 0.5 * v) - 0.4, v * 7.5]; }, { out: UP, len: [6, 7] }); m.style(0x2b2a28, 0.9); for (const e of [-1, 1]) m.ball(e * 1.55, 0.9, 1.5, 0.38, 0.38, 0.5, 7); m.pop(); } // the skull
   },
   truss(m, K, g, low) { // Second Shift: a steel arch of lamps with a chevron running down it
     const y = Math.min(g(-9, 0), g(9, 0)), H = 8.4, W = 9.6, bar = (a, b, r) => m.tube([a, b], r, low ? 3 : 6), n = low ? 5 : 8; m.style(0x858c90, 0.4, 0.8, K.zinc);
@@ -84,6 +86,7 @@ const MARK = { // each stands beside or behind the finish and is tall enough to 
       const fan = (hue, kind, up, k) => m.style(hue, 0.92, 0, kind).patch(low ? 4 : 7, low ? 3 : 5, (u, w) => { const b = (u - 0.5) * 1.25 * k, r = l * (0.22 + 0.95 * w * (1 - 0.22 * Math.abs(Math.sin(u * 9.4)))) * (0.55 + 0.45 * k), e = Math.abs(u - 0.5) * 2; return [x + Math.cos(a + b) * r, h + up * (1 - e * e) * Math.sin(Math.PI * Math.min(1, 0.12 + w * 0.88)) - 1.35 * w * w - 0.7 * e * e, z + Math.sin(a + b) * r]; }, { out: UP, len: [3, l] }); fan(0x1c2c22, K.cloth, 0.10, 1); fan(SNOWY, K.snow, 0.55, 0.84); }
   },
 };
+Object.assign(FINISH, { lychgate }); Object.assign(MARK, { sexton }); // The Undertaker's own
 export const drawFinish = (m, K, look, g, low) => (FINISH[look] || FINISH.bulbs)(m, K, g, low), drawMark = (m, K, look, g, low) => MARK[look]?.(m, K, g, low);
 // Lamps on the big wheel and the arch, for the glow round them at night: [x, y, z, colour]
 export const wheelLamps = () => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [Math.cos(a) * 14, 17.5 + Math.sin(a) * 14, -1.4, [0x2fd0f0, 0xff3fa0, 0xffc070][i % 3]]; });

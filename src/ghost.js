@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { LOOK, AIR_GLSL } from './shade.js';
 
-const HZ = 10, B = 14, F = 22, STEP = 50, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k; // samples a second, bytes a sample, numbers a snapshot, steps a metre
+const HZ = 10, B = 14, F = 24, STEP = 50, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k; // samples a second, bytes a sample, numbers a snapshot, steps a metre
 // Ten samples a second in a string: place to 2 cm, the turn of the board, edge, crouch, slide, and a byte for how he is riding. A 100 s ride comes to about 19 KB.
 export function packTape(rec, more = {}) {
   const d = rec.data, t0 = rec.count ? d[0] : 0, secs = rec.count ? d[(rec.count - 1) * F] - t0 : 0, n = rec.count ? Math.min(HZ * 300, Math.floor(secs * HZ) + 1) : 0, bytes = new Uint8Array(n * B), v = new DataView(bytes.buffer), s = new Float32Array(F), y0 = Math.round(rec.count ? d[2] - 500 : 0);

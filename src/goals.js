@@ -3,9 +3,9 @@ import { F } from './recorder.js';
 import { keepReels, caught } from './picks.js';
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each mountain is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'last-light': [45000, 26000, 14000, 3000], 'broken-stairs': [48000, 33000, 12500, 3200], 'the-long-quiet': [41000, 27000, 14000, 2800], 'the-far-teeth': [45000, 32000, 13500, 3500], 'second-shift': [18000, 13800, 8500, 1500], 'needle-and-thread': [22000, 17800, 12000, 3000] };
+const PAR = { 'last-light': [45000, 26000, 14000, 3000], 'broken-stairs': [48000, 28000, 14500, 3200], 'the-far-teeth': [47000, 31000, 16000, 4500], 'second-shift': [24000, 13000, 8500, 1200], 'needle-and-thread': [24000, 16000, 11200, 2500], 'the-undertaker': [42000, 27000, 13000, 3000] };
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
-const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-long-quiet': [22000, 13000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
+const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;
 const KINDPAR = { freeride: 'last-light', alaska: 'the-far-teeth', park: 'second-shift', trees: 'needle-and-thread' };
 export function medalsOf(m) { if (!m || !m.id) return MEDALS; const p = PAR[m.id] || PAR[KINDPAR[m.kind]] || PAR['last-light']; return ['platinum', 'gold', 'silver', 'bronze'].map((k, i) => [k, p[i]]); }
@@ -30,7 +30,7 @@ export function facts(r) {
   const said = (e) => `${e.data?.why || ''} ${e.data?.kind || ''} ${e.data?.name || ''} ${e.data?.what || ''}`;
   gaps = Math.max(gaps, ev.filter((e) => e.type === 'bonus' && e.data?.kind === 'gap').length); return { tricks, slid, gaps, rails: slid.length, metres: slid.reduce((s, e) => s + (e.data?.len || 0), 0), board: slid.filter((e) => /slide/i.test(`${e.data?.trick?.name || e.data?.trick || ''}`)).length, near: ev.filter((e) => e.type === 'bonus' && /near|tree|close/i.test(said(e))).length, stomps: ev.filter((e) => e.type === 'stomped' || (e.type === 'bonus' && e.data?.kind === 'stomped')).length };
 }
-const GRAB = ['', 'method', 'indy', 'tail grab', 'nose grab', 'mute', 'stalefish'], MANY = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], n = (v) => MANY[v] || v, a = (w) => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w, many = (v, one, more = `${one}s`) => (v === 1 ? a(one) : `${n(v)} ${more}`), big = (v) => Number(v).toLocaleString('en-CA');
+const GRAB = ['', 'method', 'indy', 'tail grab', 'nose grab', 'mute', 'stalefish', 'japan', 'melon', 'rocket', 'crail'], MANY = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], n = (v) => MANY[v] || v, a = (w) => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w, many = (v, one, more = `${one}s`) => (v === 1 ? a(one) : `${n(v)} ${more}`), big = (v) => Number(v).toLocaleString('en-CA');
 const SNOW = { powder: 'deep powder', packed: 'packed snow', spring: 'spring slush', ice: 'hard, fast snow' }, SKY = { sunset: 'in the last sun', bluebird: 'on a bluebird morning', storm: 'in a storm', night: 'by the full moon', dawn: 'at first light', overcast: 'under flat cloud' };
 export const ridden = (r) => (r.worked ?? 9) > 3; // somebody was at the controls: a board left to run downhill wins nothing
 const home = (r) => r.finished && (r.worked ?? 9) > 3; // reached the bottom by riding, not by standing on the board
@@ -71,7 +71,7 @@ export function goal(id) {
 export const SETS = {
   'last-light': [['bottom', 'slash:1', 'grabs:2'], ['method', 'reels:2', 'spin:360'], ['escape', 'grabs:3', 'flip'], ['sky:storm', 'both', 'score:20000'], ['reels:5', 'stomp:4', 'clean']],
   'broken-stairs': [['drop:8', 'grabs:2', 'chain'], ['slash:3', 'reels:2', 'spin:540'], ['onsnow:ice', 'grab:3:1', 'flips:2'], ['sky:night', 'grab:6:1', 'bank:9000'], ['reels:5', 'front', 'clean']],
-  'the-long-quiet': [['spin:180', 'grabs:2', 'air:2'], ['onsnow:packed', 'reels:2', 'sig'], ['slash:3', 'front', 'linked:5'], ['sky:dawn', 'grabs:5', 'score:28000'], ['reels:5', 'flips:4', 'bank:14000']],
+  'the-undertaker': [['bottom', 'gap:1', 'grabs:2'], ['escape', 'reels:2', 'speed:90'], ['gap:2', 'drop:60', 'spin:540'], ['sky:night', 'flips:2', 'upright'], ['reels:5', 'flips:3', 'score:32000']],
   alaska: [['bottom', 'slash:1', 'gap:1'], ['escape', 'reels:2', 'speed:80'], ['air:2', 'gap:3', 'flip'], ['sky:dawn', 'grab:1:2', 'upright'], ['reels:5', 'flips:3', 'score:30000']],
   park: [['rail:1', 'grabs:2', 'rail:3'], ['stomp:2', 'reels:2', 'board:1'], ['onsnow:spring', 'both', 'metres:60'], ['rail:6', 'grab:5:1', 'spin:720'], ['reels:5', 'metres:100', 'score:12000']],
   trees: [['bottom', 'near:1', 'log:1'], ['slash:2', 'reels:2', 'upright'], ['onsnow:packed', 'grab:6:1', 'linked:4'], ['sky:storm', 'log:2', 'score:14000'], ['reels:5', 'near:4', 'flips:3']],
@@ -84,13 +84,19 @@ export const idsOf = (m, page) => (m?.daily ? dayGoals(m, m.date || '') : setsOf
 export const goalsOf = (m, page) => idsOf(m, page).map((id) => ({ ...goal(id), done: !!page?.goals?.[id] }));
 const KEY = 'video-part-book';
 const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-// Takes any save from versions 2 to 5, or half a one, and hands back something the game can stand on. Nothing earned is dropped.
+// Takes any save from versions 2 to 6, or half a one, and hands back something the game can stand on. Nothing earned is dropped.
 export function mend(b) {
   if (!plain(b)) return {}; for (const k of Object.keys(b)) { const p = b[k]; if (k === '__proto__' || !plain(p)) { if (Number.isFinite(p) && p > 0 && k !== '_') b[k] = { best: Math.round(p), goals: {}, ...(WAS[k] && { stars: wonThen(k, p) }) }; else delete b[k]; continue; } if (k === '_') { if (!plain(p.rode)) p.rode = {}; if (!plain(p.badges)) p.badges = {}; if (typeof p.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(p.day)) p.day = null; continue; }
     p.best = Number.isFinite(+p.best) && +p.best > 0 ? Math.round(+p.best) : 0; if (Array.isArray(p.goals)) p.goals = Object.fromEntries(p.goals.filter((g) => typeof g === 'string').map((g) => [g, 1])); else if (!plain(p.goals)) p.goals = {}; if ('reels' in p) p.reels = Array.isArray(p.reels) ? [...new Set(p.reels.filter((n) => Number.isInteger(n) && n >= 0 && n < 5))] : []; if (!('stars' in p) && WAS[k] && p.best) p.stars = wonThen(k, p.best); if ('stars' in p) p.stars = Math.max(0, Math.min(3, p.stars | 0)); } return b;
 }
 export function loadBook() { let raw = null; try { raw = localStorage.getItem(KEY); return mend(JSON.parse(raw)); } catch { if (raw) try { localStorage.setItem(`${KEY}-broken`, raw); } catch { /* storage may be blocked */ } return {}; } } // a save that cannot be read is put aside, not thrown away
-export function saveBook(b) { try { localStorage.setItem(KEY, JSON.stringify(b)); return true; } catch { return false; } } // storage may be blocked: the ride goes on
+// Another tab may have saved since this one looked: the better of the two is kept, never less than either.
+export function join(b, o) {
+  for (const k of Object.keys(o)) { const p = o[k], q = b[k]; if (k === '__proto__' || !plain(p)) continue; if (!plain(q)) { b[k] = p; continue; } if (k === 'daily' && p.date !== q.date) { if (String(p.date) > String(q.date)) b[k] = p; continue; } // another day's page is not this one's
+    const newer = k === '_' && p.day !== q.day ? ((p.day || '') > (q.day || '') ? p : q).streak : null; if (Number.isFinite(newer)) q.streak = p.streak = newer; // a streak belongs to the last day ridden
+    for (const f of Object.keys(p)) { const v = p[f], w = q[f]; if (f === '__proto__') continue; if (w === undefined || w === null) q[f] = v; else if (f === 'day') { if (v > w) q[f] = v; } else if (Number.isFinite(v) && Number.isFinite(w)) q[f] = Math.max(v, w); else if (Array.isArray(v) && Array.isArray(w)) q[f] = [...new Set([...w, ...v])]; else if (plain(v) && plain(w)) for (const n of Object.keys(v)) if (n !== '__proto__' && (w[n] === undefined || (Number.isFinite(v[n]) && v[n] > w[n]))) w[n] = v[n]; } } return b;
+}
+export function saveBook(b) { try { const now = localStorage.getItem(KEY); if (now) join(b, mend(JSON.parse(now))); } catch { /* nothing to join */ } try { localStorage.setItem(KEY, JSON.stringify(b)); return true; } catch { return false; } } // storage may be blocked: the ride goes on
 // Marks what this ride added. Returns { stars, hadStars, fourth, had4, goals: [{text, done, fresh}], best, was, record, medal, before, setDone }.
 export function settle(book, mountain, run) {
   const page = book[mountain.id] ||= { best: 0, goals: {} }; page.goals ||= {}; const was = page.best || 0, before = setAt(mountain, page);

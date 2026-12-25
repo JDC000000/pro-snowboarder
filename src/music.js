@@ -1,4 +1,4 @@
-// The four pieces made for this game, and the band's song cut into a loop. The notes are played by small synths written here,
+// The four pieces made for this game. The notes are played by small synths written here,
 // in a worker so the ride never stutters; the room, the echoes and the pumping are added with an OfflineAudioContext.
 export const SR = 44100;
 const TAU = Math.PI * 2, hz = (m) => 440 * 2 ** ((m - 69) / 12), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -198,11 +198,3 @@ export async function render(id) {
 }
 // What rings on past the last bar is laid over the first, so the loop has no edge.
 async function fold(y, n) { const C = Off(), out = new C(2, 1, SR).createBuffer(2, n, SR); for (let k = 0; k < 2; k++) { const a = y.getChannelData(k), d = out.getChannelData(k); d.set(a.subarray(0, n)); for (let i = n; i < a.length; i++) d[i - n] += a[i]; await nap(); } return out; }
-
-// The band's song: whole bars, joined just ahead of the beat. Twice as recorded, then once with the filter closing and opening like a DJ's hand.
-export async function loopSong(buf, first, bpm) {
-  const bar = 240 / bpm, fit = Math.floor((buf.duration - first + 0.03) / bar), bars = fit >= 4 ? fit - fit % 4 : Math.max(1, fit), len = bars * bar, passes = 3, X = Math.min(0.018, first), n = Math.round(len * passes * SR), c = new (Off())(2, n, SR);
-  const one = (at, from, dur, node, fadeIn) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.connect(g).connect(node); if (fadeIn) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(1, at + X); } if (dur > X * 2) { g.gain.setValueAtTime(1, at + dur - X); g.gain.linearRampToValueAtTime(0, at + dur); } s.start(at, from, dur + 0.01); };
-  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1; lp.connect(c.destination); const t = len * 2; lp.frequency.setValueAtTime(20000, 0); lp.frequency.setValueAtTime(20000, t); lp.frequency.exponentialRampToValueAtTime(750, t + bar * bars / 4); lp.frequency.setValueAtTime(750, t + bar * bars / 2); lp.frequency.exponentialRampToValueAtTime(20000, t + len - 0.02);
-  one(0, first, len, c.destination, false); one(len - X, first - X, len + X, c.destination, true); one(len * 2 - X, first - X, len + X, lp, true); if (X > 0) one(len * 3 - X, first - X, X, c.destination, true); return offline(c);
-}

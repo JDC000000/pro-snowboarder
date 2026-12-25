@@ -1,7 +1,6 @@
 // All the sound: wind, snow under the board, the hits, and a soundtrack that follows the ride. Everything here is made in code except the band's song.
 // Every long sound is one looped source that is turned up and down; one-shots are drawn once into small buffers and played from there.
-import { CFG } from './config.js'; import { fitPhase } from './beat.js';
-import { Svf, struck, rand, echo, fill, curve, render, loopSong, SCORES } from './music.js';
+import { Svf, struck, rand, echo, fill, curve, render, SCORES } from './music.js'; import { SONGS, LEAD, addressOf, filmPiece } from './songs.js';
 const mixd = (x, y) => x * .8 + y * .6, TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, +x || 0)), mix = (a, b, k) => a + (b - a) * k;
 
 // ---- one-shots: [seconds, room send, peak, painter(L, R, sr, r)] ----
@@ -46,6 +45,13 @@ const SHOTS = {
   hard: [0.7, .14, .85, (L, R, s, r) => { both(L, R, s, 0, 205, .8, WOOD); both(L, R, s, .001, 1540, .3, BUCKLE); both(L, R, s, .014, 1890, .2, BUCKLE, .4); air(L, R, s, r, { dur: .3, f: () => 2700, q: .8, g: drop(.02, .0004) }); sub(L, R, s, 0, 158, 62, .016, .07, .9); air(L, R, s, r, { t0: .03, dur: .6, f: (t) => 3900 - 1500 * t, q: 4, g: (t) => .5 * drop(.10, .01)(t) }); }], // a slap on concrete, then the edge biting
   whoosh: [0.62, .07, .8, (L, R, s, r) => { air(L, R, s, r, { dur: .6, f: (t) => 480 + 1900 * bump(.2, .1)(t), q: 1.5, g: (t) => bump(.2, .085)(t), pan: (t) => -.9 + 3.6 * Math.max(0, t - .02), wide: .2 }); air(L, R, s, r, { dur: .6, f: () => 170, kind: 'lp', g: (t) => 1.1 * bump(.21, .06)(t), wide: .1 }); }], // something big going by the ear
   roar: [2.4, .2, .85, (L, R, s, r) => { sub(L, R, s, 0, 60, 30, .3, .6, .8); air(L, R, s, r, { dur: 2.3, f: (t) => 200 + 1500 * bump(.5, .4)(t), kind: 'lp', g: (t) => 1.2 * bump(.55, .42)(t), wide: .9 }); for (let i = 0; i < 9; i++) { const t = .15 + r() * 1.1; air(L, R, s, r, { t0: t, dur: .25, f: () => 300 + 500 * r(), g: (q) => .7 * drop(.05, .003)(q) }); } }], // the front, at your back
+  // what comes after you, the pump, and the party at the bottom
+  pump: [0.7, .08, .8, (L, R, s, r) => { sub(L, R, s, 0, 62, 118, .09, .09, .8); air(L, R, s, r, { dur: .5, f: (t) => 420 + 1500 * bump(.17, .08)(t), q: .8, g: (t) => .75 * bump(.15, .07)(t), wide: .4 }); both(L, R, s, .16, 236, .16, WOOD); }], // the board bent and let go: up, not down
+  growl: [2.6, .3, .9, (L, R, s, r) => { const F = [310, 720, 1500].map((f) => [new Svf(s).set(f, 3.5), new Svf(s).set(f * 1.03, 3.5)]); let a = 0, b = 0, e = 1, w = 1; for (let i = 0; i < 2.3 * s; i++) { const t = i / s, up = Math.min(1, t / .16) * Math.min(1, (2.3 - t) / .8), f = 68 + 62 * bump(.55, .4)(t); if (r() < 38 / s) w = .35 + r() * .9; e += (w - e) * .01; a += f / s; a -= a | 0; b += f * .497 / s; b -= b | 0; const x = ((a < .3 ? 1 : -.45) + (b < .4 ? .7 : -.5) + (r() * 2 - 1) * .7) * e * up; if (!(i & 63)) { const o = 1 + .75 * bump(.6, .45)(t); F.forEach((q, j) => { const f1 = [300, 640, 1500][j] * (j < 2 ? o : 1); q[0].set(f1, 3.5); q[1].set(f1 * 1.03, 3.5); }); } let l = 0, m = 0; F.forEach(([p, q], j) => { p.run(x); q.run(x); l += p.bp * [.6, .5, .22][j]; m += q.bp * [.6, .5, .22][j]; }); L[i] += l * .8; R[i] += m * .8; } sub(L, R, s, .05, 70, 34, .5, .6, .5); }],
+  step: [0.9, .16, .9, (L, R, s, r) => { sub(L, R, s, 0, 82, 31, .05, .16, 1.1); air(L, R, s, r, { dur: .6, f: (t) => 130 + 900 * Math.exp(-t / .05), kind: 'lp', g: (t) => 1.1 * drop(.10, .004)(t) }); grit(L, R, s, r, { t0: .03, dur: .4, rate: 180, lo: 1300, hi: 4200, g: (u) => .10 * (1 - u) }); }],
+  cackle: [1.5, .16, .75, (L, R, s, r) => { let t0 = 0; for (let n = 0; n < 7; n++) { const dur = .075 + r() * .03, f0 = (700 - n * 42) * (1 + r() * .12), F = new Svf(s).set(1700, 3), i0 = Math.round(t0 * s); let a = 0; for (let i = 0; i < dur * s; i++) { const u = i / (dur * s), f = f0 * (1 + .35 * Math.sin(Math.PI * u)); a += f / s; a -= a | 0; if (!(i & 31)) F.set(1200 + 1500 * Math.sin(Math.PI * u), 3); F.run(((a < .35 ? 1 : -.5) + (r() * 2 - 1) * .4) * Math.sin(Math.PI * u) ** .7); const j = i0 + i; if (j < L.length) { L[j] += F.bp * .5; R[j] += F.bp * .5; } } t0 += dur + .035 + r() * .03; } }],
+  snowball: [0.6, .1, .8, (L, R, s, r) => { air(L, R, s, r, { dur: .3, f: (t) => 300 + 2400 * Math.exp(-t / .03), kind: 'lp', g: (t) => 1.5 * drop(.045, .001)(t) }); sub(L, R, s, 0, 170, 80, .02, .05, .7); grit(L, R, s, r, { t0: .02, dur: .35, rate: 320, lo: 1800, hi: 5200, g: (u) => .16 * (1 - u) }); }],
+  party: [7.6, .3, .85, (L, R, s, r) => { crew(L, R, s, r, 23, 1.3); const beat = 60 / 102; for (let n = 0; n < 12; n++) { const t = n * beat, g = n > 9 ? .6 : 1; if (n % 2 === 0) sub(L, R, s, t, 150, 50, .025, .16, .75 * g); else { air(L, R, s, r, { t0: t, dur: .3, f: () => 1900, q: .5, g: (q) => .6 * g * drop(.07, .001)(q), wide: .6 }); sub(L, R, s, t, 230, 170, .02, .05, .4 * g); } for (const h of [0, .5]) air(L, R, s, r, { t0: t + h * beat, dur: .08, f: () => 8200, q: .9, g: (q) => .16 * g * drop(.018, .0006)(q), pan: () => .35 }); if (n === 7) sub(L, R, s, t + beat / 2, 150, 50, .025, .16, .7); } air(L, R, s, r, { t0: 0, dur: 2.2, f: () => 6400, q: .4, g: (t) => .30 * drop(.6, .002)(t), wide: 1 }); }], // a drummer, a crowd, and no notes, so it sits under any song
   // one, two, three stars: a rubber stamp on card, then the notes it earns
   ...Object.fromEntries([1, 2, 3].map((n) => [`star${n}`, [1.1 + n * .7, .22 + n * .05, .8, (L, R, s, r) => { sub(L, R, s, 0, 190, 66, .018, .07, 1); air(L, R, s, r, { dur: .2, f: (t) => 300 + 1600 * Math.exp(-t / .012), kind: 'lp', g: (t) => 1.3 * drop(.022, .0008)(t) }); both(L, R, s, .002, 240, .5, WOOD); air(L, R, s, r, { t0: .09, dur: .12, f: () => 2100, q: 1.6, g: (t) => .16 * bump(.04, .025)(t) }); const l = [[587.3], [587.3, 880], [587.3, 740, 880, 1174.7]][n - 1]; l.forEach((f, i) => { both(L, R, s, .07 + i * .085, f, .42, BAR, (i % 2 ? .35 : -.35)); both(L, R, s, .07 + i * .085, f * 2, .12, GLASS, (i % 2 ? -.4 : .4)); }); if (n === 3) { sub(L, R, s, .33, 98, 73.4, .03, .6, .6); air(L, R, s, r, { t0: .3, dur: 2, f: (t) => 6000 - 1500 * t, q: .6, g: (t) => .18 * drop(.5, .03)(t), wide: 1 }); } }]])),
   badge: [1.5, .22, .75, (L, R, s, r) => { air(L, R, s, r, { dur: .2, f: () => 520, q: .8, g: (t) => .8 * drop(.03, .004)(t) }); both(L, R, s, .05, 2650, .30, BUCKLE); both(L, R, s, .125, 1720, .5, BUCKLE); both(L, R, s, .127, 3400, .2, STEEL); sub(L, R, s, .125, 210, 120, .012, .03, .6); [[.20, 880], [.29, 1318.5], [.29, 1760]].forEach(([t, f], i) => both(L, R, s, t, f, .22, GLASS, i % 2 ? .4 : -.4)); }], // the pin through the cloth, the clasp, a glint
@@ -65,7 +71,8 @@ function crew(L, R, s, r, n, k) {
   let a = 0; for (let i = 0; i < .75 * s; i++) { const t = i / s, f = t < .3 ? 1500 + 2600 * t : t < .42 ? 2280 : 2280 - 1500 * (t - .42); a += f / s; const e = .035 * k * Math.min(1, t / .03) * (t > .28 && t < .36 ? .2 : 1) * Math.min(1, (.75 - t) / .1), j = i + (.55 * s | 0); if (j < L.length) { L[j] += Math.sin(TAU * a) * e * 1.3; R[j] += Math.sin(TAU * a) * e * .6; } }
 }
 // How loud each one plays, how far it pushes the music down, and what k does to its speed.
-const PLAY = { deep: [.62, .15], hard: [.55, .15], whoosh: [.62, .1], roar: [.85, .4], star1: [.62, .3], star2: [.66, .35], star3: [.74, .45], badge: [.6, .25], buried: [1, .9], pop: [.65, 0], land: [.62, .3], low: [.7, 0], slam: [.95, .62], grab: [.72, 0], slash: [.55, .12], signature: [.85, .4], rewind: [.5, .25], bank: [.42, 0], ready: [.5, .1], medal: [.6, .3], rail: [.62, .12], railbox: [.66, .12], raillog: [.66, .12], railoff: [.5, 0], stomp: [.8, .35], cheer: [.95, .12], cheer2: [.85, 0], fall: [.8, .55], level: [.55, .25], unlock: [.62, .3], pick: [.62, .12], gold: [.72, .4], creak0: [.09, 0], creak1: [.08, 0], creak2: [.1, 0], move: [.5, 0], ok: [.3, 0], back: [.28, 0] };
+const WILD = { growl: 0.9, step: 0.9, cackle: 0.9, snowball: 0.95 }; let wildN = 0; // no two alike
+const PLAY = { pump: [.55, 0], growl: [1, .4], step: [.8, .12], cackle: [.5, 0], snowball: [.75, .15], party: [.9, .25], deep: [.62, .15], hard: [.55, .15], whoosh: [.62, .1], roar: [.85, .4], star1: [.62, .3], star2: [.66, .35], star3: [.74, .45], badge: [.6, .25], buried: [1, .9], pop: [.65, 0], land: [.62, .3], low: [.7, 0], slam: [.95, .62], grab: [.72, 0], slash: [.55, .12], signature: [.85, .4], rewind: [.5, .25], bank: [.42, 0], ready: [.5, .1], medal: [.6, .3], rail: [.62, .12], railbox: [.66, .12], raillog: [.66, .12], railoff: [.5, 0], stomp: [.8, .35], cheer: [.95, .12], cheer2: [.85, 0], fall: [.8, .55], level: [.55, .25], unlock: [.62, .3], pick: [.62, .12], gold: [.72, .4], creak0: [.09, 0], creak1: [.08, 0], creak2: [.1, 0], move: [.5, 0], ok: [.3, 0], back: [.28, 0] };
 // ---- loops: [seconds, painter] ----
 const LOOPS = {
   white: [4.1, (a, b, sr, r) => { for (let i = 0; i < a.length; i++) { a[i] = r() * 2 - 1; b[i] = r() * 2 - 1; } }],
@@ -95,11 +102,9 @@ function paint(name, rate) {
 }
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = ({ data }) => { for (const n of data.all) { const c = paint(n, data.sr); self.postMessage([n, c], c.map((d) => d.buffer)); } self.postMessage(null); };
 const STEPS = [0, 2, 5, 7, 9, 12, 14, 17], KINDS = ['pop', 'land', 'slam', 'grab', 'slash', 'signature', 'rewind', 'bank', 'ready', 'medal', 'rail', 'railoff', 'stomp', 'cheer', 'fall', 'level', 'unlock', 'pick', 'gold', 'kink', 'whoosh', 'roar', 'star', 'badge', 'buried'];
-const STATIONS = [{ id: 'lucky', title: 'Lucky', by: 'Royal Sundowners' }, { id: 'cornice', title: 'Cornice', by: 'Made for this game' }, { id: 'lift', title: 'Last Lift Home', by: 'Made for this game' }, { id: 'serac', title: 'Blue Ice', by: 'Made for this game' }, { id: 'hotlap', title: 'Hot Lap', by: 'Made for this game' }];
 // How each kind of snow sounds: running flat, the edge, sliding sideways, then the grains of its own, brightness in dB, and speed.
 const SNOWS = { plain: { flat: 1, tear: 1, chat: 1, crunch: 0.9, hush: 0.25, slush: 0, scrape: 0, shelf: 0, rate: 1 }, powder: { flat: 0.45, tear: 0.35, chat: 0.35, crunch: 0.35, hush: 1.25, slush: 0, scrape: 0, shelf: -9, rate: 0.82 }, packed: { flat: 0.9, tear: 1, chat: 0.95, crunch: 1.25, hush: 0.1, slush: 0, scrape: 0.06, shelf: 0, rate: 1 }, spring: { flat: 0.75, tear: 0.5, chat: 0.6, crunch: 0.5, hush: 0.35, slush: 1.1, scrape: 0, shelf: -4, rate: 0.86 }, ice: { flat: 1.15, tear: 0.8, chat: 1.35, crunch: 0.25, hush: 0, slush: 0, scrape: 1, shelf: 3, rate: 1.14 } };
 const METAL = { rail: 'steel', box: 'plastic', log: 'timber', wall: 'timber' };
-const TRIM = { lucky: 0.85, cornice: 1.05, lift: 0.9, serac: 0.85, hotlap: 0.79 }; // brings them all to the same loudness
 
 export function makeSound({ ctx: given = null } = {}) {
   let ctx = null, muted = false, dead = false, late = [], film, gate, fx, music, wet, N = null; const last = new Map(), shots = {}, tracks = {}, still = !!given?.startRendering; // still: an offline context, for tests
@@ -145,25 +150,35 @@ export function makeSound({ ctx: given = null } = {}) {
   });
 
   // ---- soundtrack ----
-  let want = -1, playing = null, songIn = null, queue = Promise.resolve(), ahead = null; const st = { air: 0, slow: 1, hype: 0, chain: 0, danger: 0, chase: 0, paused: false, down: false }; let flew = false;
+  // A made song is a loop drawn once by music.js. A recorded one plays from its file on a deck: it comes in while it plays, so nothing waits for it and it is never all in memory. Both carry on where they were when they come back.
+  const stations = [...SONGS], find = (i) => (typeof i === 'string' ? stations.find((q) => q.id === i) : stations[((Math.trunc(i) || 0) % stations.length + stations.length) % stations.length]) || stations[0];
+  let want = null, playing = null, queue = Promise.resolve(), ahead = null, bad = () => {}, piece = null; const spots = {}, decks = {}; const st = { air: 0, slow: 1, hype: 0, chain: 0, danger: 0, chase: 0, paused: false, down: false }; let flew = false;
   const work = (f) => (queue = queue.then(f, f)); // one render at a time
-  const track = (i) => { const { id } = STATIONS[i]; if (tracks[id]) return tracks[id]; if (id === 'lucky' && !songIn) return null; const p = tracks[id] = work(async () => { if (id !== 'lucky') return render(id); const b = songIn, x = b.getChannelData(0); return loopSong(b, fitPhase(x, b.sampleRate, CFG.bpm, CFG.phase || 0.25), CFG.bpm); }); p.catch((e) => { delete tracks[id]; console.warn('no music for', id, e); }); return p; };
-  const cutOff = (fade) => { if (!playing) return; const { src, g } = playing, t = now(); playing = null; last.delete(src.playbackRate); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, Math.max(0.005, fade / 4)); try { src.stop(t + fade * 1.6 + 0.05); } catch { /* already over */ } src.onended = () => g.disconnect(); };
+  const track = (s) => { if (tracks[s.id]) return tracks[s.id]; if (!s.made) return null; const p = tracks[s.id] = work(() => render(s.id)); p.catch((e) => { delete tracks[s.id]; console.warn('no music for', s.id, e); }); return p; };
+  function deck(s) {
+    if (decks[s.id]) return decks[s.id]; const el = new Audio(), g = gain(0, music.in), d = decks[s.id] = { el, g, s, stop: 0 }; el.loop = true; el.preload = 'auto'; ctx.createMediaElementSource(el).connect(g);
+    el.addEventListener('error', () => { if (!el.getAttribute('src')) return; delete decks[s.id]; g.disconnect(); if (playing?.d === d) playing = null; bad(s); }); d.set = addressOf(s).then((u) => { el.src = u; }); return d;
+  }
+  const cutOff = (fade) => {
+    if (!playing) return; const { src, g, s, d, t0, from } = playing, t = now(); playing = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, Math.max(0.005, fade / 4)); if (d) { clearTimeout(d.stop); d.stop = setTimeout(() => d.el.pause(), fade * 1600 + 50); return; }
+    if (SCORES[s.id]) { const bar = 240 / SCORES[s.id].bpm; spots[s.id] = Math.floor((from + t - t0) / bar) * bar; } last.delete(src.playbackRate); try { src.stop(t + fade * 1.6 + 0.05); } catch { /* already over */ } src.onended = () => g.disconnect();
+  };
   function begin() {
-    if (!ctx || want < 0 || (playing && playing.i === want)) return; const i = want, p = track(i); if (!p) { cutOff(0.5); return; }
-    p.then((buf) => { if (want !== i || !ctx || playing?.i === i) return; cutOff(0.6); const t = now(), src = ctx.createBufferSource(), g = gain(0, music.in); src.buffer = buf; src.loop = true; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(TRIM[STATIONS[i].id], t, 0.04); src.connect(g); src.start(t); playing = { src, g, i }; follow(); }, () => {});
-    if (!still && !ahead) ahead = setTimeout(() => { for (let j = 1; j < STATIONS.length; j++) track(j); }, 7000); // the others get ready while you ride
+    if (!ctx || !want || playing?.s === want) return; const s = want;
+    if (!s.made && !tracks[s.id]) { if (still) return; const d = deck(s); d.set.then(() => { if (want !== s || playing?.s === s) return; clearTimeout(d.stop); return d.el.play(); }).then(() => { if (want !== s || playing?.s === s) { if (want !== s) d.el.pause(); return; } cutOff(0.6); const t = now(); d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(s.level, t, 0.06); playing = { g: d.g, s, d }; follow(); }, () => { /* not allowed yet: start() asks again at the next key */ }); }
+    else track(s).then((buf) => { if (want !== s || !ctx || playing?.s === s) return; cutOff(0.6); const t = now(), src = ctx.createBufferSource(), g = gain(0, music.in), from = (spots[s.id] || 0) % buf.duration; src.buffer = buf; src.loop = true; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(s.level, t, 0.04); src.connect(g); src.start(t, from); playing = { src, g, s, t0: t, from }; follow(); }, () => {});
+    if (!still) { clearTimeout(ahead); ahead = setTimeout(() => { const n = stations[(stations.indexOf(want) + 1) % stations.length], keep = [want?.id, n?.id, playing?.s.id]; for (const id in tracks) if (!keep.includes(id)) delete tracks[id]; if (want && n?.made) track(n); }, 9000); } // the next one gets ready while you ride; older ones are let go
   }
   function follow() { // the music listens to the ride
-    if (!ctx) return; const { air, hype, paused, down } = st, hot = clamp(st.chase), danger = Math.max(st.danger, hot * 0.9), sl = clamp((1 - st.slow) / 0.6), ch = 1 - Math.exp(-Math.max(0, st.chain) / 3), code = playing && playing.i > 0, up = clamp(air); const m = music;
+    if (!ctx) return; const { air, hype, paused, down } = st, hot = clamp(st.chase), danger = Math.max(st.danger, hot * 0.9), sl = clamp((1 - st.slow) / 0.6), ch = 1 - Math.exp(-Math.max(0, st.chain) / 3), code = !!playing?.s.made, up = clamp(air); const m = music;
     const open = down ? 330 : paused ? 480 : 20000 * (420 / 20000) ** (up * (0.82 + 0.18 * sl)) * (code ? 1 : 1 - 0.7 * sl * (1 - up)), fast = !down && !paused && up < 0.3 ? 0.022 : down ? 0.3 : 0.16;
     to(m.f1.frequency, open, fast); to(m.f2.frequency, Math.min(20000, open * 1.25), fast); to(m.level.gain, 0.45 * (down ? 0.42 : paused ? 0.36 : (1 - 0.55 * up) * (1 + 0.12 * hype + 0.08 * ch) * (1 - 0.42 * hot) * (1 - 0.72 * hush)), hush ? 0.05 : fast);
     to(m.send.gain, down ? 0.35 : paused ? 0.2 : 0.42 * up, up > 0.3 ? 0.2 : 0.09); to(m.sheen.gain, -1.5 + 3 * hype + 1.5 * ch, 0.25); to(m.drive.gain, 0.02 + 0.12 * hype + 0.06 * ch + 0.10 * hot, 0.25);
-    if (playing) to(playing.src.playbackRate, down ? 0.32 : code ? 1 - 0.055 * sl : 1, down ? 0.3 : 0.12);
+    if (playing?.src) to(playing.src.playbackRate, down ? 0.32 : code ? 1 - 0.055 * sl : 1, down ? 0.3 : 0.12);
     const d = paused ? danger * 0.25 : danger; to(N.rG.gain, d * (0.25 + 0.75 * d) * 0.62, 0.3); to(N.ten.gain, d * d * 0.2, 0.4); to(N.tf.frequency, 160 + 520 * d, 0.4); { const q = paused || down ? 0 : hot; to(N.rushG.gain, q * q * 0.34, 0.2); to(N.rush.frequency, 260 + 2600 * q * q, 0.25); }
   }
   const lift = () => { const g = music.bass.gain, t = now(); g.cancelScheduledValues(t); g.setTargetAtTime(5, t, 0.012); g.setTargetAtTime(0, t + 0.22, 0.45); }; // the drop: a second of extra bass
-  function onHide() { if (!document.hidden && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {}); if (music) to(music.hide.gain, document.hidden ? 0 : 1, 0.08); }
+  function onHide() { if (!document.hidden && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {}); if (music) to(music.hide.gain, document.hidden ? 0 : 1, 0.08); const el = playing?.d?.el; if (el) { if (document.hidden) el.pause(); else el.play().catch(() => {}); } }
 
   let hush = 0, snowNow = 'packed', railNow = 'rail', cheerN = 0; const close = { lift: 0, heli: 0, crowd: 0 };
   let edge0 = 0, creakAt = 0, creakN = 0;
@@ -179,6 +194,7 @@ export function makeSound({ ctx: given = null } = {}) {
       if (dead) return; session();
       if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }
       if (!still && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {});
+      if (want && !playing && !want.made) begin(); // a song the browser would not start without a key pressed
     },
     mute(m) { muted = !!m; if (ctx) { const t = now(); gate.gain.cancelScheduledValues(t); gate.gain.setTargetAtTime(m ? 0 : 1, t, 0.02); } },
     ride(s, slow = 1) {
@@ -198,6 +214,7 @@ export function makeSound({ ctx: given = null } = {}) {
     hit(kind, k = 1, what) { // what: for 'rail' the kind of thing landed on (left out, the last one ride() was told about); for 'pick' which reel this makes, 1 to 5
       if (!live() || !KINDS.includes(kind)) return; k = clamp(k, 0, 1.4);
       if (kind === 'land') { const on = what || snowNow, body = on === 'powder' || on === 'spring' ? 'deep' : on === 'ice' ? 'hard' : ''; hush = 0; if (body) shoot(body, 0.10 + 0.80 * k * k, 1.1 - 0.18 * k); if (k > 0.8 && !body) shoot('stomp', (k - 0.6) * 0.6, 0.94); shoot('land', body ? 0.10 + (body === 'deep' ? 0.12 : 0.36) * k : 0.3 + 0.7 * k, 1.12 - 0.2 * k); if (k > 0.3) shoot('low', k * k * (body === 'hard' ? 0.25 : 0.85), 1.05 - 0.15 * k); if (k > 0.5) shoot(`creak${creakN++ % 3}`, k); }
+      else if (WILD[kind]) shoot(kind, 0.25 + 0.75 * k, WILD[kind] + 0.08 * (((wildN++) * 5) % 4), clamp(+what || 0, -1, 1) * 0.6);
       else if (kind === 'star') shoot(`star${Math.round(clamp(+what || 1, 1, 3))}`, 0.8 + 0.2 * k); else if (kind === 'whoosh') shoot('whoosh', 0.45 + 0.55 * k, 1.12 - 0.2 * k, clamp(+what || 0, -1, 1) * 0.6); else if (kind === 'buried') { api.quiet(); shoot('buried', 1); }
       else if (kind === 'bank') shoot('bank', 0.85 + 0.15 * k, 2 ** (STEPS[Math.round(Math.min(1, k) * 7)] / 12)); else if (kind === 'slam') { shoot('slam', 0.55 + 0.45 * k); shoot('low', 0.8 * k); } else if (kind === 'rail') { railNow = METAL[what] ? what : railNow; shoot({ steel: 'rail', plastic: 'railbox', timber: 'raillog' }[METAL[railNow]], 0.5 + 0.5 * k, 1.06 - 0.1 * k); } else if (kind === 'pick') { const n = clamp((+what || 1) - 1, 0, 4); shoot('pick', 0.8 + 0.2 * k, 2 ** ([0, 2, 4, 7, 12][n] / 12)); if (n === 4) shoot('gold', 0.8); } else if (kind === 'kink') shoot({ steel: 'rail', plastic: 'railbox', timber: 'raillog' }[METAL[railNow]], 0.18 + 0.35 * k, 1.25); else if (kind === 'cheer') { cheerN++; shoot(cheerN % 2 ? 'cheer' : 'cheer2', (0.35 + 0.65 * k) * (0.7 + 0.3 * close.crowd), 0.95 + (cheerN * 7 % 5) * 0.025); } else shoot(kind, 0.55 + 0.45 * k, kind === 'pop' ? 1.08 - 0.12 * k : kind === 'slash' ? 1.12 - 0.17 * k : 1);
     },
@@ -209,16 +226,18 @@ export function makeSound({ ctx: given = null } = {}) {
       if (!ctx) return; if (st.air > 0.6) flew = true; else if (flew && st.air < 0.3) { flew = false; if (!st.down && !st.paused) lift(); } if (st.down) flew = false; follow();
     },
     music: {
-      stations: STATIONS, get now() { return STATIONS[want] || null; }, get playing() { return !!playing && playing.i === want; },
-      song(b) { if (!b || !b.duration || songIn) return; songIn = b; if (want === 0) begin(); }, // may come late; station 0 starts then
-      play(i = 0) { want = ((Math.trunc(i) || 0) % STATIONS.length + STATIONS.length) % STATIONS.length; begin(); return STATIONS[want]; },
-      // The song for a film: the band's, or one of our own when it is not there. Clip time 0 is `lead` seconds after src.start(when, from); loop between loopStart and loopEnd.
-      async film(buffer, i = want) {
-        const at = STATIONS[i]?.id, own = buffer ? null : at && at !== 'lucky' ? at : 'cornice'; if (!own) { const b = 60 / CFG.bpm; return { id: 'lucky', buffer, bpm: CFG.bpm, lead: CFG.phase, from: 0, loopStart: CFG.phase, loopEnd: CFG.phase + 32 * b, gain: 1 }; }
-        if (!ctx) return null; const buf = await track(STATIONS.findIndex((q) => q.id === own)), bpm = SCORES[own].bpm, lead = 0.25; return { id: own, buffer: buf, bpm: bpm > 130 ? bpm / 2 : bpm, lead, from: 8 * 240 / bpm - lead, loopStart: 0, loopEnd: buf.duration, gain: TRIM[own] * 0.8 }; // from the bar where the tune comes in
+      stations, get now() { return want; }, get playing() { return !!playing && playing.s === want; }, get at() { return playing?.d ? playing.d.el.currentTime : playing ? playing.from + now() - playing.t0 : 0; },
+      set onBad(f) { bad = f; }, // told when a song's file does not come or cannot be played
+      add(s) { if (!stations.some((q) => q.id === s.id)) stations.push(s); }, remove(s) { const i = stations.indexOf(s); if (i < 0) return; if (want === s) api.music.stop(0.1); stations.splice(i, 1); const d = decks[s.id]; if (d) { delete decks[s.id]; d.el.pause(); d.el.removeAttribute('src'); d.g.disconnect(); } if (piece?.s === s) piece = null; },
+      song(b, id = 'lucky') { if (!b?.duration || tracks[id]) return; tracks[id] = Promise.resolve(b); if (want?.id === id) begin(); }, // a recorded song already opened, for the tests: an offline context has no decks
+      play(i = 0) { want = find(i); begin(); return want; }, // a place in the list, or an id
+      // The song for a film. Clip time 0 is `lead` seconds after src.start(when, from); loop between loopStart and loopEnd. A recorded song gives its chorus; if it cannot, one of ours stands in.
+      async film(i = want) {
+        const s = typeof i === 'object' && i ? i : find(i ?? 0); if (!s.made) { if (piece?.s !== s) piece = { s, p: filmPiece(s) }; try { const { buffer, lead } = await piece.p, bar = 240 / s.bpm; return { id: s.id, buffer, bpm: s.bpm, lead, from: 0, loopStart: lead, loopEnd: lead + Math.max(1, Math.floor((buffer.duration - lead) / bar)) * bar, gain: Math.min(1, s.level / 0.85) }; } catch (e) { piece = null; console.warn('no film music from', s.id, e); return api.music.film('cornice'); } }
+        if (!ctx) return null; const buf = await track(s), bpm = SCORES[s.id].bpm, lead = LEAD; return { id: s.id, buffer: buf, bpm: bpm > 130 ? bpm / 2 : bpm, lead, from: 8 * 240 / bpm - lead, loopStart: 0, loopEnd: buf.duration, gain: s.level * 0.8 }; // from the bar where the tune comes in
       },
-      next() { return api.music.play(want + 1); },
-      stop(fade = 0.4) { want = -1; if (ctx) cutOff(fade); },
+      next() { return api.music.play(stations.indexOf(want) + 1); },
+      stop(fade = 0.4) { want = null; if (ctx) cutOff(fade); },
       volume(v) { volume = clamp(v, 0, 1.5); if (music) to(music.vol.gain, volume, 0.05); return volume; },
     },
   };

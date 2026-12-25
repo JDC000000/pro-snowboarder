@@ -1,6 +1,9 @@
 // A reason to come back: rider level, what it opens, career feats, the mountain of the day. Plain sums on the saved book, no page.
 import { settle, medalFor, MEDALS, medalsOf, facts, setAt, goalsOf, starsIn } from './goals.js';
 import { reelsOf, REELS } from './picks.js';
+import { MOUNTAINS } from './terrain.js';
+const ALL = MOUNTAINS.length, GONE = 'the-long-quiet'; // GONE: a mountain of versions 4 and 5. Its page stays in old books, so what was won there still counts
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][ALL] || ALL;
 export const LEVELS = ['Day ticket', 'First chair', 'Weekender', 'Side hitter', 'Season pass', 'Tree finder', 'Lip hunter', 'Storm rider', 'Line picker', 'Park regular', 'Night rider', 'Ridge walker', 'Dawn patrol', 'Spine rider', 'Road tripper', 'Film crew', 'Cover shot', 'Opening part', 'Closing part', 'Living legend'];
 // Points of experience to reach a level. The first comes on the first ride, the fifth on about the sixth, the tenth on about the twentieth, the twentieth on about the eightieth.
 export const need = (level) => { if (level < 4) return [0, 0, 300, 1000][level] || 0; const m = level - 4; return 2100 + 1250 * m + 25 * m * (m - 1); };
@@ -14,13 +17,13 @@ export function career(book) {
 export const FEATS = {
   escape: ['Outrun two avalanches', (c) => c.escapes, 2], flips: ['Land ten flips', (c) => c.flips, 10], rails: ['Slide ten rails', (c) => c.rails, 10], gold: ['Win three stars on a mountain', (c) => c.golds, 1],
   gaps: ['Clear three crevasses', (c) => c.gaps, 3], sets: ['Finish three sets of goals', (c) => c.sets, 3], everywhere: ['Ride five different mountains', (c) => Object.keys(c.rode).length, 5], stomps: ['Stomp twenty landings', (c) => c.stomps, 20],
-  plat: ['Win a star nobody told you about', (c) => c.plats, 1], medals: ['Win a star on six mountains', (c) => c.medals, 6],
+  plat: ['Win a star nobody told you about', (c) => c.plats, 1], medals: [`Win a star on ${COUNT} mountains`, (c) => c.medals, ALL],
 };
 // Who gets what and when. The first five outfits, three boards and one style are there from the start.
 // 'reels:<mountain>' opens when all five film reels there are found.
-const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:last-light', 7, 'gold', 9, 'reels:second-shift', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:broken-stairs', 'rails', 6, 'reels:the-far-teeth', 'gaps', 11, 'reels:needle-and-thread', 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:the-long-quiet', 'medals'] } };
-const PLACE = { 'last-light': 'Last Light', 'broken-stairs': 'Broken Stairs', 'the-long-quiet': 'The Long Quiet', 'the-far-teeth': 'The Far Teeth', 'second-shift': 'Second Shift', 'needle-and-thread': 'Needle and Thread' };
-const feat = (by) => (FEATS[by] || [`Find all five film reels on ${PLACE[by.slice(6)]}`, (c, book) => reelsOf(book, by.slice(6)).length, REELS]);
+const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:last-light', 7, 'gold', 9, 'reels:second-shift', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:broken-stairs', 'rails', 6, 'reels:the-far-teeth', 'gaps', 11, 'reels:needle-and-thread', 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:the-undertaker', 'medals'] } };
+const PLACE = Object.fromEntries(MOUNTAINS.map((m) => [m.id, m.name]));
+const feat = (by) => (FEATS[by] || [`Find all five film reels on ${PLACE[by.slice(6)]}`, (c, book) => Math.max(reelsOf(book, by.slice(6)).length, by === 'reels:the-undertaker' && reelsOf(book, GONE).length >= REELS ? REELS : 0), REELS]);
 export function locks(names) { // { kit: [...], board: [...], style: [...] } → everything that has to be earned
   const out = []; for (const kind in WAY) (names[kind] || []).forEach((name, i) => { const w = WAY[kind], by = w.by[i - w.free]; if (i >= w.free && by) out.push({ kind, i, name, by, text: typeof by === 'number' ? `Reach level ${by}` : feat(by)[0] }); }); return out;
 }

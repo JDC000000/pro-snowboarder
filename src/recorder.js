@@ -1,5 +1,5 @@
 // The run on tape: 60 snapshots a second in one flat array, plus the events.
-export const F = 22, RATE = 60, MAXT = 300;
+export const F = 24, RATE = 60, MAXT = 300;
 export const MODES = ['ground', 'air', 'bail', 'done', 'rail'];
 
 // What is kept is what is shown. Two things in the ride are right for the sums and wrong for the eye, and are eased here: a step in which the board stood still
@@ -24,7 +24,8 @@ export function makeRecorder() {
       }
       d[o] = s.t; d[o + 1] = s.p[0] + off[e]; d[o + 2] = s.p[1] + off[e + 1]; d[o + 3] = s.p[2] + off[e + 2]; d[o + 4] = qx; d[o + 5] = qy; d[o + 6] = qz; d[o + 7] = qw;
       d[o + 8] = s.v[0]; d[o + 9] = s.v[1]; d[o + 10] = s.v[2]; d[o + 11] = mode; d[o + 12] = s.edge; d[o + 13] = s.crouch;
-      d[o + 14] = s.grab || (s.mode === 'air' && s.reach > 0 ? s.grabKey : 0); /* the hand sets off when the key goes down */ d[o + 15] = s.tweak; d[o + 16] = s.skid; d[o + 17] = s.speed; d[o + 18] = s.switch ? 1 : 0; d[o + 19] = s.mode === 'bail' ? s.bailT : s.slide * s.slideSide; d[o + 20] = s.cork; d[o + 21] = s.flip;
+      d[o + 14] = s.grab || (s.mode === 'air' && s.reach > 0 ? s.grabKey : 0); /* the hand sets off when the key goes down */ d[o + 15] = s.tweak; d[o + 16] = s.skid; d[o + 17] = s.speed; d[o + 18] = s.switch ? 1 : 0; d[o + 19] = s.mode === 'bail' ? s.bailT : s.slide * s.slideSide + (s.but ? 0.7 * Math.asin(Math.sin(s.but)) : 0); d[o + 20] = s.cork; d[o + 21] = s.flip;
+      d[o + 22] = s.pump || 0; d[o + 23] = s.mode === 'ground' ? s.press : 0; // how deep in a pump; weight on the tail (-1) or the nose (1) in a butter
     },
     event(type, t, info) { rec.events.push({ type, t, data: info || null }); },
     get duration() { return rec.count ? data[(rec.count - 1) * F] : 0; },

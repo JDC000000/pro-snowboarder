@@ -1,0 +1,4 @@
+Shrikhand, by Jonny Pinhorn. SIL Open Font License 1.1. Latin subset. https://fonts.google.com/specimen/Shrikhand
+National Park, by The National Park Project Authors. SIL Open Font License 1.1. Latin subset, weights 400 to 800. https://github.com/benhoepner/National-Park
+Permanent Marker, by Font Diner. Apache License 2.0. Latin subset. https://fonts.google.com/specimen/Permanent+Marker
+The licences: https://openfontlicense.org and https://www.apache.org/licenses/LICENSE-2.0

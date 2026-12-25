@@ -5,7 +5,7 @@ import { shotCam } from './vista.js';
 import { canLetter } from './punch.js';
 import { punchesOf, punchAt } from './hits.js';
 import { LOOK } from './shade.js';
-import { makeTitles, cleanName } from './titles.js';
+import { makeTitles, cleanName, PINK, poster } from './titles.js';
 import { trickName } from './tricks.js';
 import { F } from './recorder.js';
 const TITLE = 'JON CARTWRIGHT PRO SNOWBOARDER';
@@ -15,9 +15,9 @@ export const LENS = { long: 0.022, heli: 0.011, follow: 0.010, dolly: 0.020, lea
 // The closing card: the name low on the held picture, away from the rider, with the last trick under it. The picture stays.
 function endCard(w, h) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.premultiplyAlpha = true; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; let now = null;
-  const line = (s, x, y, px, track, max) => { const set = (p) => { g.font = `600 ${p}px Barlow, "Arial Narrow", sans-serif`; g.letterSpacing = `${p * track}px`; }; set(px); const m = g.measureText(s).width; if (m > max) set(px *= max / m); g.fillText(s, x, y); return px; };
+  const line = (s, x, y, px, track, max) => { const set = (p) => { g.font = track ? `700 ${p}px "National Park", sans-serif` : `${p}px Shrikhand, "National Park", serif`; g.letterSpacing = `${p * track}px`; }; set(px); const m = g.measureText(s).width; if (m > max) set(px *= max / m); g.fillText(s, x, y); return px; };
   return { tex, show(name, trick, side) { const id = `${name}|${trick}|${side}`; if (id === now) return; now = id; g.clearRect(0, 0, w, h); const x = side < 0 ? w * 0.06 : w * 0.56, q = g.createLinearGradient(side < 0 ? 0 : w, 0, side < 0 ? w * 0.62 : w * 0.38, 0); q.addColorStop(0, 'rgba(6,14,24,.62)'); q.addColorStop(0.55, 'rgba(6,14,24,.36)'); q.addColorStop(1, 'rgba(6,14,24,0)'); g.shadowColor = 'transparent'; g.fillStyle = q; g.fillRect(0, 0, w, h);
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(4,12,20,.55)'; g.shadowBlur = h * 0.03; g.fillStyle = '#ffb469'; g.fillRect(x, h * 0.40, h * 0.1, Math.max(1, h * 0.006)); g.fillStyle = '#f6f3ec'; line(name, x, h * 0.59, h * 0.17, 0.16, w * 0.38); g.fillStyle = '#ffb469'; line(trick.toUpperCase(), x, h * 0.69, h * 0.058, 0.22, w * 0.38); tex.needsUpdate = true; } };
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(4,12,20,.55)'; g.shadowBlur = h * 0.03; g.fillStyle = PINK; g.fillRect(x, h * 0.38, h * 0.1, Math.max(1, h * 0.012)); g.fillStyle = '#fff'; line(poster(name), x, h * 0.58, h * 0.19, 0, w * 0.38); line(trick, x, h * 0.67, h * 0.058, 0.02, w * 0.38); tex.needsUpdate = true; } };
 }
 export function makeReplay({ punch = null, lens, post, scene, ground, dress, flurry, w, h }) {
   const titles = makeTitles(w, h), camera = new THREE.PerspectiveCamera(40, w / h, 0.3, 34000), ghost = camera.clone(), prev = new THREE.Matrix4(), was = new THREE.Vector3(), who = new THREE.Vector3(), move = new THREE.Vector3(); const P = new Float32Array(F); let sideOf = null, side = -1, signs = null, signsOf = null; const card = endCard(w, h);

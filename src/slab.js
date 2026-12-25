@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { hash01, mulberry32, makeNoise } from './rng.js';
 import { LOOK, AIR_GLSL, SUN } from './shade.js';
 
-import * as PATH from './slabpath.js';
+import * as PATH from './slabpath.js'; import { makeBeasts } from './beasts.js';
 export { slabEvent, slabFront, slabReach } from './slabpath.js';
 const { c01, smooth, END, slabEvent, frontAt, tongue, ran, lifeOf, fingers, reachOf, burialAt } = PATH;
 
@@ -102,7 +102,7 @@ export function makeSlab(scene, terrain, { max = 2600, low = false } = {}) {
     const g = terrain.height(x, z), h = up * (1 - Math.exp(-a / tau)) + s * 0.46 + (kind === 1 ? a * 0.35 : 0); X[i] = x; Y[i] = g + h; Z[i] = z; R[i] = s; A[i] = alpha * pw * (0.55 + 0.45 * edge); G[i] = g; Q[i] = Math.floor(r4 * 8) % 8 + Math.min(0.99, r5); K[i] = kind; WEAR[i] = kind === 1 ? 1 : c01(a / (kind ? LS : LB) * 1.15 + (h > 9 ? (h - 9) * 0.03 : 0)); terrain.normal(x, z, n3); GX[i] = -n3[0] / n3[1]; GZ[i] = -n3[2] / n3[1]; ROLL[i] = r5 * 6.28 + (r3 - 0.5) * a * 0.5; O[i] = kind === 1 ? 0 : 1.5 * (1 - Math.exp(-a * 0.5)); // O: how far it has rolled forward, for now
     return A[i] > 0.004;
   }
-  const ride = new Float32Array(22);
+  const ride = new Float32Array(24);
   function rush(i, k, tb, a) { // dust torn off the front that streams past the rider on both sides: the first thing seen of it without looking back
     if (!rec0?.count || !rec0.sample) return false; rec0.sample(ev.t + tb, ride); frontAt(ev, tb, f); if (f.power < 0.1) return false; const lat = PATH.latOf(f, ride[1], ride[3]), gap = ride[3] - f.z - tongue(Math.max(-1, Math.min(1, lat * 2 / f.wide)), tb, f.wide), near = c01(1 - (gap - 4) / 30) ** 0.8 * (Math.abs(lat) < f.wide / 2 + 6 ? 1 : 0) * big1; if (near < 0.03 || gap < -20) return false;
     const r1 = hash01(k * 11 + 1 + 28e5), r2 = hash01(k * 11 + 2 + 28e5), r3 = hash01(k * 11 + 3 + 28e5), side = k % 2 ? 1 : -1, h = Math.hypot(ride[8], ride[10]) || 1, ux = ride[8] / h, uz = ride[10] / h, low_ = k % 5 === 0, off = side * (low_ ? 1.6 + 2.6 * r1 : 3.4 + 6.5 * r1 - 0.9 * near), on = (h * 1.22 + 8 + 5 * near) * a - 10 - 4 * r2, x = ride[1] + ux * on + uz * off, z = ride[3] + uz * on - ux * off, g = terrain.height(x, z);
@@ -171,9 +171,11 @@ export function makeSlab(scene, terrain, { max = 2600, low = false } = {}) {
     geo.instanceCount = n; tex.needsUpdate = true; stats.drawn = n; stats.cover = Math.min(total, room); void fz;
   };
   const SKY = new Float32Array(max).fill(1);
+  const beasts = makeBeasts(scene, terrain, { low }); // the yeti and the goblins come and go with the snow behind you
   return {
-    points: cloud, cloud, blocks, veil, stats,
+    points: cloud, cloud, blocks, veil, stats, beasts,
     update(rec, t, px, sunlit = 1) {
+      beasts.update(rec, t, sunlit);
       ev = slabEvent(rec, t); now = ev ? t - ev.t : 0; rec0 = rec; life0 = ev ? lifeOf(ev) : END; big1 = ev ? (ev.data.tape ? 1.25 * (ev.data.size || 1) : 1) : 1; const on = !!ev && now < life0 + 60, U = veil.material.uniforms.uBury.value, by = burialAt(rec, t); cloud.visible = on && now < life0 + LH; veil.visible = on && (!!by || now < life0 + 1 && now > 2); if (by) U.set(by.close, by.blue, by.light, by.a); else U.set(0, 0, 1, 0); blocks.visible = on; count = 0; if (!on) return; mat.uniforms.uSunK.value = 0.15 + 0.85 * sunlit; mat.uniforms.uT.value = now;
       frontAt(ev, now, f); shade.clear(f.x - CX * CELL / 2, f.z - CZ * CELL + 45); shade.lean((terrain.height(f.x, f.z) - terrain.height(f.x, f.z - 80)) / 80);
       if (cloud.visible) { emit(nBill, LB, 0); emit(nHaze, LH, 1); emit(nSkirt, LS, 2); emit(nGrain, LG, 3); emit(nRush, LR, 4); }

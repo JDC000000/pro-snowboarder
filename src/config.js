@@ -25,8 +25,10 @@ export const DEFAULTS = Object.freeze({
   compress: 0.02,        // speed lost per m/s pushed into the slope
   // pop and air
   popMin: 0.9,
-  popMax: 4.0,
-  popCharge: 0.45,       // seconds of crouch for full pop
+  popMax: 6.5,           // full pop on flat snow: about 2 m off the ground
+  popLip: 5.5,           // full pop off a take-off that throws the rider anyway
+  popRail: 4.0,          // full pop with a rail to land on right ahead
+  popCharge: 0.55,       // seconds of crouch for full pop
   popLate: 0.25,         // grace after riding off a lip
   windWait: 0.15,        // a turn shorter than this while crouched is a correction, not a wind-up (s)
   windTime: 0.5,         // seconds of held turn for a full wind-up
@@ -45,6 +47,14 @@ export const DEFAULTS = Object.freeze({
   landGain: 1.6,         // most speed a clean landing on a down slope hands back (m/s)
   carveGive: 0.8,        // speed a full, clean carve gives back when it is let run (m/s)
   pump: 0.012,           // speed gained per m/s of ground pushing up while tucked
+  // the pump button
+  pumpGive: 1.9,        // speed one perfect pump adds (m/s)
+  pumpFlat: 0.44,        // share of it a pump on plain snow gives
+  pumpTop: 27,           // no pump adds anything above this speed (m/s)
+  pumpRest: 0.85,        // seconds the legs need before the next one counts in full
+  // on the snow
+  butterSpin: 4.6,       // how fast the board turns in a butter (rad/s)
+  butterDrag: 0.7,       // what a butter costs (m/s2)
   pitchFollow: 3,        // board noses down to match the flight path (1/s)
   grabReach: 0.15,
   tweakTime: 0.3,
@@ -65,12 +75,12 @@ export const DEFAULTS = Object.freeze({
   railEase: 0.22,        // seconds to settle onto the line
   // style score weights
   wGrab: 0.30, wLand: 0.25, wSize: 0.20, wControl: 0.15, wSpin: 0.10,
-  tasteMethod: 1.0, tasteIndy: 0.80, tasteTail: 0.85, tasteNose: 0.85, tasteMute: 0.88, tasteStale: 0.95,
+  tasteMethod: 1.0, tasteIndy: 0.80, tasteTail: 0.85, tasteNose: 0.85, tasteMute: 0.88, tasteStale: 0.95, tasteJapan: 0.985, tasteMelon: 0.84, tasteRocket: 0.95, tasteCrail: 0.95,
   rTricks: 0.45, rLine: 0.25, rFlow: 0.15, rVariety: 0.10, rSlash: 0.05, bailCost: 8,
   plainAir: 0.3,         // share of the score a drop with no grab and no spin keeps
   fullAir: 1.2,          // airs shorter than this score less, however good the grab (s)
   turnShare: 0.12,       // share of the ride spent on an edge for full line and flow
-  popRest: 0.22,         // legs need this long after a landing before the next pop (s)
+  popRest: 0.12,         // legs need this long after a landing before the next pop (s)
   // chase camera
   camBack: 4.7, camUp: 1.25, camStiff: 8, camFov: 50, camFovFast: 64, camRoll: 0.18,
   // film. Measured on the song: 102 BPM, first beat at 0.250 s. Bass is strongest on beats 1, 5, 9...,
@@ -79,7 +89,7 @@ export const DEFAULTS = Object.freeze({
 });
 export const CFG = { ...DEFAULTS };
 export const STEP = 1 / 120;
-export const GRABS = ['none', 'method', 'indy', 'tail', 'nose', 'mute', 'stalefish'];
+export const GRABS = ['none', 'method', 'indy', 'tail', 'nose', 'mute', 'stalefish', 'japan', 'melon', 'rocket', 'crail'];
 // What the snow is like. Every number is a share of the packed one, so packed is exactly the ride the tests know.
 const PACKED = { mu: 1, drag: 1, gripMax: 1, gripFlat: 1, gripEdge: 1, edge: 1, brake: 1, skid: 1, pop: 1, legs: 1, compress: 1, clean: 1, hard: 1, wash: 1, deep: 0.35, turnIn: 1 };
 export const SNOWS = [
