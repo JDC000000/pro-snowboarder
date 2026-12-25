@@ -113,7 +113,7 @@ const MOVES = {
   dive: { side: [2.6, 1.5], back: [8.5, -6.2], up: [4.6, 0.5], fov: 42, smooth: 0.40, floor: 1.0, aim: 0, sweep: true, hand: 0.4 },
   dolly: { side: [6.4, 5.6], back: [1.2, -1.4], up: [0.35, 0.65], fov: 34, smooth: 0.26, floor: 0.7, aim: 0.1, hand: 0.5 },
   lead: { side: [2.4, 1.5], back: [-7.4, -6.2], up: [0.2, 0.5], fov: 28, smooth: 0.30, floor: 0.7, aim: 0, hand: 0.6 },
-  fish: { side: [1.9, 1.35], back: [-1.7, -0.6], up: [-0.25, -0.05], fov: 74, smooth: 0.16, floor: 0.32, aim: 0.1, hand: 1.2, close: true },
+  fish: { side: [1.9, 1.35], back: [-1.7, -0.6], up: [0.10, 0.35], fov: 74, smooth: 0.16, floor: 0.32, aim: 0.1, hand: 1.2, close: true },
   tail: { side: [0.9, 1.3], back: [-3.4, -2.9], up: [-0.1, 0.25], fov: 50, smooth: 0.20, floor: 0.4, aim: -0.5, hand: 1, close: true },
   chase: { side: [1.6, -0.8], back: [-9.5, -7.6], up: [-0.2, 0.4], fov: 52, smooth: 0.34, floor: 0.7, aim: -7, lift: 3, hand: 0.8 }, // in front, looking back up at what is coming
   drone: { side: [0.5, -0.5], back: [6, 3], up: [11, 8.5], fov: 30, smooth: 0.4, floor: 7, aim: 1.8 },

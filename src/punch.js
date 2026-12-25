@@ -119,7 +119,7 @@ export function makePunch({ canvas, renderer } = {}) {
     // Ride along: call hear() with each new event and watch() once a frame. see: { camera, p: the rider's feet, or null }. They choose what is worth a drawing.
     hear(e, run, see) {
       const d = e.data || {}, w = at(see), t = d.trick; if (e.type === 'land' && t && t.landing === 'clean' && (t.grab || t.spin || t.flips || t.rail) && (t.score >= 30 || t.sig)) return api.hit('stomp', { ...w, power: Math.min(1, 0.25 + t.score / 90), text: trickName(t) });
-      if (e.type === 'signature') return api.hit('signature', { ...w, power: 1 }); if (e.type === 'bail') return d.why !== 'slab' && api.hit('slam', { ...w, power: 0.8 }); if (e.type === 'buried') return api.hit('buried', { ...w, power: 1 });
+      if (e.type === 'signature') return api.hit('signature', { ...w, power: 1 }); if (e.type === 'bail') return d.why !== 'slab' && api.hit('slam', { ...w, power: 0.8 }); if (e.type === 'buried') return api.hit('slam', { ...w, power: 1 }); // one inked blow, then real snow does the rest
       if (e.type === 'star') return api.hit('star', { ...w, y: Math.max(0.2, w.y - w.r * 1.5), text: '' }); if (e.type === 'bonus' && d.kind === 'gap') return api.hit('cleared', { ...w, power: 0.8, text: 'CLEARED' }); if (e.type === 'escaped' && d.close || e.type === 'chase' && d.level >= 3) return api.hit('close', { ...w, power: 0.9 }); return false;
     },
     watch(run, see) {

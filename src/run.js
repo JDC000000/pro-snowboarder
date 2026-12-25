@@ -90,7 +90,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     if (end) return out(end);
     const f = slide.data.fingers.at(-1); run.chase = { gap: Math.max(0, slide.gap), near: slide.near, speed: slide.v, left: Math.max(0, slide.life - slide.age), level: slide.level, surf: slide.surf, pay: earn(Math.min(4000, slide.risk), 8), life: slide.life, habit: slide.data.habit, small, quiet: slide.age < 1.1, tongue: f && slide.age < f.t + 3.6 ? { side: Math.sign(f.lat), in: Math.max(0, f.t - slide.age), hit: slide.inFinger } : null };
   }
-  const knock = () => { s.mode = 'bail'; s.bailT = 0; s.bailWhy = 'slab'; s.flip = 0; s.cork = 0; s.sig = null; s.grab = 0; s.wind = 0; s.hold = 0; s.slide = 0; if (small) s.bailWhy = 'sluff'; };
+  const knock = () => { s.mode = 'bail'; s.bailT = 0; s.bailWhy = 'slab'; s.flip = 0; s.cork = 0; s.sig = null; s.grab = 0; s.wind = 0; s.hold = 0; s.slide = 0; if (small) s.bailWhy = 'sluff'; else { const h = Math.hypot(s.v[0], s.v[2]), go = Math.max(9, slide.v * 0.8, h), k = h > 2 ? go / h : 0; s.v[0] = k ? s.v[0] * k : 0; s.v[2] = k ? s.v[2] * k : go; s.v[1] += 2.4; s.p[1] += 0.12; } }; // the front throws him downhill, whatever he was doing
   const score = (t) => { const gap = Math.min(chased, alive() ? Math.max(0, slide.gap) : 99), k = small ? 1 : nearPay(gap); chased = 99; if (k > 1 && t.score > 0) t.near = k; if (work > 0.25) hype.trick(t, s.t); }; // near: landed with the slide this close
   const earn = (n, need = 1.5) => Math.round(n * Math.min(1, work / need) / 10) * 10; // nothing is paid for standing on the board
   const back = (why) => { rec.event('reset', s.t, { x: s.p[0], z: s.p[2], why }); near = null; still = null; wide = null; pit = 0; edgeT = 0; saveAt = s.t + 0.5; };
