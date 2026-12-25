@@ -1,0 +1,97 @@
+// From light to picture: motion blur, depth of field, bloom with a wide anamorphic streak, a film curve and the colour grade.
+import * as THREE from 'three';
+import { SUN } from './shade.js';
+
+// How each mood is exposed and graded. dark and light tint the two ends of the picture; bend is contrast; ray, flare and streak are what a bright light does to the lens.
+const GRADE = {
+  sunset: { exp: 0.475, sat: 1.10, dark: [0.90, 1.01, 1.12], light: [1.01, 1.0, 0.98], bend: 0.28, edge: 0.52, ray: [1.0, 0.72, 0.42], flare: 1, streak: 1 },
+  bluebird: { exp: 0.375, sat: 1.12, dark: [0.94, 1.0, 1.07], light: [1.0, 1.0, 1.0], bend: 0.34, edge: 0.36, ray: [1.0, 0.95, 0.85], flare: 0.55, streak: 0.6 },
+  storm: { exp: 0.62, sat: 1.04, dark: [0.92, 1.0, 1.08], light: [0.99, 1.0, 1.015], bend: 0.50, edge: 0.34, ray: [0.9, 0.95, 1.0], flare: 0, streak: 0.3 },
+  night: { exp: 0.62, sat: 0.96, dark: [0.86, 1.0, 1.16], light: [1.03, 1.0, 0.96], bend: 0.30, edge: 0.50, ray: [0.60, 0.75, 1.0], flare: 0.45, streak: 1.2 },
+  dawn: { exp: 0.60, sat: 1.06, dark: [0.90, 1.0, 1.12], light: [1.01, 1.0, 0.985], bend: 0.26, edge: 0.44, ray: [1.0, 0.60, 0.46], flare: 0.8, streak: 0.8 },
+  clearing: { exp: 0.50, sat: 1.06, dark: [0.90, 1.0, 1.12], light: [1.01, 1.0, 0.985], bend: 0.40, edge: 0.55, ray: [1.0, 0.72, 0.40], flare: 1, streak: 0.9 },
+};
+
+const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const pass = (uniforms, body, blend = false) => new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD, fragmentShader: body, depthTest: false, depthWrite: false, ...(blend && { blending: THREE.AdditiveBlending, transparent: true }) });
+
+export function makePost(renderer, { samples = 4, low = false } = {}) {
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
+  const half = { type: THREE.HalfFloatType, depthBuffer: false }, make = (w, h, o = half) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), o);
+  let W = 0, H = 0, shot = null, a = null, b = null, mips = [], glow = null;
+  const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(scene, cam); };
+
+  // got: one broken pixel (less than no light, a glint with nothing bright beside it) would be smeared into a white bar of discs by the blur, so it is replaced by its neighbour
+  // k: what stands still in the picture, the rider above all, is not smeared into what rushes by
+  const blur = pass({ tC: { value: null }, tD: { value: null }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uWho: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uShut: { value: 0 }, uN: { value: 9 } }, /* glsl */`
+    varying vec2 vUv; uniform sampler2D tC, tD; uniform mat4 uInv, uPrev; uniform vec3 uWho, uMove; uniform float uShut, uN;
+    float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+    vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut, -0.045, 0.045); }
+    bool bad(vec3 c) { return any(isnan(c)) || any(isinf(c)) || min(c.r, min(c.g, c.b)) < -0.02; } float top(vec3 c) { return max(c.r, max(c.g, c.b)); } vec3 got(vec2 uv) { vec3 c = texture2D(tC, uv).rgb; bool b = bad(c); if (!b && top(c) < 20.0) return c; vec3 d = texture2D(tC, uv + vec2(0.0025, 0.004)).rgb; if (bad(d)) return b ? vec3(0.5) : c; return !b && top(d) > top(c) * 0.1 ? c : d; }
+    void main() { vec2 v = vel(vUv); vec3 c = got(vUv); float n = 1.0; if (dot(v, v) > 1e-7) { float j = r1(gl_FragCoord.xy) - 0.5; for (float i = 0.0; i < 16.0; i++) { if (i >= uN) break; vec2 q = vUv + v * ((i + 0.5 + j) / uN - 0.5); vec2 o = vel(q); float k = 0.01 + smoothstep(0.05, 0.9, dot(o, o) / (dot(v, v) + 1e-8)); c += min(got(q), 5.0) * k; n += k; } } gl_FragColor = vec4(c / n, 1.0); }`);
+  const dof = pass({ tC: { value: null }, tD: { value: null }, uNear: { value: 1 }, uFar: { value: 2 }, uFocus: { value: 10 }, uAper: { value: 0 }, uAsp: { value: 1 } }, /* glsl */`
+    varying vec2 vUv; uniform sampler2D tC, tD; uniform float uNear, uFar, uFocus, uAper, uAsp;
+    float dist(vec2 uv) { float z = texture2D(tD, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+    float coc(float d) { return clamp(uAper * (d - uFocus) / d, -0.022, 0.016); }
+    float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+    bool bad(vec3 c) { return any(isnan(c)) || any(isinf(c)) || min(c.r, min(c.g, c.b)) < -0.02; } float top(vec3 c) { return max(c.r, max(c.g, c.b)); } vec3 got(vec2 uv) { vec3 c = texture2D(tC, uv).rgb; bool b = bad(c); if (!b && top(c) < 20.0) return c; vec3 d = texture2D(tC, uv + vec2(0.0025, 0.004)).rgb; if (bad(d)) return b ? vec3(0.5) : c; return !b && top(d) > top(c) * 0.1 ? c : d; }
+    void main() { float d0 = dist(vUv), c0 = coc(d0); vec3 c = min(got(vUv), 9.0); float n = 1.0, turn = r1(gl_FragCoord.xy) * 6.283, R = max(abs(c0), 0.012);
+      for (float i = 1.0; i < 34.0; i++) { float r = sqrt(i / 34.0) * R, an = i * 2.39996 + turn * 0.25; vec2 q = vUv + vec2(cos(an) / uAsp * 0.82, sin(an)) * r; float d = dist(q), k = abs(coc(d)); if (d > d0) k = min(k, abs(c0) * 1.5); float w = smoothstep(r - 0.0012, r + 0.0006, k); vec3 s = min(got(q), 3.0); w *= 1.0 + 0.6 * smoothstep(1.0, 4.0, s.r); c += s * w; n += w; }
+      gl_FragColor = vec4(c / n, 1.0); }`);
+  const down = pass({ tC: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uFirst; vec3 g(vec2 o) { vec3 c = clamp(texture2D(tC, vUv + o * uPx).rgb, 0.0, 24.0); if (uFirst > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.1, 3.2, l) * 0.9 + 0.035; } return c; }
+    void main() { vec3 c = g(vec2(0.0)) * 0.25 + (g(vec2(1.0)) + g(vec2(-1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0))) * 0.125 + (g(vec2(2.0, 0.0)) + g(vec2(-2.0, 0.0)) + g(vec2(0.0, 2.0)) + g(vec2(0.0, -2.0))) * 0.0625; gl_FragColor = vec4(c, 1.0); }`);
+  const up = pass({ tC: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }, /* glsl */`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uK; vec3 g(float x, float y) { return texture2D(tC, vUv + vec2(x, y) * uPx).rgb; } void main() { vec3 c = g(0.0, 0.0) * 0.25 + (g(1.0, 0.0) + g(-1.0, 0.0) + g(0.0, 1.0) + g(0.0, -1.0)) * 0.125 + (g(1.0, 1.0) + g(-1.0, 1.0) + g(1.0, -1.0) + g(-1.0, -1.0)) * 0.0625; gl_FragColor = vec4(c * uK, 1.0); }`, true);
+  // the streak, the shafts of light and the ghosts in the lens: soft things, so worked out on a small picture
+  const lensy = pass({ tS: { value: null }, uSunAt: { value: new THREE.Vector3() }, uRay: { value: new THREE.Vector3() }, uStreak: { value: 1 }, uAsp: { value: 1.7 } }, /* glsl */`varying vec2 vUv; uniform sampler2D tS; uniform vec3 uSunAt, uRay; uniform float uStreak, uAsp;
+    float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+    void main() { vec3 c = vec3(0.0), st = vec3(0.0); for (float i = -7.0; i <= 7.0; i++) st += texture2D(tS, vUv + vec2(i * 0.030, 0.0)).rgb * exp(-i * i * 0.05); c += st * vec3(0.20, 0.42, 0.75) * 0.018 * uStreak; // the blue streak of an anamorphic lens
+      if (uSunAt.z > 0.0) { vec2 s = uSunAt.xy * 0.5 + 0.5, d = s - vUv; vec3 ray = vec3(0.0); float j = r1(gl_FragCoord.xy); for (float i = 0.0; i < 18.0; i++) ray += max(texture2D(tS, vUv + d * (i + j) / 18.0 * 0.85).rgb, 0.0) * (1.0 - i / 18.0); c += ray / 18.0 * uRay * 0.42 * uSunAt.z;
+        for (float i = 1.0; i < 5.0; i++) { vec2 g = 0.5 - (s - 0.5) * (i * 0.42 - 0.35); float rr = length((vUv - g) * vec2(uAsp, 1.0)), sz = 0.025 + 0.022 * i; c += vec3(0.10 + 0.03 * i, 0.08, 0.14 - 0.02 * i) * smoothstep(sz, sz * 0.82, rr) * 0.10 * uSunAt.z; } }
+      gl_FragColor = vec4(c, 1.0); }`);
+  // uFish: how much a very wide lens bends straight lines
+  const last = pass({ tC: { value: null }, tB: { value: null }, tS: { value: null }, tT: { value: null }, tG: { value: null }, uPx: { value: new THREE.Vector2() }, uCrisp: { value: 0.15 }, uTitle: { value: 0 }, uExp: { value: 0.475 }, uFrame: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 0 }, uDim: { value: 0 }, uFilm: { value: 0 }, uAsp: { value: 1.7 }, uSunAt: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.10 }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uBend: { value: 0.28 }, uEdge: { value: 0.52 }, uRay: { value: new THREE.Vector3() }, uStreak: { value: 1 }, uFish: { value: 0 } }, /* glsl */`
+    varying vec2 vUv; uniform sampler2D tC, tB, tS, tT, tG; uniform vec2 uPx; uniform float uCrisp; uniform float uTitle, uExp, uFrame, uFade, uFlash, uDim, uFilm, uAsp; uniform vec3 uSunAt, uDark, uLight, uRay; uniform vec2 uRes; uniform float uSat, uBend, uEdge, uStreak, uFish;
+    float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    vec3 aces(vec3 c) { c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c; vec3 a = c * (c + 0.0245786) - 0.000090537, b = c * (0.983729 * c + 0.4329510) + 0.238081; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * (a / b), 0.0, 1.0); }
+    vec3 soft(vec3 c) { return c / (1.0 + c); } vec3 raw(vec2 uv) { return soft(clamp(texture2D(tC, uv).rgb, 0.0, 60.0)); } float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+    vec3 clean(vec2 uv) { // stairs along hard edges are smoothed (many small samples average badly when one side is ten times as bright), and everything else is sharpened a little
+      vec3 m = raw(uv), a = raw(uv + uPx * vec2(-0.75, -0.75)), b = raw(uv + uPx * vec2(0.75, -0.75)), c = raw(uv + uPx * vec2(-0.75, 0.75)), d = raw(uv + uPx * vec2(0.75, 0.75)); float lm = lum(m), la = lum(a), lb = lum(b), lc = lum(c), ld = lum(d), lo = min(lm, min(min(la, lb), min(lc, ld))), hi = max(lm, max(max(la, lb), max(lc, ld))), edge = smoothstep(0.20, 0.42, (hi - lo) / (hi + 0.06));
+      vec3 mn = min(m, min(min(a, b), min(c, d))), mx = max(m, max(max(a, b), max(c, d))), k = -sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-3), 0.0, 1.0)) * uCrisp, s = clamp((m + (a + b + c + d) * k) / (1.0 + 4.0 * k), mn * 0.92, min(mx * 1.06, vec3(0.985)));
+      if (edge > 0.01) { vec2 g = vec2(-((la + lb) - (lc + ld)), (la + lc) - (lb + ld)); float few = max((la + lb + lc + ld) * 0.03, 0.008), r = 1.0 / (min(abs(g.x), abs(g.y)) + few); g = clamp(g * r, -5.0, 5.0) * uPx; vec3 e = 0.5 * (raw(uv + g * (1.0 / 3.0 - 0.5)) + raw(uv + g * (2.0 / 3.0 - 0.5))), f = e * 0.5 + 0.25 * (raw(uv - g * 0.5) + raw(uv + g * 0.5)); float lf = lum(f); s = mix(s, lf < lo || lf > hi ? e : f, edge); }
+      return s / (1.0 - min(s, 0.985)); }
+    void main() {
+      vec2 q = vUv - 0.5; float r2 = dot(q * vec2(uAsp / 1.7, 1.0), q * vec2(uAsp / 1.7, 1.0)), fr = dot(q * vec2(uAsp, 1.0), q * vec2(uAsp, 1.0)); vec2 uv = 0.5 + q * (1.0 + uFish * fr) / (1.0 + uFish * 0.25 * (uAsp * uAsp + 1.0)); vec2 ca = q * r2 * 0.0045 * uFilm;
+      vec3 c = uFilm > 0.0 ? vec3(texture2D(tC, uv + ca).r, texture2D(tC, uv).g, texture2D(tC, uv - ca).b) : uCrisp > 0.0 ? clean(uv) : texture2D(tC, uv).rgb;
+      c = max(c, 0.0); vec3 bl = texture2D(tB, uv).rgb; c += bl * 0.16;
+${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, uDim); c *= 1.0 - uEdge * smoothstep(0.08, 0.66, r2);
+      c = aces(c * uExp * 1.65); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, uSat); c = pow(max(c, 0.0), vec3(1.06, 1.0, 0.965)); // teal in the shadows, amber in the light
+      c = mix(c * uDark, c * uLight, smoothstep(0.03, 0.62, l)); c = mix(c, c * c * (3.0 - 2.0 * c), uBend); c += vec3(0.0015, 0.0035, 0.006) * (1.0 - l);
+      c = mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); l = dot(c, vec3(0.333));
+      float gr = h2(floor(gl_FragCoord.xy) + fract(uFrame * 0.61803) * 517.0) + h2(floor(gl_FragCoord.xy * 0.5) + fract(uFrame * 0.7549) * 311.0) - 1.0; c += gr * (0.006 + 0.022 * uFilm) * (0.35 + l * (1.0 - l) * 2.4);
+      c += uFlash * vec3(1.0, 0.95, 0.88); c *= uFade; if (uTitle > 0.0) { vec4 t = texture2D(tT, vUv); c = c * (1.0 - t.a * uTitle) + t.rgb * uTitle; }
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }`);
+
+  const VP = new THREE.Matrix4(), sunAt = new THREE.Vector3(), v = new THREE.Vector3(), LV = low ? 4 : 6; let flare = 1;
+  function setMood(name) { const g = GRADE[name] || GRADE.sunset, u = last.uniforms; u.uExp.value = g.exp; u.uSat.value = g.sat; u.uDark.value.set(...g.dark); u.uLight.value.set(...g.light); u.uBend.value = g.bend; u.uEdge.value = g.edge; u.uRay.value.set(...g.ray); lensy.uniforms.uRay.value.set(...g.ray); lensy.uniforms.uStreak.value = u.uStreak.value = g.streak; flare = g.flare; }
+  setMood('sunset');
+  function resize(w, h) {
+    w |= 0; h |= 0; if (w === W && h === H) return; W = w; H = h; for (const t of [shot, a, b, glow, ...mips]) t?.dispose(); shot?.depthTexture?.dispose();
+    shot = make(w, h, { type: THREE.HalfFloatType, samples }); shot.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); a = make(w, h); b = null; glow = low ? null : make(w >> 2, h >> 2); last.uniforms.uPx.value.set(1 / w, 1 / h); mips = []; for (let i = 1; i <= LV; i++) mips.push(make(w >> i, h >> i));
+  }
+  return {
+    U: last.uniforms, resize, setMood,
+    // o: { prev: view-projection a shutter ago, who, move, shutter, focus, aperture, film, fish }
+    render(world, camera, o = {}) {
+      renderer.setRenderTarget(shot); renderer.render(world, camera); const tris = { ...renderer.info.render };
+      camera.updateMatrixWorld(); VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); let from = shot;
+      if (o.prev && o.shutter && (!low || o.film)) { const u = blur.uniforms; u.tC.value = shot.texture; u.tD.value = shot.depthTexture; u.uInv.value.copy(VP).invert(); u.uPrev.value.copy(o.prev); u.uWho.value.copy(o.who); u.uMove.value.copy(o.move); u.uShut.value = o.shutter; u.uN.value = o.film ? 15 : 7; run(blur, a); from = a; }
+      if (o.aperture) { const u = dof.uniforms; u.tC.value = from.texture; u.tD.value = shot.depthTexture; u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = o.focus; u.uAper.value = o.aperture; u.uAsp.value = W / H; b ||= make(W, H); run(dof, b); from = b; }
+      let src = from; for (let i = 0; i < LV; i++) { down.uniforms.tC.value = src.texture; down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); down.uniforms.uFirst.value = i ? 0 : 1; run(down, mips[i]); src = mips[i]; }
+      const auto = renderer.autoClear; renderer.autoClear = false; for (let i = LV - 1; i > 0; i--) { up.uniforms.tC.value = mips[i].texture; up.uniforms.uPx.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.uK.value = 0.85; run(up, mips[i - 1]); } renderer.autoClear = auto;
+      sunAt.copy(camera.position).addScaledVector(SUN, 1000).project(camera); v.copy(SUN).transformDirection(camera.matrixWorldInverse); const off = Math.max(Math.abs(sunAt.x), Math.abs(sunAt.y)), u = last.uniforms;
+      lensy.uniforms.uSunAt.value.set(sunAt.x, sunAt.y, v.z < 0 ? Math.max(0, Math.min(1, (2.0 - off) / 1.0)) * flare : 0); u.tC.value = from.texture; u.tB.value = mips[0].texture; if (glow) { const g = lensy.uniforms; g.tS.value = mips[Math.min(LV - 1, 3)].texture; g.uAsp.value = W / H; run(lensy, glow); u.tG.value = glow.texture; } u.uFilm.value = o.film ? 1 : 0; u.uCrisp.value = o.aperture ? 0 : 0.15; /* a soft lens stays soft */ u.uFish.value = o.fish || 0; u.uAsp.value = W / H; u.uRes.value.set(W, H); run(last, null); return tris;
+    },
+    vp: VP,
+  };
+}
