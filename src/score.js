@@ -1,7 +1,7 @@
 // Style score. A held, tweaked grab and a clean ride-away count most; spin counts least.
 import { CFG } from './config.js';
 const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const SPIN = { 0: 0.5, 180: 0.7, 360: 0.9, 540: 1, 720: 0.9, 900: 0.7 };
+const SPIN = { 0: 0.5, 180: 0.7, 360: 0.9, 540: 1, 720: 0.9, 900: 0.7, 1080: 0.75, 1260: 0.8, 1440: 0.9 };
 
 // A slide: which one, how long it was held, how you got on and how you left. A short rail done well still pays.
 const SLIDE = { '50-50': 0.24, bonk: 0.24, 'nose bonk': 0.36, 'tail bonk': 0.36, wallride: 0.46, 'nose press': 0.46, 'tail press': 0.46, boardslide: 0.50, lipslide: 0.60, noseslide: 0.58, tailslide: 0.62 };
@@ -21,8 +21,9 @@ function scoreSnow(t) {
 export function scoreTrick(t) {
   if (t.rail) return scoreRail(t);
   if (t.snow) return scoreSnow(t);
-  const taste = [0, CFG.tasteMethod, CFG.tasteIndy, CFG.tasteTail, CFG.tasteNose, CFG.tasteMute, CFG.tasteStale, CFG.tasteJapan, CFG.tasteMelon, CFG.tasteRocket, CFG.tasteCrail][t.grab];
-  const grab = taste * c01(t.grabHold / (0.6 * t.airTime)) * (0.6 + 0.4 * c01(t.tweakAvg)) * (t.grabStart <= 0.4 * t.airTime ? 1 : 0.8);
+  const TASTE = [0, CFG.tasteMethod, CFG.tasteIndy, CFG.tasteTail, CFG.tasteNose, CFG.tasteMute, CFG.tasteStale, CFG.tasteJapan, CFG.tasteMelon, CFG.tasteRocket, CFG.tasteCrail, CFG.tasteChicken, CFG.tasteRoast, CFG.tasteSeatbelt, CFG.tasteTruck, CFG.tasteDracula, CFG.tasteNuclear, CFG.tasteShifty];
+  const taste = t.combo ? Math.min(1, t.combo.reduce((n, g) => n + TASTE[g], 0) / t.combo.length + 0.04 * (t.combo.length - 1)) : TASTE[t.grab]; // two hands' worth in one air: the time adds up, and a little on top
+  const grab = taste * c01((t.combo ? t.comboHold : t.grabHold) / (0.6 * t.airTime)) * (0.6 + 0.4 * c01(t.tweakAvg)) * (t.grabStart <= 0.4 * t.airTime ? 1 : 0.8);
   const landing = c01(1 - t.headErr / 45) * 0.5 + (1 - c01(t.impact / (13 + 0.5 * Math.min(14, Math.max(0, (t.drop || 0) - 4))))) * 0.3 + c01(t.speedOut / 15) * 0.2; // a big drop is allowed to land heavier
   const size = Math.pow(c01(t.airTime / 2.7), 0.8) * 0.7 + c01(t.drop / 12) * 0.3;
   const control = c01(1 - 0.25 * t.reversals - (t.finishedEarly ? 0 : 0.3) - (t.slowedBefore ? 0.3 : 0) - (t.popped === false ? 0.2 : 0));
@@ -42,7 +43,7 @@ export function scoreRun(tricks, stats) {
   const top = best.slice(0, 3).reduce((s, t) => s + t.score, 0) / 300;
   const g = Math.max(stats.ground, 0.01), did = best.filter((t) => t.grab || t.spin || t.flips || t.rail || t.snow).length + 0.5 * Math.min(stats.slashes, 3);
   const rode = 0.15 + 0.85 * c01((stats.turned ?? g) / g / CFG.turnShare), earned = (0.25 + 0.75 * Math.min(1, did / 3)) * c01(stats.down) * rode, line = earned * c01(stats.fast / g), flow = earned * c01(1 - stats.slow / g - 0.1 * stats.stops);
-  const variety = Math.min(1, new Set(best.slice(0, 5).map((t) => `${t.grab}|${t.spin}|${t.dir}|${t.flips || 0}${t.rail ? t.rail.name : t.snow ? t.snow.name : ''}`)).size / 4), slash = Math.min(1, stats.slashes / 3);
+  const variety = Math.min(1, new Set(best.slice(0, 5).map((t) => `${t.combo ? t.combo.join('+') : t.grab}|${t.spin}|${t.dir}|${t.flips || 0}${t.rail ? t.rail.name : t.snow ? t.snow.name : ''}`)).size / 4), slash = Math.min(1, stats.slashes / 3);
   const W = CFG.rTricks + CFG.rLine + CFG.rFlow + CFG.rVariety + CFG.rSlash;
   const raw = 100 * (CFG.rTricks * top * (0.5 + 0.5 * c01(stats.down * 2)) * (0.75 + 0.25 * rode) + CFG.rLine * line + CFG.rFlow * flow + CFG.rVariety * variety + CFG.rSlash * slash) / W;
   return { score: Math.max(0, raw - CFG.bailCost * stats.bails), parts: { tricks: top, line, flow, variety, slash }, bails: stats.bails, rode, best: best[0] || null };

@@ -39,5 +39,5 @@ export function canShare(blob) { try { return !!(blob && navigator.canShare?.({ 
 // Hands the clip to the phone's own share sheet. Call it straight from a tap: browsers refuse it otherwise.
 // Gives 'shared', 'stopped' when the person closed the sheet, 'tap' when a fresh tap is needed, or '' when this device cannot share files (then use saveClip).
 export async function shareClip(blob, text = '') {
-  if (!canShare(blob)) return ''; try { await navigator.share({ files: [asFile(blob)], title: 'Jon Cartwright Pro Snowboarder', ...(text && { text }) }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'stopped'; if (e.name === 'NotAllowedError') return 'tap'; return ''; }
+  if (!canShare(blob)) return ''; try { await navigator.share({ files: [asFile(blob)], title: 'Washed', ...(text && { text }) }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'stopped'; if (e.name === 'NotAllowedError') return 'tap'; return ''; }
 }

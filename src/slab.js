@@ -171,7 +171,7 @@ export function makeSlab(scene, terrain, { max = 2600, low = false } = {}) {
     geo.instanceCount = n; tex.needsUpdate = true; stats.drawn = n; stats.cover = Math.min(total, room); void fz;
   };
   const SKY = new Float32Array(max).fill(1);
-  const beasts = makeBeasts(scene, terrain, { low }); // the yeti and the goblins come and go with the snow behind you
+  const beasts = makeBeasts(scene, terrain, { low }); // the yeti comes and goes with the snow behind you
   return {
     points: cloud, cloud, blocks, veil, stats, beasts,
     update(rec, t, px, sunlit = 1) {

@@ -2,7 +2,7 @@
 import { settle, medalFor, MEDALS, medalsOf, facts, setAt, goalsOf, starsIn } from './goals.js';
 import { reelsOf, REELS } from './picks.js';
 import { MOUNTAINS } from './terrain.js';
-const ALL = MOUNTAINS.length, GONE = 'the-long-quiet'; // GONE: a mountain of versions 4 and 5. Its page stays in old books, so what was won there still counts
+const ALL = MOUNTAINS.length;
 const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][ALL] || ALL;
 export const LEVELS = ['Day ticket', 'First chair', 'Weekender', 'Side hitter', 'Season pass', 'Tree finder', 'Lip hunter', 'Storm rider', 'Line picker', 'Park regular', 'Night rider', 'Ridge walker', 'Dawn patrol', 'Spine rider', 'Road tripper', 'Film crew', 'Cover shot', 'Opening part', 'Closing part', 'Living legend'];
 // Points of experience to reach a level. The first comes on the first ride, the fifth on about the sixth, the tenth on about the twentieth, the twentieth on about the eightieth.
@@ -12,18 +12,18 @@ export function levelOf(xp = 0) { let l = 1; while (xp >= need(l + 1)) l++; cons
 // the part of the book that is about the rider, not a mountain. Older books have none: their records count toward it.
 export function career(book) {
   if (!book._ || typeof book._ !== 'object') { let xp = 0, golds = 0; for (const k in book) { const p = book[k]; if (!p || typeof p !== 'object') continue; xp += Object.keys(p.goals || {}).length * 150 + MEDALS.filter((m) => p.best >= m[1]).length * 100; if (medalFor(p.best || 0) === 'gold') golds++; } book._ = { xp, golds, ladder: 2 }; }
-  const c = book._; if (c.ladder !== 2) { let l = 1; const xp = +c.xp || 0; while (l < 60 && xp >= needWas(l + 1)) l++; c.xp = Math.round(need(l) + (need(l + 1) - need(l)) * Math.min(1, (xp - needWas(l)) / (needWas(l + 1) - needWas(l)))); c.ladder = 2; } for (const k of ['xp', 'rides', 'rails', 'gaps', 'escapes', 'stomps', 'flips', 'golds', 'sets', 'days', 'streak', 'reels', 'plats', 'medals']) if (!Number.isFinite(c[k])) c[k] = 0; if (!c.rode || typeof c.rode !== 'object') c.rode = {}; if (!c.badges || typeof c.badges !== 'object') c.badges = {}; c.day ||= null; return c;
+  const c = book._; if (c.ladder !== 2) { let l = 1; const xp = +c.xp || 0; while (l < 60 && xp >= needWas(l + 1)) l++; c.xp = Math.round(need(l) + (need(l + 1) - need(l)) * Math.min(1, (xp - needWas(l)) / (needWas(l + 1) - needWas(l)))); c.ladder = 2; } for (const k of ['xp', 'rides', 'rails', 'gaps', 'escapes', 'stomps', 'flips', 'golds', 'sets', 'days', 'streak', 'reels', 'plats', 'medals', 'named', 'beers']) if (!Number.isFinite(c[k])) c[k] = 0; if (!c.rode || typeof c.rode !== 'object') c.rode = {}; if (!c.badges || typeof c.badges !== 'object') c.badges = {}; c.day ||= null; return c;
 }
 export const FEATS = {
-  escape: ['Outrun two avalanches', (c) => c.escapes, 2], flips: ['Land ten flips', (c) => c.flips, 10], rails: ['Slide ten rails', (c) => c.rails, 10], gold: ['Win three stars on a mountain', (c) => c.golds, 1],
-  gaps: ['Clear three crevasses', (c) => c.gaps, 3], sets: ['Finish three sets of goals', (c) => c.sets, 3], everywhere: ['Ride five different mountains', (c) => Object.keys(c.rode).length, 5], stomps: ['Stomp twenty landings', (c) => c.stomps, 20],
-  plat: ['Win a star nobody told you about', (c) => c.plats, 1], medals: [`Win a star on ${COUNT} mountains`, (c) => c.medals, ALL],
+  escape: ['Outrun two avalanches', (c) => c.escapes, 2], flips: ['Land ten flips', (c) => c.flips, 10], rails: ['Slide ten rails', (c) => c.rails, 10], gold: ['Win three stars in a zone', (c) => c.golds, 1],
+  gaps: ['Land ten named jumps', (c) => c.named, 10], sets: ['Finish three sets of goals', (c) => c.sets, 3], everywhere: ['Ride five different zones', (c) => Object.keys(c.rode).length, 5], stomps: ['Stomp twenty landings', (c) => c.stomps, 20],
+  plat: ['Win a star nobody told you about', (c) => c.plats, 1], medals: [`Win a star in ${COUNT} zones`, (c) => c.medals, ALL],
 };
 // Who gets what and when. The first five outfits, three boards and one style are there from the start.
 // 'reels:<mountain>' opens when all five film reels there are found.
-const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:last-light', 7, 'gold', 9, 'reels:second-shift', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:broken-stairs', 'rails', 6, 'reels:the-far-teeth', 'gaps', 11, 'reels:needle-and-thread', 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:the-undertaker', 'medals'] } };
+const WAY = { kit: { free: 5, by: [2, 'escape', 4, 'reels:grouse', 7, 'gold', 9, 'reels:x-games', 12, 15, 'plat', 18] }, board: { free: 3, by: [3, 'reels:callahan', 'rails', 6, 'reels:backcountry', 'gaps', 11, 'reels:seymour', 'everywhere', 14, 17, 20] }, style: { free: 1, by: [5, 'reels:peak-chair', 'medals'] } };
 const PLACE = Object.fromEntries(MOUNTAINS.map((m) => [m.id, m.name]));
-const feat = (by) => (FEATS[by] || [`Find all five film reels on ${PLACE[by.slice(6)]}`, (c, book) => Math.max(reelsOf(book, by.slice(6)).length, by === 'reels:the-undertaker' && reelsOf(book, GONE).length >= REELS ? REELS : 0), REELS]);
+const feat = (by) => (FEATS[by] || [`Find all five film reels on ${PLACE[by.slice(6)]}`, (c, book) => reelsOf(book, by.slice(6)).length, REELS]);
 export function locks(names) { // { kit: [...], board: [...], style: [...] } → everything that has to be earned
   const out = []; for (const kind in WAY) (names[kind] || []).forEach((name, i) => { const w = WAY[kind], by = w.by[i - w.free]; if (i >= w.free && by) out.push({ kind, i, name, by, text: typeof by === 'number' ? `Reach level ${by}` : feat(by)[0] }); }); return out;
 }
@@ -48,7 +48,7 @@ export function payout(book, mountain, run, names = {}) {
   const worth = [60, 100, 160]; r.goals.forEach((g, i) => { if (g.fresh) pay(g.text, worth[i] || 100); }); if (r.setDone) { pay(mountain.daily ? 'All three of the day' : 'Set finished', 150); if (!mountain.daily) c.sets++; }
   for (const m of medalsOf(mountain)) if (run.hype.points >= m[1] && r.was < m[1]) { pay({ platinum: 'The fourth star', gold: 'Third star', silver: 'Second star', bronze: 'First star' }[m[0]], { platinum: 400, gold: 200, silver: 120, bronze: 60 }[m[0]]); if (m[0] === 'gold') c.golds++; if (m[0] === 'platinum') c.plats++; if (m[0] === 'bronze' && !mountain.daily) c.medals++; }
   if (day && !day.rode) { c.streak = day.streak + 1; c.day = mountain.date; c.days++; pay(c.streak > 1 ? `${c.streak} days in a row` : 'Mountain of the day', 100 + 20 * Math.min(5, c.streak - 1)); }
-  c.rides++; c.rails += f.rails; c.gaps += f.gaps; c.stomps += Math.max(f.stomps, f.tricks.filter((t) => t.landing === 'clean' && t.airTime > 1).length); c.flips += f.tricks.filter((t) => t.flips).length; if (run.escaped) c.escapes++; if (!mountain.daily) c.rode[mountain.id] = 1;
+  c.rides++; c.rails += f.rails; c.gaps += f.gaps; c.named += f.named.length; c.beers += f.beers + f.glory; c.stomps += Math.max(f.stomps, f.tricks.filter((t) => t.landing === 'clean' && t.airTime > 1).length); c.flips += f.tricks.filter((t) => t.flips).length; if (run.escaped) c.escapes++; if (!mountain.daily) c.rode[mountain.id] = 1;
   const xp = gain.reduce((s, g) => s + g.n, 0); c.xp += xp; return { ...r, gain, xp, from, to: { xp: c.xp, ...levelOf(c.xp) }, opened: locks(names).filter((l) => isOpen(book, l) && !had.includes(l.kind + l.i)), streak: mountain.daily ? c.streak : 0 };
 }
 // The thing closest to being won next, in words.

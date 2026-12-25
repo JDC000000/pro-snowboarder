@@ -1,4 +1,5 @@
 // The first rides: one thing to learn at a time, asked for only when it can be done, and said out loud once it is. Plain sums, no page.
+import { SHIFTY } from './config.js';
 // Each lesson: its goal, what is said when it is done.
 export const LESSONS = [
   ['steer', 'Turn left and right', 'You can steer'], ['pop', 'Jump', 'That is a jump'], ['grab', 'Grab the board in the air', 'That is a grab'], ['spin', 'Land a spin', 'Spin landed'],
@@ -15,11 +16,11 @@ export function makeCoach(known = 0, onDone = () => {}) {
     // s: the rider, inp: what the player pressed (not the help), ahead: { jump, rail } what is still to come on this mountain
     step(s, inp, dt, ahead = {}) {
       braked = inp.brake ? 1.2 : Math.max(0, braked - dt); wait = Math.max(0, wait - dt); if (s.mode === 'ground' && Math.abs(inp.steer) > 0.4 && s.speed > 3) { turned += dt; if (turned > 0.6) learn('steer'); }
-      if (s.mode === 'air' && s.grab) { held += dt; if (held > 0.3) learn('grab'); } else held = 0;
+      if (s.mode === 'air' && s.grab && s.grab !== SHIFTY) { held += dt; if (held > 0.3) learn('grab'); } else held = 0;
       if (s.mode === 'ground' || !now) now = ORDER.find((id) => !has(id) && (id === 'rail' ? ahead.rail : /grab|spin|flip/.test(id) ? ahead.jump : true)) || null; // never changed in the air
     },
     hear(e) {
-      const t = e.data?.trick; if (e.type === 'takeoff' && e.data?.popped) learn('pop'); if (e.type === 'land' && t && t.landing !== 'bail') { if (Math.abs(t.spin) >= 180) learn('spin'); if (t.flips) learn('flip'); if (t.grab && t.grabHold > 0.3) learn('grab'); }
+      const t = e.data?.trick; if (e.type === 'takeoff' && e.data?.popped) learn('pop'); if (e.type === 'land' && t && t.landing !== 'bail') { if (Math.abs(t.spin) >= 180) learn('spin'); if (t.flips) learn('flip'); if (t.grab && t.grab !== SHIFTY && t.grabHold > 0.3) learn('grab'); }
       if (e.type === 'pump' && e.data?.k > 0.25 && ++pumps > 2) learn('pump'); if (e.type === 'butter' && e.data?.did) learn('butter');
       if (e.type === 'railoff') learn('rail'); if (e.type === 'slash' && braked > 0) learn('slash'); // meant, not a turn that happened to throw snow
     },
@@ -40,6 +41,30 @@ export function makeCoach(known = 0, onDone = () => {}) {
       if (/grab|spin|flip/.test(now || '')) { if (lip) return s.crouch > 0.3 && near.eta < 0.3 ? 'Let go' : `${pop}. Let go at the edge`; if (soon) return now === 'grab' ? (touch ? 'In the air: hold *a grab spot*' : `In the air: hold *${N.grab}*`) : now === 'spin' ? (touch ? 'In the air: *swipe sideways and hold*' : `In the air: hold *${N.spinR}* to spin`) : (touch ? 'In the air: *swipe down and hold*' : `In the air: hold *${N.flip}* to flip`); return near.eta > 3.6 && near.guide ? 'Follow the arrows to the next jump' : ''; }
       if (now === 'slash' && near.open && s.speed > 8) return touch ? 'Pull *your left thumb down* and to one side' : (N.brake ? `Hold *${N.brake}* and *${N.left}* or *${N.right}*` : `Hold *${N.slash}*`);
       return '';
+    },
+  };
+}
+
+// After the lessons: the harder tricks, one idea for each jump, said on the way to it and in the air. An idea goes once it has been landed or has been shown three times.
+const TWINS = [['grab', 'chicken salad', 11], ['indy', 'roast beef', 12], ['tail', 'seatbelt', 13], ['melon', 'truck driver', 14], ['rocket', 'bloody dracula', 15], ['crail', 'nuclear', 16]];
+const did = (g) => (t) => t.grab === g || !!t.combo?.includes(g), IDEAS = [
+  { id: 'twin11', met: did(11), say: (N, touch) => (touch ? 'Tap *a grab spot* twice and hold the second: a harder grab' : `Tap *${N.grab}* twice and hold the second: chicken salad`) },
+  { id: 'combo', met: (t) => !!t.combo, say: (N, touch) => (touch ? 'Hold *one grab*, then *another*: both count' : `Hold *${N.grab}*, then *${N.indy || N.melon}*: both grabs count`) },
+  { id: 'shifty', met: did(SHIFTY), say: (N, touch) => (touch ? 'No grab: *left thumb down* in the air for a shifty' : `No grab: hold *${N.tweak}* in the air for a shifty`) },
+  { id: 'wind', met: (t) => t.spin >= 720, say: (N, touch) => (touch ? '*Swipe sideways and keep holding*: he winds up faster' : `Keep holding *${N.spinR}*: he winds up faster`) },
+  ...TWINS.slice(1).map(([key, name, g]) => ({ id: `twin${g}`, met: did(g), say: (N, touch) => (touch || !N[key] ? '' : `Tap *${N[key]}* twice and hold the second: ${name}`) })),
+];
+export function makeIdeas() {
+  const shown = {}, met = new Set(); let now = null, air = false;
+  return {
+    get id() { return now?.id || ''; },
+    land(t) { if (t && t.landing !== 'bail') for (const q of IDEAS) if (q.met(t)) met.add(q.id); },
+    how(s, N, touch, near = {}) {
+      const pick = () => { now = IDEAS.filter((q) => !met.has(q.id) && (shown[q.id] || 0) < 3 && q.say(N, touch)).sort((a, b) => (shown[a.id] || 0) - (shown[b.id] || 0))[0] || null; if (now) shown[now.id] = (shown[now.id] || 0) + 1; };
+      if (s.mode === 'air') { if (s.airT + s.ttl < 1 || s.ttl < 0.6 || s.sig || s.grab) return ''; if (!now && !air) pick(); air = true; return now ? now.say(N, touch) : ''; } // other words may have been up all the way to the lip
+      if (air) { air = false; now = null; } if (s.mode !== 'ground' || !near.on || near.eta > 4) return '';
+      if (!now && near.eta > 0.8) pick();
+      return now ? now.say(N, touch) : '';
     },
   };
 }

@@ -1,7 +1,7 @@
 // The rider: a point on the snow with a board heading and an edge. Fixed step, plain numbers,
 // no three.js, no clock, no Math.random: Node and Chrome give the same ride.
 // yaw is where the nose points (0 = down the face, + = to the rider's left). steer + = right.
-import { CFG, snowOf } from './config.js';
+import { CFG, snowOf, COUSIN, SHIFTY } from './config.js';
 import { shape, segAt, pointAt, beside, railById } from './rails.js';
 
 const DEG = Math.PI / 180, PI = Math.PI, TAU = PI * 2;
@@ -26,7 +26,7 @@ export function newRider(terrain, snow) {
     pump: 0, pumpT: 9, pumpLeft: 0, pumpGap: 9, pumpBeat: 0, pumpWas: 9, pumpDid: 0, pumpKey: 0, pumpHeld: 0, pumpBuf: 0,
     // butter: on or not, board angle off the way of travel, its speed, which end, seconds in it, is it a revert. did: a trick on the snow just finished, for the run to pay
     butter: 0, but: 0, butV: 0, butDir: 1, butT: 0, butRev: 0, butTap: 0, spinWas: 0, revBuf: 0, landAgo: 9, landAir: 0, drag: 0, did: null, outOf: null, own: 0,
-    load: 0, loadDir: 0, pumped: 0, grabWas: 0, grabWasT: -9, buf: 0, bufHold: 0, airHold: 0, magnet: false,
+    load: 0, loadDir: 0, pumped: 0, grabWas: 0, grabWasT: -9, handWas: 0, tapKey: 0, tapT: -9, twin: 0, tweakWas: 0, shift: 0, spinHeld: 0, buf: 0, bufHold: 0, airHold: 0, magnet: false,
     safe: 0, resetWhy: '', // safe: seconds left in which no tree can take the rider down
     land: { flips: 0, flipDir: 0, sig: false, late: false, held: false, drop: 0, result: 'clean', headErr: 0, impact: 0, air: 0, spin: 0 }, bailWhy: '', slash: { t: 0, speed: 0 },
   };
@@ -67,7 +67,7 @@ function takeoff(s) {
   const on = s.butter && s.butT > 0.12 && !s.butRev, v = s.butV, nose = s.press >= 0 ? 1 : -1, turned = s.but, rest = unbutter(s); s.outOf = on ? { nose, spin: Math.round(Math.abs(turned) / PI) * 180 } : null; s.press = 0; s.revBuf = 0; s.drag = 0; if (s.pumpT < 0.4) s.pumpT = 0.4;
   s.mode = 'air'; s.airT = 0; s.spunTotal = 0; s.spinRate = -s.windDir * CFG.spinMax * s.wind;
   s.grab = 0; s.grabKey = 0; s.reach = 0; s.tweak = 0; s.grabT = 0; s.ttl = 9; s.slide = 0; s.skid = 0; s.wind = 0; s.windT = 0; s.spinLock = 0; s.corkT = 0; s.keyed = 0; s.goal = null;
-  s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.flipLock = 1; s.sig = null; s.far = 9; s.late = 0; s.held = 0; s.lipY = s.p[1]; s.bite = 0; s.biteDir = 0; s.out = 0; s.fromRail = null; s.fromLat = 0; s.airHold = 0; s.buf = 0; s.magnet = false; s.load = 0;
+  s.tapKey = 0; s.twin = 0; s.shift = 0; s.spinHeld = 0; s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.flipLock = 1; s.sig = null; s.far = 9; s.late = 0; s.held = 0; s.lipY = s.p[1]; s.bite = 0; s.biteDir = 0; s.out = 0; s.fromRail = null; s.fromLat = 0; s.airHold = 0; s.buf = 0; s.magnet = false; s.load = 0;
   if (on && Math.abs(v) > 1) { if (Math.abs(v) > Math.abs(s.spinRate)) s.spinRate = v; s.keyed = Math.sign(v); s.spunTotal = rest - Math.round(rest / PI) * PI; } // the turn goes on in the air
 }
 
@@ -156,7 +156,7 @@ export function step(s, inp, terrain, dt) {
   s.speed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
   if (terrain.hole && s.mode !== 'rail' && s.mode !== 'done' && !(s.mode === 'bail' && s.bailWhy === 'crevasse') && belowRim(terrain, p)) {
     const was = s.mode; bail(s, 'crevasse'); if (was !== 'bail') return EV.BAIL; } // sliding in after a fall is still the same fall
-  s.spinWas = Math.sign(inp.spin || 0); s.pumpHeld = inp.pump ? s.pumpHeld + dt : 0; s.pumpKey = inp.pump ? 1 : 0;
+  s.handWas = inp.grab || 0; s.tweakWas = inp.tweak ? 1 : 0; s.spinWas = Math.sign(inp.spin || 0); s.pumpHeld = inp.pump ? s.pumpHeld + dt : 0; s.pumpKey = inp.pump ? 1 : 0;
   if (s.mode === 'ground' && p[2] >= terrain.finishZ) { s.mode = 'done'; return EV.FINISH; }
   if (s.safe > 0) s.safe -= dt;
   if (s.mode === 'ground' && s.speed > 3) { const q = treed(s, terrain); if (q) return q; }
@@ -347,7 +347,7 @@ function air(s, inp, terrain, dt) {
   } else if (s.out && (!turn || s.out === 1 && s.airT < 0.1 && !s.popped)) { // off a rail: with the spin let go the board comes round to point down the hill
     if (s.out === 2) { const d = Math.sign(s.spinRate) || 1, lead = s.spunTotal + s.spinRate * 0.14; s.outGoal += d * PI * Math.max(0, Math.ceil(((lead - s.outGoal) * d) / PI - 0.12)); s.out = 1; }
     const left = s.outGoal - s.spunTotal; s.spinRate += (clamp(left * Math.max(9, 2.4 / Math.max(0.08, s.ttl)), -11, 11) - s.spinRate) * (1 - Math.exp(-22 * dt)); if (Math.abs(left) < 0.02) { s.out = 0; s.spinRate = 0; }
-  } else if (turn) { if (s.out) s.out = 2; s.spinRate += (turn * C.spinKey - s.spinRate) * (1 - Math.exp(-7 * dt)); s.spinLock = 0; s.keyed = turn; s.goal = null;
+  } else if (turn) { if (s.out) s.out = 2; s.spinHeld = turn === s.keyed ? s.spinHeld + dt : 0; s.spinRate += (turn * (C.spinKey + (C.spinFast - C.spinKey) * clamp((s.spinHeld - C.spinWait) / C.spinRamp, 0, 1)) - s.spinRate) * (1 - Math.exp(-7 * dt)); s.spinLock = 0; s.keyed = turn; s.goal = null;
   } else if (s.keyed && !steer && s.ttl > C.spotTime) { // let go: carry on to the next half turn that points down the line, and hold it there
     if (s.goal === null) { const room = 0.10 * Math.abs(s.spinRate); let left = wrap(velYaw - s.yaw - s.keyed * room) ; if (Math.abs(left) > PI / 2) left -= Math.sign(left) * PI; const far = Math.abs(s.spunTotal + s.keyed * room) < PI && Math.abs(left) >= C.magnet; // a tap is a half turn: the first one always comes round, or goes back if there is no time for it
       if (far) { const on = ((left * s.keyed) % PI + PI) % PI; left = s.keyed * (on / C.spinKey + 0.3 < s.ttl ? on : on - PI); } s.magnet = far || Math.abs(left) < C.magnet; s.goal = s.spunTotal + s.keyed * room + (s.magnet ? left : 0); } // past the first half turn it stops where you let go; close to straight, it finishes the job
@@ -360,7 +360,7 @@ function air(s, inp, terrain, dt) {
   } else if (C.spot > 0 && s.ttl < C.spotTime) {
     let err = wrap(velYaw - s.yaw); if (Math.abs(err) > PI / 2) err -= Math.sign(err) * PI;
     const going = s.spinRate * err >= 0 || Math.abs(s.spinRate) < 1 || Math.abs(s.spunTotal) > 2;
-    if (Math.abs(err) < (s.keyed ? 1.42 : 1.6) && going) s.spinRate += (err * C.spot - s.spinRate) * (1 - Math.exp(-16 * dt));
+    if (Math.abs(err) < 1.6 && going) s.spinRate += (err * C.spot - s.spinRate) * (1 - Math.exp(-16 * dt));
   } else if (C.spot > 0 && s.ttl < C.planTime && Math.abs(s.spinRate) > 0.15) { // sees the landing coming and tucks or opens to suit
     const left = Math.max(0.2, s.ttl - 0.12); let err = wrap(velYaw - (s.yaw + s.spinRate * left));
     if (Math.abs(err) > PI / 2) err -= Math.sign(err) * PI;
@@ -376,9 +376,12 @@ function air(s, inp, terrain, dt) {
   const tip = !s.flipDir && !sig && inp.tuck && s.ttl > 0.62 && Math.abs(s.spinRate) > 2.5 ? Math.sign(s.spinRate) * C.corkMax : 0;
   s.cork += clamp(tip - s.cork, -(tip ? 3.2 : 3.6) * dt, (tip ? 3.2 : 3.6) * dt); if (Math.abs(s.cork) > 0.6) s.corkT += dt;
 
+  // the same grab tapped twice asks for its cousin; the tweak button on its own, pressed in the air, is a shifty
+  if (inp.grab && inp.grab !== s.handWas) { s.twin = inp.grab === s.tapKey && s.t - s.tapT < C.twinTap && COUSIN[inp.grab] ? inp.grab : 0; s.tapKey = inp.grab; s.tapT = s.t; }
+  if (!inp.tweak || inp.grab) s.shift = 0; else if (!s.tweakWas && s.ttl > 0.5 && s.airT > 0.05) s.shift = 1;
   // grab: the first one that sticks counts until it is let go
   // hands come back by themselves just before the snow
-  const early = s.airT < 0.3 && s.popped && s.grabWasT > s.t - s.airT - 0.12 && s.grabWasT < s.t - s.airT + 0.02 ? s.grabWas : 0, hand = sig ? (s.ttl > 0.3 ? 1 : 0) : inp.grab || early; // a grab tapped just before the lip is taken once the feet are off the snow
+  const early = s.airT < 0.3 && s.popped && s.grabWasT > s.t - s.airT - 0.12 && s.grabWasT < s.t - s.airT + 0.02 ? s.grabWas : 0, hand = sig ? (s.ttl > 0.3 ? 1 : 0) : inp.grab ? (s.twin === inp.grab ? COUSIN[inp.grab] : inp.grab) : early || (s.shift && s.ttl > 0.3 ? SHIFTY : 0); // a grab tapped just before the lip is taken once the feet are off the snow
   if (s.grab && s.ttl < 0.12) { s.grab = 0; s.reach = -9; } else if (hand && hand === s.grabKey) {
     s.reach += dt; if (s.reach >= C.grabReach) s.grab = hand;
   } else { s.grabKey = hand; s.reach = 0; s.grab = 0; }

@@ -1,8 +1,11 @@
 // The rules of the shared leaderboard, apart from where it is kept, so they can be tried without a network.
 // One small file for each board: { rows: [{ name, points, trick, secs, at }], day, writes }. Best first.
-export const BOARDS = ['second-shift', 'last-light', 'broken-stairs', 'needle-and-thread', 'the-far-teeth', 'the-undertaker'];
+export const BOARDS = ['x-games', 'seymour', 'grouse', 'callahan', 'peak-chair', 'backcountry'];
+// The mountains these took the place of: an old copy of the game still asks for them, and their scores stand on the new board.
+export const HEIR = { 'second-shift': 'x-games', 'last-light': 'grouse', 'needle-and-thread': 'seymour', 'broken-stairs': 'callahan', 'the-undertaker': 'peak-chair', 'the-far-teeth': 'backcountry' }, WAS = Object.fromEntries(Object.entries(HEIR).map(([a, b]) => [b, a]));
+const HARD = new Set(['callahan', 'peak-chair', 'backcountry']);
 export const MOST = 50, EACH = 3, A_DAY = 250, A_SEC = 900; // rows kept, rows for one name, saves a day on one board, more points a second than anyone can make
-export const topOf = (m) => (m === 'second-shift' || m === 'needle-and-thread' ? 90000 : 130000); // more than anyone can make there: about three times a fourth star or more
+export const topOf = (m) => (HARD.has(m) ? 160000 : 130000); // more than anyone can make there: about three times a fourth star or more
 export const LIMITS = { asks: 40, saves: 40, reads: 6000, writes: 1500 }; // for one sender: questions a minute, scores a day. For one copy of the server: trips to the store a day, so a flood costs cents, not dollars
 const RUDE = /f+u+c+k|s+h+i+t(?!a|o)|(?<!s)c+u+n+t|b+i+t+c+h|n+i+g+(e+r|g*a(?!m))|f+a+g+(o+t)?\b|n+a+z+i(?!r|m|a)|h+i+t+l+e+r|w+h+o+r+e|s+l+u+t|p+e+n+i+s|v+a+g+i+n+a|p+o+r+n/;
 const plain = (s) => s.normalize('NFKD').toLowerCase().replace(/[013457@$!]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, '');
@@ -13,7 +16,7 @@ const DAY = 864e5, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 // Which board is meant, or null. A board of the day is open from a day before to a day after, so every time zone has its own today.
 export function boardFor(m, day, now) {
-  if (BOARDS.includes(m) && !day) return m; if (m !== 'daily' || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return null;
+  if (typeof m === 'string' && Object.hasOwn(HEIR, m)) m = HEIR[m]; if (BOARDS.includes(m) && !day) return m; if (m !== 'daily' || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return null;
   const t = Date.parse(`${day}T12:00:00Z`); return Number.isFinite(t) && dayOf(t) === day && Math.abs(t - now) < 1.6 * DAY ? `daily-${day}` : null;
 }
 // A score as it came in, made safe, or null when no ride could have made it.

@@ -37,6 +37,9 @@ export const DEFAULTS = Object.freeze({
   spinBrake: 7,          // opening up to stop a spin (rad/s2)
   spinCap: 9,
   spinKey: 6.4,          // spin while Q or E is held (rad/s)
+  spinFast: 9.0,         // the same once he has pulled in tight: a spin held on keeps winding up (rad/s)
+  spinWait: 0.40, spinRamp: 0.60, // seconds of holding before it starts to, and how long it takes
+  twinTap: 0.32,         // two taps of a grab closer than this ask for its cousin (s)
   corkMax: 1.15,         // how far off its axis a held cork tips the rider (rad)
   spot: 9,               // how hard the rider lines up a landing with no key held (0 = off)
   spotTime: 0.4,         // seconds before touch-down the final line-up starts
@@ -76,6 +79,7 @@ export const DEFAULTS = Object.freeze({
   // style score weights
   wGrab: 0.30, wLand: 0.25, wSize: 0.20, wControl: 0.15, wSpin: 0.10,
   tasteMethod: 1.0, tasteIndy: 0.80, tasteTail: 0.85, tasteNose: 0.85, tasteMute: 0.88, tasteStale: 0.95, tasteJapan: 0.985, tasteMelon: 0.84, tasteRocket: 0.95, tasteCrail: 0.95,
+  tasteChicken: 0.93, tasteRoast: 0.95, tasteSeatbelt: 0.95, tasteTruck: 0.96, tasteDracula: 0.985, tasteNuclear: 0.97, tasteShifty: 0.60,
   rTricks: 0.45, rLine: 0.25, rFlow: 0.15, rVariety: 0.10, rSlash: 0.05, bailCost: 8,
   plainAir: 0.3,         // share of the score a drop with no grab and no spin keeps
   fullAir: 1.2,          // airs shorter than this score less, however good the grab (s)
@@ -89,7 +93,9 @@ export const DEFAULTS = Object.freeze({
 });
 export const CFG = { ...DEFAULTS };
 export const STEP = 1 / 120;
-export const GRABS = ['none', 'method', 'indy', 'tail', 'nose', 'mute', 'stalefish', 'japan', 'melon', 'rocket', 'crail'];
+export const GRABS = ['none', 'method', 'indy', 'tail', 'nose', 'mute', 'stalefish', 'japan', 'melon', 'rocket', 'crail', 'chicken salad', 'roast beef', 'seatbelt', 'truck driver', 'bloody dracula', 'nuclear', 'shifty'];
+// Tap a grab twice and hold the second time: the hand goes for its harder cousin. Shifty is the one with no hands: the board thrown across and brought back.
+export const COUSIN = { 1: 11, 2: 12, 3: 13, 8: 14, 9: 15, 10: 16 }, SHIFTY = 17;
 // What the snow is like. Every number is a share of the packed one, so packed is exactly the ride the tests know.
 const PACKED = { mu: 1, drag: 1, gripMax: 1, gripFlat: 1, gripEdge: 1, edge: 1, brake: 1, skid: 1, pop: 1, legs: 1, compress: 1, clean: 1, hard: 1, wash: 1, deep: 0.35, turnIn: 1 };
 export const SNOWS = [

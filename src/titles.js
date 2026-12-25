@@ -5,7 +5,7 @@ export const PINK = '#ff3a86', poster = (s) => s.toLowerCase().replace(/(^|[\s-]
 export function makeTitles(w, h) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.premultiplyAlpha = true; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; let now = null;
   const line = (s, y, px, track, max) => { // wide-set capitals, centred
-    const set = (p) => { g.font = track ? `700 ${p}px "National Park", sans-serif` : `${p}px Shrikhand, "National Park", serif`; g.letterSpacing = `${p * track}px`; }; set(px); const m = g.measureText(s).width; if (m > max) set(px *= max / m); g.fillText(s, g.textAlign === 'center' ? w / 2 + px * track / 2 : g.textAlign === 'left' ? w * 0.06 : w * 0.94 + px * track, y); return px; };
+    const set = (p) => { g.font = track ? `700 ${p}px "Washed Text", sans-serif` : `italic 900 ${p}px "Washed Heavy", sans-serif`; g.letterSpacing = `${p * track}px`; }; set(px); const m = g.measureText(s).width; if (m > max) set(px *= max / m); g.fillText(s, g.textAlign === 'center' ? w / 2 + px * track / 2 : g.textAlign === 'left' ? w * 0.06 : w * 0.94 + px * track, y); return px; };
   const shade = (y0, y1, y2, k) => { const q = g.createLinearGradient(0, y0 * h, 0, y2 * h), c = (a) => `rgba(6,14,24,${a})`; q.addColorStop(0, c(0)); q.addColorStop((y1 - y0) / (y2 - y0), c(k)); q.addColorStop(1, c(y2 >= 1 ? k : 0)); g.shadowColor = 'transparent'; g.fillStyle = q; g.fillRect(0, y0 * h, w, (y2 - y0) * h); g.shadowColor = 'rgba(4,12,20,.6)'; }; // a soft dark band, so white letters read over white snow
   return {
     tex, show(kind, text = '', small = '', side = -1) {

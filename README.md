@@ -1,6 +1,8 @@
-# Jon Cartwright Pro Snowboarder
+# Washed: Weekends in Whistler
 
-A snowboard game that runs in the browser. Pick a mountain by its sign, from a green circle to a double black diamond. Hold your grabs, stay ahead of the avalanche, the yeti and the snow goblins, and ride into the party at the bottom. Your best moments are cut into a film. Plain JavaScript modules and three.js, no build step.
+Jon Cartwright, Pro Snowboarder.
+
+A snowboard game that runs in the browser. Six zones, from a park to double black: ride the jumps, hold your grabs, collect the beers, and stay ahead of the beach crew, the avalanche and now and then the yeti. A Family switch on the first page hides the beers, joints and swimwear. Everyone in the game is invented and an adult. Zone and jump names are a fond nod to real places; the game is not connected with any resort, event or brand. Plain JavaScript modules and three.js, no build step.
 
 **Play:** https://pro-snowboarder.vercel.app in Chrome or Edge on a laptop. Or serve this folder with any static web server, for example `npx serve`; scores then stay on your own computer.
 
@@ -24,5 +26,7 @@ Every key can be changed in Settings, Controls. F shows the frame rate.
 
 - "Lucky Ticket", "I'm Asking You" and "Take It To Go" by the Royal Sundowners, and the band's logo. All rights reserved by the band: they are here for this game, not to be reused.
 - three.js, MIT licence, in `vendor/LICENSE`.
-- Shrikhand and National Park typefaces, SIL Open Font License 1.1. Permanent Marker typeface, Apache License 2.0. Details in `assets/fonts.txt`.
+- Typefaces: Archivo, Barlow, Kaushan Script, Shrikhand and National Park (SIL Open Font License 1.1), Permanent Marker (Apache License 2.0). Details in `assets/fonts.txt`.
+- People are built from the CC0 MakeHuman body, skins and hair. Surfaces, sky and rocks start from CC0 scans, Poly Haven among them.
+- The host's voice is a computer voice: Kokoro-82M, Apache License 2.0.
 - Mountain shapes start from public elevation data: Terrain Tiles on AWS, [sources and attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).

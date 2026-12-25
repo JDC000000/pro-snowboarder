@@ -37,8 +37,9 @@ export function makeView() {
 export function makeMeter(N = 600) { const ring = new Float32Array(N), l = new Float32Array(N); let n = 0; return { add(ms) { if (ms > 0 && ms < 2000) ring[n++ % N] = ms; }, reset() { n = 0; }, read() { const m = Math.min(n, N); if (!m) return { fps: 0, low: 0 }; let sum = 0; const from = Math.max(0, n - 60); for (let i = from; i < n; i++) sum += ring[i % N]; l.fill(0); for (let i = 0; i < m; i++) l[i] = ring[i]; l.sort(); const k = Math.max(1, Math.round(m / 100)); let w = 0; for (let i = 0; i < k; i++) w += l[N - 1 - i]; return { fps: Math.round(1000 * (n - from) / sum), low: Math.round(1000 * k / w) }; } }; }
 
 // The three pictures. pixels: the most drawn before the picture is enlarged to the window, screen: how fine the window itself may be.
-export const PICTURE = { light: { name: 'Light', pixels: 1.0e6, screen: 1, samples: 0 }, full: { name: 'Full', pixels: 2.1e6, screen: 1.5, samples: 4 }, max: { name: 'Max', pixels: 4.6e6, screen: 2, samples: 4 } };
-export const SCALES = [1, 0.86, 0.74, 0.63, 0.54];
+// Full depends on the card (gauge() below): 2560 x 1440 on a good one and wherever it could not be told, 1920 x 1200 on a plain laptop. Slow frames bring it down from there, never under three quarters of the width.
+let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0 }, full: { name: 'Full', get pixels() { return power > 1400 ? 4.2e6 : power > 0 && power < 500 ? 2.3e6 : 3.7e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
+export const SCALES = [1, 0.9, 0.81, 0.73];
 // Chooses how large the picture is drawn. It goes down only after three seconds of slow frames and only at a calm moment, by as much as is needed in one go, and never comes back up during a ride.
 // Some screens only show 30 pictures a second whatever is drawn: then the pixels come back and 30 becomes the goal.
 export function makeScaler(at = 0) {
@@ -65,7 +66,7 @@ export function gauge() {
     const c = document.createElement('canvas'); c.width = c.height = 512; const gl = c.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }); if (!gl) return 0; const sh = (t, s) => { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); return q; }, p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 q = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(q, 0.0, 1.0); }')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; out vec4 o; void main(){ vec4 a = gl_FragCoord.xyxy * 0.01, b = a.yzwx; for (int i = 0; i < 64; i++) { a = fract(a * b + 0.317) * 1.7 + b * 0.1; b = b * 0.7 + a.wxyz * 0.31; } o = a + b; }'));
     gl.linkProgram(p); gl.useProgram(p); const px = new Uint8Array(4), go = (n) => { const t = performance.now(); for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; }; go(1); let n = 1, ms = go(1); while (ms < 12 && n < 256) { n *= 2; ms = go(n); }
-    gl.getExtension('WEBGL_lose_context')?.loseContext(); return n * 512 * 512 * 64 * 36 / (ms * 1e6); } catch { return 0; }
+    gl.getExtension('WEBGL_lose_context')?.loseContext(); return power = n * 512 * 512 * 64 * 36 / (ms * 1e6); } catch { return 0; }
 }
 // Draws one of everything, seen or not, so that no shader, texture or buffer is met for the first time in the middle of a jump. draw(): makes the picture with every pass.
 export function warm(scene, draw) {

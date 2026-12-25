@@ -1,4 +1,5 @@
-Shrikhand, by Jonny Pinhorn. SIL Open Font License 1.1. Latin subset. https://fonts.google.com/specimen/Shrikhand
-National Park, by The National Park Project Authors. SIL Open Font License 1.1. Latin subset, weights 400 to 800. https://github.com/benhoepner/National-Park
-Permanent Marker, by Font Diner. Apache License 2.0. Latin subset. https://fonts.google.com/specimen/Permanent+Marker
-The licences: https://openfontlicense.org and https://www.apache.org/licenses/LICENSE-2.0
+Washed Heavy: Archivo (wide, black, italic), by The Archivo Project Authors. SIL Open Font License 1.1. Latin subset. https://github.com/Omnibus-Type/Archivo
+Washed Text: Barlow (500 and 700), by The Barlow Project Authors. SIL Open Font License 1.1. Latin subset. https://github.com/jpt/barlow
+Washed Brush: Kaushan Script, by Impallari Type. SIL Open Font License 1.1. Latin subset. https://github.com/googlefonts/kaushan-script
+The licence: https://openfontlicense.org
+On things that stand on the hill: Shrikhand, by Jonny Pinhorn, and National Park, by The National Park Project Authors (SIL Open Font License 1.1); Permanent Marker, by Font Diner (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0). Latin subsets.

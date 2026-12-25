@@ -6,6 +6,7 @@ import { hash01, mulberry32 } from './rng.js';
 import { LOOK, AIR_GLSL, outdoors, mood } from './shade.js';
 import { mesher } from './props.js';
 import { human, hold, makePoser, ROWS } from './partyfolk.js';
+import { makePerson, peopleReady } from './people.js';
 
 export const BPM = 102, FIRST_BEAT = 0.6815, CLEAR = 7.5, RAIN = 12; // the song's tempo, its first beat, half the width of the way through, how long new money keeps coming
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -28,6 +29,7 @@ export function partyFocus(terrain) {
 
 // ---- the pictures: the band's backdrop, our own banknote, the drum and the sign over the bar, on one sheet ----
 function drawSheet(low) {
+  let cosy = false; // family mode: cocoa, not beer
   if (typeof document === 'undefined') return null; const N = low ? 1024 : 2048, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = low ? 2 : 8;
   const box = (r, W, H, f) => { g.save(); g.setTransform((r[2] - r[0]) * N / W, 0, 0, (r[3] - r[1]) * N / H, r[0] * N, (1 - r[3]) * N); g.beginPath(); g.rect(0, 0, W, H); g.clip(); f(W, H); g.restore(); }, face = '"Barlow Condensed", Barlow, "Arial Narrow", sans-serif';
   const backdrop = (logo) => box(ART.backdrop, 1600, 800, (W, H) => { // a clear evening in flat bands and two ridges, cool so the band's hot colours stand off it
@@ -39,12 +41,12 @@ function drawSheet(low) {
     const ink = '#0e4a3c', mid = '#2f8f6b', pale = '#e6efcf'; g.fillStyle = pale; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(47,143,107,.42)'; g.lineWidth = 3; for (let k = 0; k < 15; k++) { g.beginPath(); for (let x = 0; x <= W; x += 10) g.lineTo(x, H / 2 + (k - 7) * 25 + 26 * Math.sin(x * 0.021 + k * 0.55) * Math.cos(x * 0.006)); g.stroke(); }
     g.strokeStyle = ink; g.lineWidth = 26; g.strokeRect(13, 13, W - 26, H - 26); g.strokeStyle = mid; g.lineWidth = 7; g.strokeRect(38, 38, W - 76, H - 76);
     const cx = front ? W * 0.5 : W * 0.5, cy = H * 0.52, R = H * 0.33; g.fillStyle = mid; g.beginPath(); g.ellipse(cx, cy, R * 1.30, R, 0, 0, TAU); g.fill(); g.save(); g.clip(); g.fillStyle = '#f0a13c'; g.beginPath(); g.arc(cx + R * 0.42, cy - R * 0.28, R * 0.34, 0, TAU); g.fill(); g.fillStyle = ink; peak(cx - R * 0.1, cy + R * 0.95, R * 2.3, R * 1.65); g.fill(); g.fillStyle = pale; g.beginPath(); g.moveTo(cx - R * 0.1, cy - R * 0.70); g.lineTo(cx + R * 0.14, cy - R * 0.10); g.lineTo(cx - R * 0.02, cy - R * 0.24); g.lineTo(cx - R * 0.14, cy - R * 0.02); g.lineTo(cx - R * 0.33, cy - R * 0.14); g.fill(); g.restore(); g.strokeStyle = ink; g.lineWidth = 9; g.beginPath(); g.ellipse(cx, cy, R * 1.30, R, 0, 0, TAU); g.stroke();
-    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 150px ${face}`; for (const e of [-1, 1]) g.fillText('1', cx + e * W * 0.355, H * 0.46); g.font = `700 52px ${face}`; for (const e of [-1, 1]) g.fillText('RAD', cx + e * W * 0.355, H * 0.70); g.fillStyle = ink; g.font = `700 62px ${face}`; g.fillText(front ? 'ONE RAD DAD' : 'GOOD FOR ONE BEER', cx, H * 0.875 - 6); g.font = `600 34px ${face}`; g.fillText(front ? 'BANK OF THE BUNNY HILL' : 'OR ONE MORE RUN', cx, H * 0.145); });
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 150px ${face}`; for (const e of [-1, 1]) g.fillText('1', cx + e * W * 0.355, H * 0.46); g.font = `700 52px ${face}`; for (const e of [-1, 1]) g.fillText('RAD', cx + e * W * 0.355, H * 0.70); g.fillStyle = ink; g.font = `700 62px ${face}`; g.fillText(front ? 'ONE RAD DAD' : cosy ? 'GOOD FOR ONE COCOA' : 'GOOD FOR ONE BEER', cx, H * 0.875 - 6); g.font = `600 34px ${face}`; g.fillText(front ? 'BANK OF THE BUNNY HILL' : 'OR ONE MORE RUN', cx, H * 0.145); });
   const rest = () => { box(ART.drum, 400, 400, (W) => { g.fillStyle = '#f3ead4'; g.fillRect(0, 0, W, W); g.fillStyle = '#bd4a34'; g.beginPath(); g.arc(200, 215, 120, Math.PI, 0); g.fill(); g.fillStyle = '#1b1433'; peak(200, 330, 330, 165); g.fill(); g.lineWidth = 16; g.strokeStyle = '#1b1433'; g.beginPath(); g.arc(200, 200, 186, 0, TAU); g.stroke(); });
-    box(ART.sign, 1000, 375, (W, H) => { g.fillStyle = '#20332f'; g.fillRect(0, 0, W, H); g.strokeStyle = '#e8b04a'; g.lineWidth = 12; g.strokeRect(20, 20, W - 40, H - 40); g.fillStyle = '#f5ecd6'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 190px ${face}`; g.fillText('THE LAST RUN', W / 2, H * 0.44); g.fillStyle = '#e8b04a'; g.font = `600 74px ${face}`; g.fillText('COLD BEER  ·  WARM PEOPLE', W / 2, H * 0.78); }); };
+    box(ART.sign, 1000, 375, (W, H) => { g.fillStyle = '#20332f'; g.fillRect(0, 0, W, H); g.strokeStyle = '#e8b04a'; g.lineWidth = 12; g.strokeRect(20, 20, W - 40, H - 40); g.fillStyle = '#f5ecd6'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 190px ${face}`; g.fillText('THE LAST RUN', W / 2, H * 0.44); g.fillStyle = '#e8b04a'; g.font = `600 74px ${face}`; g.fillText(cosy ? 'HOT COCOA  ·  WARM PEOPLE' : 'COLD BEER  ·  WARM PEOPLE', W / 2, H * 0.78); }); };
   const all = (logo) => { g.fillStyle = '#888'; g.fillRect(0, 0, N, N); backdrop(logo); note(ART.front, true); note(ART.back, false); rest(); tex.needsUpdate = true; }; let logo = null, gone = false; all(null);
   const img = new Image(); img.onload = () => { logo = img; if (!gone) all(logo); }; img.src = new URL(globalThis.VP_FILES?.['logo.webp'] || 'assets/logo.webp', document.baseURI).href; document.fonts?.load?.(`700 40px ${face}`).then(() => { if (!gone) all(logo); }).catch(() => {});
-  return { tex, dispose() { gone = true; tex.dispose(); } };
+  return { tex, family(on) { if (cosy !== on) { cosy = on; all(logo); } }, dispose() { gone = true; tex.dispose(); } };
 }
 
 // ---- the materials ----
@@ -54,7 +56,7 @@ const WAVE = 'if (aSurf.z > 14.5 && aSurf.z < 15.5) { float w = aUv.y * (1.0 - 0
 const LIGHT = `uniform vec4 uAt[${LAMPS}]; uniform vec3 uHue[${LAMPS}]; vec3 party(vec3 p, vec3 n, float wrap) { vec3 s = vec3(0.0); for (int i = 0; i < ${LAMPS}; i++) { vec3 L = uAt[i].xyz - p; float d = dot(L, L); L *= inversesqrt(d); s += uHue[i] * max(0.0, (dot(L, n) + wrap) / (1.0 + wrap)) / (1.0 + d * uAt[i].w); } return s; }`;
 function solidMaterial(U) {
   const mat = outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide }), { uniforms: U, vert: `vSurf = aSurf; vUv2 = aUv; ${WAVE} ${MOVE}`,
-    pars: `varying vec4 vSurf; varying vec2 vUv2; uniform sampler2D tArt; uniform float uBeat, uGlow; ${LIGHT} float gR, gM, gH, gWrap; vec3 gGlow; const vec4 ARTS[4] = vec4[4](vec4(${ART.backdrop}), vec4(${ART.drum}), vec4(${ART.sign}), vec4(${ART.front}));`,
+    pars: `varying vec4 vSurf; varying vec2 vUv2; uniform sampler2D tArt; uniform float uBeat, uGlow, uCosy; ${LIGHT} float gR, gM, gH, gWrap; vec3 gGlow; const vec4 ARTS[4] = vec4[4](vec4(${ART.backdrop}), vec4(${ART.drum}), vec4(${ART.sign}), vec4(${ART.front}));`,
     color: `{ float k = vSurf.z, px = length(fwidth(vW)), fine = smoothstep(0.010, 0.002, px), mid = smoothstep(0.05, 0.010, px); vec2 u = vUv2; vec3 c = diffuseColor.rgb, nr = normalize(vRestN); gR = vSurf.x; gM = vSurf.y; gH = 0.0; gGlow = vec3(0.0); gWrap = 0.15;
       if (k < 0.5) c *= 0.93 + 0.14 * mix(0.5, vn(u * 17.0), mid);
       else if (k < 1.5) { c *= 0.95 + 0.10 * vn(vRest.xy * 21.0); gR = 0.52; gWrap = 0.45; c *= 0.90; gGlow = c * vec3(0.07, 0.018, 0.008) * (uSunCol * uSunK * 0.6 + 0.3); }
@@ -68,7 +70,7 @@ function solidMaterial(U) {
       else if (k < 9.5) { vec4 r = ARTS[int(vSurf.w + 0.5)]; vec2 q = mix(r.xy, r.zw, clamp(vec2(u.y, u.x), 0.003, 0.997)); c = texture2D(tArt, q).rgb; gGlow = c * uGlow * (vSurf.w < 0.5 ? 0.16 : 0.10); gR = 0.8; }
       else if (k < 10.5) { vec2 p = vW.xz * 7.0; float t = uTime * 1.3, a = vn(p + vec2(t, -t * 0.7)), b = vn(p * 2.3 + vec2(-t * 1.6, t)), f = smoothstep(0.52, 0.78, a * 0.55 + b * 0.55); c = mix(vec3(0.05, 0.27, 0.31), vec3(0.80, 0.90, 0.92), f * 0.85); gH = 0.03 * (a + b * 0.5); gR = mix(0.08, 0.5, f); gGlow = vec3(0.05, 0.36, 0.38) * uGlow * 0.22; }
       else if (k < 11.5) { c *= 0.92 + 0.10 * vn(u * vec2(3.0, 9.0)); }
-      else if (k < 12.5) { float b = vn(vec2(u.y * 90.0, u.x * 60.0 - uTime * 2.0)); c = mix(vec3(0.78, 0.36, 0.045), vec3(0.95, 0.60, 0.13), u.x * 6.0); c *= 0.85 + 0.3 * b; gR = 0.08; gWrap = 0.8; gGlow = c * (uSunCol * uSunK * 0.10 + 0.07); }
+      else if (k < 12.5) { float b = vn(vec2(u.y * 90.0, u.x * 60.0 - uTime * 2.0)); c = mix(vec3(0.78, 0.36, 0.045), vec3(0.95, 0.60, 0.13), u.x * 6.0); c = mix(c, vec3(0.16, 0.065, 0.03), uCosy); c *= 0.85 + 0.3 * b; gR = 0.08; gWrap = 0.8; gGlow = c * (uSunCol * uSunK * 0.10 + 0.07); }
       else if (k < 14.5) { float g = sin(u.x * 330.0) * sin(u.y * 330.0); c *= 0.8 + 0.4 * g * fine; }
       else if (k < 15.5) { gWrap = 0.8; gGlow = c * uSunCol * uSunK * 0.16; c *= 0.92 + 0.12 * vn(u * vec2(2.0, 7.0)); }
       else if (k < 16.5) { vec2 q = u * vec2(1.0 / 0.30, 1.0 / 0.62); q.x += 0.0; float row = floor(q.x); q.y += 0.5 * mod(row, 2.0); vec2 f = abs(fract(q) - 0.5) * 2.0; float j = smoothstep(0.90, 0.97, max(f.x, f.y * 0.5 + 0.5 * smoothstep(0.92, 1.0, f.y))), h = h21(vec2(row, floor(q.y))); c = mix(vec3(0.74, 0.84, 0.92), vec3(0.88, 0.92, 0.96), h) * (0.88 + 0.14 * vn(u * 13.0)); c = mix(c, vec3(0.50, 0.66, 0.80), j * 0.7); gH = -0.012 * j + 0.01 * vn(u * 9.0); gR = 0.75; }
@@ -164,6 +166,11 @@ function guests(low, look, G) { // x, z, which way they face, what they do, who 
   for (const q of L) if (q.y === undefined) q.y = 'snow'; return L;
 }
 
+// ---- the ones nearest the way in: the real people from people.js, once they are here ----
+// who, x, z, what they do. Until then, and on a page without them, the simple crowd stands there as before.
+const CAST = [['host', -7.75, 13.0, 'host'], ['crew1', -8.7, 10.9, 'wave'], ['crew2', -8.9, 15.2, 'laugh'], ['guy1', -8.8, 8.0, 'wave'], ['crew3', 8.5, 11.8, 'cheer'], ['guy2', 8.7, 8.4, 'laugh'], ['crew4', 8.6, 14.4, 'cheer'], ['guy3', 9.1, 17.0, 'point']];
+const cosyNow = () => typeof document !== 'undefined' && !!document.body?.classList.contains('family');
+
 // ---- the money ----
 function noteGeometry(low, place, floorAt) { // every note knows where it starts, how it is thrown, and when and where it comes to rest
   const n = low ? 260 : 1000, bits = low ? 120 : 520, N = n + bits, g = new THREE.InstancedBufferGeometry(), P = [], U = [], I = [], nu = low ? 2 : 5; for (let i = 0; i <= nu; i++) for (const b of [0, 1]) { P.push(i / nu - 0.5, 0, b - 0.5); U.push(i / nu, b); } for (let i = 0; i < nu; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
@@ -224,7 +231,7 @@ export function makeParty(scene, terrain, kit = null, { low = false, sunAt = nul
   folk.forEach((q, i) => { human(m, q.look, low ? 2 : q.look.mid ? 1 : 0, (n0, f) => ranges.push([n0, m.verts(), i + 1, f]), S); q.ground = q.y === 'deck' ? floors.deck : q.y === 'riser' ? floors.rise : q.y === 'tub' ? floors.tubY : q.y === 'bar' ? P(q.x, q.z) + 0.02 : P(q.x, q.z) - 0.02; }); m.pop();
   const g = m.geometry(), n = g.attributes.position.count, B = new Float32Array(n * 4), pos = g.attributes.position, w = [0, 0, 0]; for (const [a, b, row, f] of ranges) for (let i = a; i < b; i++) { f(pos.getX(i), pos.getY(i), pos.getZ(i), w); B[i * 4] = row; B[i * 4 + 1] = w[0]; B[i * 4 + 2] = w[1]; B[i * 4 + 3] = w[2]; } g.setAttribute('aB', new THREE.BufferAttribute(B, 4)); g.deleteAttribute('aSun'); g.deleteAttribute('aBone'); g.boundingSphere = new THREE.Sphere(V(0, 0, 18), 34);
   const poser = makePoser(folk.length), bones = new THREE.DataTexture(poser.data, ROWS, folk.length, THREE.RGBAFormat, THREE.FloatType), sheet = drawSheet(low), sunK = sunAt ? [[0, 8], [12, 24], [-13, 14], [-12, 26], [4, 18]].reduce((s, [x, z]) => s + sunAt(at.x + side * x, at.z + z), 0) / 5 : 1; bones.needsUpdate = true;
-  const spot = (x, y, z, k) => new THREE.Vector4(at.x + side * x, at.y + y, at.z + z, k), U = { ...LOOK, tBones: { value: bones }, tArt: { value: sheet?.tex ?? null }, uSunK: { value: sunK }, uWind: { value: 1 }, uSince: { value: -1 }, uBeat: { value: 0 }, uGlow: { value: 1 }, uHue: { value: Array.from({ length: LAMPS }, () => V(0, 0, 0)) },
+  const spot = (x, y, z, k) => new THREE.Vector4(at.x + side * x, at.y + y, at.z + z, k), U = { ...LOOK, tBones: { value: bones }, tArt: { value: sheet?.tex ?? null }, uSunK: { value: sunK }, uWind: { value: 1 }, uSince: { value: -1 }, uCosy: { value: 0 }, uBeat: { value: 0 }, uGlow: { value: 1 }, uHue: { value: Array.from({ length: LAMPS }, () => V(0, 0, 0)) },
     uAt: { value: [spot(STAGE.x - 2.6, floors.deck + 4.3, STAGE.z - 3.6, 0.060), spot(STAGE.x - 4.6, floors.deck + 3.4, STAGE.z + 0.4, 0.09), spot(BAR.x + 0.9, floors.barY + 2.6, BAR.z - 0.9, 0.13), spot(TUB.x + 1.6, floors.tubY + 3.6, TUB.z - 1.6, 0.13), spot(FIRE.x, P(FIRE.x, FIRE.z) + 0.8, FIRE.z, 0.30), spot(11.2, P(11.2, 14) + 4.4, 14.0, 0.10)] } };
   const HUES = [[1.0, 0.68, 0.40, 6.5], [1.0, 0.28, 0.34, 1.3], [1.0, 0.58, 0.24, 2.2], [1.0, 0.64, 0.32, 1.9], [1.0, 0.40, 0.12, 4.2], [1.0, 0.62, 0.30, 1.7]];
   const mat = solidMaterial(U), depth = depthMaterial(U), solid = new THREE.Mesh(g, mat); solid.customDepthMaterial = depth; solid.castShadow = !low; solid.receiveShadow = !low;
@@ -232,15 +239,23 @@ export function makeParty(scene, terrain, kit = null, { low = false, sunAt = nul
   const floorAt = (x, z) => { const c = Math.cos(STAGE.yaw), s = Math.sin(STAGE.yaw), dx = x - STAGE.x, dz = z - STAGE.z, a = c * dx - s * dz, b = s * dx + c * dz; if (Math.abs(a) < STAGE.wide / 2 && Math.abs(b) < STAGE.deep / 2) return floors.deck; if (Math.hypot(x - TUB.x, z - TUB.z) < TUB.r - 0.1) return floors.tubY + 0.81; return P(x, z); };
   const floor = floorMesh(low, side, P, spots, U), puffs = puffMesh(glow, U), cash = new THREE.Mesh(noteGeometry(low, { side, P, look }, floorAt), new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: NOTE_VERT, fragmentShader: NOTE_FRAG }));
   floor.renderOrder = 1; puffs.renderOrder = 8; cash.renderOrder = 0; const all = [solid, floor, puffs, cash]; for (const q of all) { q.matrixAutoUpdate = false; q.updateMatrix(); if (q !== solid) q.frustumCulled = false; group.add(q); }
+  // They take the places of the simple figures on the way in and beside the tub, and wear what the family switch says.
+  let cast = [], cosy = null; const out = new Set(), gone = () => { for (const c of cast) c.p.dispose(); cast = []; };
+  function dress(on) { gone(); cosy = on; U.uCosy.value = +on; sheet?.family(on); const wide = look === 'ribs' ? 1.9 : 0; CAST.slice(0, low ? 5 : 8).forEach(([who, x0, z, act]) => { const x = x0 + Math.sign(x0) * wide, p = makePerson(who, { family: on, light: true }); p.root.position.set(side * x, P(x, z) - 0.01, z); p.root.rotation.y = Math.atan2(-side * x, (z - 13 + 0.35 * Math.abs(x)) - z); p.root.visible = false; group.add(p.root); cast.push({ p, act, x: side * x, z }); });
+    folk.forEach((q, i) => { if (q.y === 'snow' && !q.look.mid && !q.fixed && q.z < 18) out.add(i); }); }
   const eye = V(0, 0, 0), mid = V(0, 0, 18), FAR = low ? 230 : 620, api = {
     group, place: at, folk, near: 0, // near: how loud the party is where the rider is, 0 to 1
     update(t, since = -1, camera = null, who = LOOK.uWho.value) { // t: seconds of the song or of the ride. since: seconds since the line, below 0 before it
       const far = camera ? eye.copy(camera.position).sub(group.position).distanceTo(mid) : 0, on = far < FAR; for (let i = 0; i < 4; i++) all[i].visible = on; if (!on) { api.near = 0; return; } cash.visible = since >= 0;
       const wx = who.x - at.x, wz = who.z - at.z; api.near = clamp(1.25 - Math.hypot(wx, wz - 14) / 70); const beat = (t - FIRST_BEAT) * BPM / 60, hit = Math.pow(0.5 + 0.5 * Math.cos(TAU * beat), 3), lit = LIT[mood] ?? 0.7, H = U.uHue.value; U.uBeat.value = beat; U.uSince.value = since; U.uGlow.value = mood === 'night' ? 1.2 : lit;
       for (let i = 0; i < LAMPS; i++) { const q = HUES[i], k = q[3] * lit * (i === 4 ? 0.8 + 0.12 * Math.sin(t * 11.3) + 0.10 * Math.sin(t * 17.9 + 2) : i < 2 ? 0.8 + 0.35 * hit : 1); if (i === 1) { const c = Math.floor(beat / 4) & 1; H[i].set((c ? 0.25 : 1.0) * k, (c ? 0.55 : 0.28) * k, (c ? 1.0 : 0.40) * k); } else H[i].set(q[0] * k, q[1] * k, q[2] * k); }
-      const thrill = since > -2.2 ? smooth(-2.2, -0.4, since) * (1 - 0.65 * smooth(7, 11, since)) : 0; for (let i = 0; i < folk.length; i++) poser.pose(i, folk[i], beat, t, thrill, side, wx, wz); bones.needsUpdate = true; },
+      const thrill = since > -2.2 ? smooth(-2.2, -0.4, since) * (1 - 0.65 * smooth(7, 11, since)) : 0; for (let i = 0; i < folk.length; i++) poser.pose(i, folk[i], beat, t, thrill, side, wx, wz);
+      if (peopleReady() && cosy !== cosyNow()) dress(cosyNow()); for (const i of out) poser.data.fill(0, i * ROWS * 4, (i + 1) * ROWS * 4); // a figure whose place is taken folds up to nothing
+      if (cast.length) { const e = eye.copy(camera ? camera.position : who).sub(group.position); for (const [i, c] of cast.entries()) { const d = Math.hypot(c.x - e.x, c.z - e.z); if (!(c.p.root.visible = d < 120)) continue; c.p.light(low || d > 15.5); c.p.pose(thrill > 0.25 && c.act !== 'host' && c.act !== 'laugh' ? (/^crew/.test(c.p.look) ? 'cheer' : c.act) : c.act, t + i * 0.37, 0); } }
+      bones.needsUpdate = true; },
     stats() { let tris = 0, calls = 0; for (const q of all) if (q.visible) { calls++; tris += (q.geometry.index.count / 3) * (q.geometry.instanceCount && q.geometry.instanceCount < 1e6 ? q.geometry.instanceCount : 1); } return { calls, tris: Math.round(tris), people: folk.length, still }; },
-    dispose() { group.parent?.remove(group); for (const q of all) { q.geometry.dispose(); q.material.dispose(); } depth.dispose(); bones.dispose(); sheet?.dispose(); group.clear(); },
+    get cast() { return cast.map((c) => c.p); },
+    dispose() { gone(); group.parent?.remove(group); for (const q of all) { q.geometry.dispose(); q.material.dispose(); } depth.dispose(); bones.dispose(); sheet?.dispose(); group.clear(); },
   };
   return api;
 }

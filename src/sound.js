@@ -118,11 +118,11 @@ export function makeSound({ ctx: given = null } = {}) {
     // master: [music + effects] -> limiter -> soft ceiling -> mute; the film's song goes straight to the ceiling
     gate = gain(muted ? 0 : 1, ctx.destination); const top = ctx.createWaveShaper(), lim = ctx.createDynamicsCompressor(), bus = gain(1), hp = filter('highpass', 24);
     top.curve = curve((x) => { const a = Math.abs(x) * 2, y = a < 0.84 ? a : 0.84 + 0.08 * Math.tanh((a - 0.84) / 0.08); return Math.sign(x) * y; }, 4097); const pre = gain(0.5, top); top.connect(gate); film = gain(1, pre); // reads twice the range, so nothing meets a hard edge below +6 dB
-    lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16; const makeup = gain(0.66, pre); bus.connect(hp).connect(lim).connect(makeup);
+    lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16; const makeup = gain(0.66, pre); bus.connect(hp).connect(lim).connect(makeup); bus_ = bus;
     fx = gain(1, bus); const hall = ctx.createConvolver(); late.push(['hall', (b) => { hall.buffer = b; }]); wet = gain(1, hall); hall.connect(gain(0.9, bus));
     // music: tracks -> duck -> low-pass twice -> bass lift -> sheen -> level; a little drive beside it, a send to the room
-    const m = music = { in: gain(1), duck: gain(1), hide: gain(1), f1: filter('lowpass', 20000, 0.55), f2: filter('lowpass', 20000, 0.9), bass: filter('lowshelf', 110), sheen: filter('highshelf', 4200), level: gain(0), drive: gain(0), send: gain(0), vol: gain(volume) }, sh = ctx.createWaveShaper(); sh.curve = curve((x) => Math.tanh(x * 3) * 0.6);
-    m.in.connect(m.duck).connect(m.f1).connect(m.f2).connect(m.bass).connect(m.sheen).connect(m.level).connect(m.vol).connect(m.hide).connect(bus); m.sheen.connect(sh).connect(m.drive).connect(m.level); m.hide.connect(m.send).connect(wet);
+    const m = music = { in: gain(1), duck: gain(1), talk: gain(1), hide: gain(1), f1: filter('lowpass', 20000, 0.55), f2: filter('lowpass', 20000, 0.9), bass: filter('lowshelf', 110), sheen: filter('highshelf', 4200), level: gain(0), drive: gain(0), send: gain(0), vol: gain(volume) }, sh = ctx.createWaveShaper(); sh.curve = curve((x) => Math.tanh(x * 3) * 0.6);
+    m.in.connect(m.duck).connect(m.talk).connect(m.f1).connect(m.f2).connect(m.bass).connect(m.sheen).connect(m.level).connect(m.vol).connect(m.hide).connect(bus); m.sheen.connect(sh).connect(m.drive).connect(m.level); m.hide.connect(m.send).connect(wet);
     const n1 = loop('white'), n2 = loop('white', 0.83), n3 = loop('white', 1.13);
     const gu = loop('gust'), wind = gain(0, fx), body = filter('lowpass', 300, 0.5), low = filter('highpass', 60), hiss = filter('bandpass', 1500, 0.45), hissG = gain(0, fx), wh = filter('bandpass', 700, 14), wh2 = filter('bandpass', 1060, 18), whG = gain(0, fx), gA = gain(0.34), gF = gain(0);
     const swellBody = gain(1, wind); n1.connect(low).connect(body).connect(swellBody); n2.connect(hiss).connect(hissG); n3.connect(wh).connect(whG); n3.connect(wh2).connect(gain(0.6, whG)); gu.connect(gA).connect(swellBody.gain); gu.connect(gF); gF.connect(wh.frequency); gF.connect(wh2.frequency); gF.connect(hiss.frequency);
@@ -137,7 +137,8 @@ export function makeSound({ ctx: given = null } = {}) {
     const cS2 = loop('tear', 0.42), rush = filter('lowpass', 300, 0.6), rushG = gain(0, bus); cS2.connect(rush).connect(rushG); // the hiss of the front, heard only when it is close
     N = { wind, body, hiss, hissG, wh, wh2, whG, gF, side, gS, gG, cS, cF, cG, sS, sG, rG, ten, tf, own, shelf, slide, dull, rush, rushG };
   }
-  let volume = 1, warm = null;
+  let volume = 1, warm = null, spoken = null, voiceBuf = null, opening = null, saying = null, bus_ = null;
+  const hearHer = () => { if (voiceBuf || !spoken || !ctx) return; opening ||= spoken.then((b) => b && ctx.decodeAudioData(b.slice(0))).then((b) => { voiceBuf = b || null; }).catch(() => {}); }, swell = () => music.talk.gain.setTargetAtTime(1, now(), 0.22);
   // Buffers come from a worker a moment after start(); a hit that cannot wait paints its own.
   const take = (name, chans) => { if (shots[name] || !ctx) return; shots[name] = fill(ctx, chans, name === 'gust' ? GUST : ctx.sampleRate); for (const [n, use] of late) if (n === name) use(shots[name]); }, sample = (name) => { take(name, paint(name, ctx.sampleRate)); return shots[name]; };
   function shoot(kind, vol = 1, rate = 1, side = 0) {
@@ -192,7 +193,7 @@ export function makeSound({ ctx: given = null } = {}) {
     get ctx() { return ctx; }, get out() { return film; }, get muted() { return muted; }, get ready() { return warm; },
     start() {
       if (dead) return; session();
-      if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }
+      if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); hearHer(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }
       if (!still && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {});
       if (want && !playing && !want.made) begin(); // a song the browser would not start without a key pressed
     },
@@ -218,6 +219,10 @@ export function makeSound({ ctx: given = null } = {}) {
       else if (kind === 'star') shoot(`star${Math.round(clamp(+what || 1, 1, 3))}`, 0.8 + 0.2 * k); else if (kind === 'whoosh') shoot('whoosh', 0.45 + 0.55 * k, 1.12 - 0.2 * k, clamp(+what || 0, -1, 1) * 0.6); else if (kind === 'buried') { api.quiet(); shoot('buried', 1); }
       else if (kind === 'bank') shoot('bank', 0.85 + 0.15 * k, 2 ** (STEPS[Math.round(Math.min(1, k) * 7)] / 12)); else if (kind === 'slam') { shoot('slam', 0.55 + 0.45 * k); shoot('low', 0.8 * k); } else if (kind === 'rail') { railNow = METAL[what] ? what : railNow; shoot({ steel: 'rail', plastic: 'railbox', timber: 'raillog' }[METAL[railNow]], 0.5 + 0.5 * k, 1.06 - 0.1 * k); } else if (kind === 'pick') { const n = clamp((+what || 1) - 1, 0, 4); shoot('pick', 0.8 + 0.2 * k, 2 ** ([0, 2, 4, 7, 12][n] / 12)); if (n === 4) shoot('gold', 0.8); } else if (kind === 'kink') shoot({ steel: 'rail', plastic: 'railbox', timber: 'raillog' }[METAL[railNow]], 0.18 + 0.35 * k, 1.25); else if (kind === 'cheer') { cheerN++; shoot(cheerN % 2 ? 'cheer' : 'cheer2', (0.35 + 0.65 * k) * (0.7 + 0.3 * close.crowd), 0.95 + (cheerN * 7 % 5) * 0.025); } else shoot(kind, 0.55 + 0.45 * k, kind === 'pop' ? 1.08 - 0.12 * k : kind === 'slash' ? 1.12 - 0.17 * k : 1);
     },
+    // The host's lines are one recording; voice(from, secs) plays a piece of it over the music, which steps back while she talks. voice(null) cuts her off. True when she could be heard.
+    loadVoice(url) { spoken ||= fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => null); if (ctx) hearHer(); },
+    voice(from, secs) { if (saying) { const v = saying; saying = null; v.g.gain.setTargetAtTime(0, now(), 0.04); v.s.stop(now() + 0.25); swell(); } if (from == null || !live()) return false; if (!voiceBuf) { hearHer(); return false; }
+      const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.55, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
     ui(kind = 'move') { if (live() && (kind === 'move' || kind === 'ok' || kind === 'back')) shoot(kind); },
     thump(k) { if (k >= 10) api.hit('slam', 1); else api.hit('land', k / 9); }, // the old call: metres a second into the snow
     quiet() { if (!ctx) return; for (const g of [N.wind, N.hissG, N.whG, N.gG, N.cG, N.sG, N.rushG]) to(g.gain, 0, 0.05); for (const k in N.own) to(N.own[k].g, 0, 0.05); if (!st.paused) { to(N.rG.gain, 0, 0.1); to(N.ten.gain, 0, 0.1); } },
