@@ -6,7 +6,7 @@ import { HEIR } from './terrain.js';
 let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }, isTame = () => !!root; // the family switch: what the goals call a beer
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each zone is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'x-games': [47000, 32000, 18500, 6500], seymour: [44000, 29000, 18000, 6000], callahan: [44000, 27000, 14000, 5000], 'peak-chair': [47000, 30000, 16000, 5000], backcountry: [54000, 34000, 16000, 5000] };
+const PAR = { 'x-games': [58000, 38000, 22000, 8000], seymour: [55000, 36000, 20500, 8000], callahan: [54000, 34000, 21000, 8000], 'peak-chair': [60000, 40000, 23000, 8000], backcountry: [72000, 50000, 24000, 8000] }; // raised in version 10: pints pay more, and giant mushrooms 10,000 a patch
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;
@@ -28,7 +28,7 @@ const FALL = 4.2; // how far to either side the champagne still wets you
 function pub(r, ev, at) {
   const of = (t) => ev.filter((e) => e.type === t), named = [...new Set(of('named').map((e) => e.data?.name).filter(Boolean))]; let champagne = 0;
   for (const q of (r.terrain?.scenes || []).filter((o) => o.type === 'champagne')) for (const e of ev) { if (e.type !== 'land') continue; const up = ev.findLast((o) => o.type === 'takeoff' && o.t < e.t); if (!up) continue; const [x0, z0] = at(up.t), [x1, z1] = at(e.t); if (z0 < q.z && z1 > q.z && Math.abs(x0 + (x1 - x0) * (q.z - z0) / (z1 - z0) - q.x) < FALL) { champagne++; break; } }
-  return { beers: of('beer').length, joints: of('joint').length, glory: of('gloryBeer').length, named, champagne, shaken: of('chasergone').filter((e) => /crew/.test(e.data?.kind || '')).length };
+  return { beers: of('beer').length, joints: of('joint').length, bikinis: of('bikini').length, mushrooms: of('mushroom').length, glory: of('gloryBeer').length, named, champagne, shaken: of('chasergone').filter((e) => /crew/.test(e.data?.kind || '')).length };
 }
 // What happened on a ride, counted once per question asked. Works on a ride that is still going.
 const buf = new Float32Array(F);

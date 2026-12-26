@@ -10,7 +10,7 @@ import { slabReach, makeSlide, BURY, nearPay } from './slabpath.js';
 import { chaserOf, planHunts, makeHunt, REACH } from './chase.js';
 import { hash01 } from './rng.js';
 import { placePicks, reach } from './picks.js';
-import { drinksOf, takes, reachOf, NEAR, gloryBelongs, namedBy, PAY } from './beers.js';
+import { drinksOf, takes, reachOf, NEAR, gloryBelongs, namedBy, capsAt, PAY } from './beers.js';
 import { medalFor, starMarks } from './goals.js';
 
 const blank = Object.freeze({ steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0 });
@@ -25,7 +25,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   let k = 0, top = 0, topAt = 0, stopped = false, doneAt = 0;
   rec.push(s); rec.event('dropin', 0); const hype = makeHype((type, t, info) => rec.event(type, t, info)), saves = []; let saveAt = 0, slide = null, slid = false, buriedAt = 0, trouble = 0, fell = false, near = null, nearAt = 0, gone = [], quick = 0, quickAt = 0, over = false, medal = '', work = 0, still = null, wide = null, pit = 0, edgeT = 0, fellZ = null, fellAt = -99, idle = 0, hops = 0, atSlab = null, chased = 99, pack = null, plans = null, hunts = 0, atHunt = null; const tryOf = terrain.mountain?.daily || /^daily/.test(terrain.mountain?.id || '') ? 0 : tryNo | 0, dice = Math.round((terrain.mountain?.seed || 0) % 9973) * 31 + tryOf + 1; // near: a tree just missed, paid for once it is safely behind
   const run = {
-    s, snow: s.snow, rec, tricks, stats, terrain, goofy, hype, family: !!family, beers: 0, joints: 0, glories: 0, glory: null, taken: new Set(), over: false, end: '', lost: 0, kept: 0, tryNo, finished: false, escaped: false, chase: null, chaser: null, rewinds: 0, danger: 0, linger: 2, get sinceLine() { return run.finished ? s.t - doneAt : -1; }, picks: placePicks(terrain), found: [...found], get got() { return rec.events.filter((e) => e.type === 'pick').map((e) => e.data.id); }, get worked() { return work; }, last: null, // last: newest event name, for sound and spray
+    s, snow: s.snow, rec, tricks, stats, terrain, goofy, hype, family: !!family, beers: 0, joints: 0, bikinis: 0, mushrooms: 0, glories: 0, glory: null, taken: new Set(), over: false, end: '', lost: 0, kept: 0, tryNo, finished: false, escaped: false, chase: null, chaser: null, rewinds: 0, danger: 0, linger: 2, get sinceLine() { return run.finished ? s.t - doneAt : -1; }, picks: placePicks(terrain), found: [...found], get got() { return rec.events.filter((e) => e.type === 'pick').map((e) => e.data.id); }, get worked() { return work; }, last: null, // last: newest event name, for sound and spray
     step(inp) {
       if (run.over) return;
       const was = s.mode, fire = inp.special && hype.ready && s.mode === 'air' && !s.sig, asked = inp.special; if (!fire) inp.special = 0; // the signature needs a full meter
@@ -138,12 +138,13 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   const earn = (n, need = 1.5) => Math.round(n * Math.min(1, work / need) / 10) * 10; // nothing is paid for standing on the board
   const back = (why) => { rec.event('reset', s.t, { x: s.p[0], z: s.p[2], why }); near = null; still = null; wide = null; pit = 0; edgeT = 0; saveAt = s.t + 0.5; };
   function collect() { if (work < 0.3) return; const got = reach(run.picks, s.p); if (got && !rec.events.some((e) => e.type === 'pick' && e.data.id === got.id)) { rec.event('pick', s.t, { id: got.id, of: run.picks.length }); if (!run.found.includes(got.id)) hype.bonus(earn(300, 0.5), s.t, 'reel'); } }
-  // ---- beers, joints, the glory beer and the jumps with a name ----
-  const drinks = drinksOf(terrain), arm = reachOf(terrain), pay = (n) => { hype.points += n; return n; }; let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
+  // ---- beers, joints, bikinis, the giant mushrooms, the glory beer and the jumps with a name ----
+  const drinks = drinksOf(terrain), arm = reachOf(terrain), pay = (n) => { hype.points += n; return n; }; let caps = new Set(); let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
   function drink() {
     while (from < drinks.length && drinks[from].z < s.p[2] - 6) from++;
-    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p, NEAR * arm)) continue; run.taken.add(q); const type = family ? 'beer' : q.type; run[type === 'joint' ? 'joints' : 'beers']++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 0.05)) }); }
-    const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2 * arm)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 0.05)) }); }
+    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p, NEAR * arm)) continue; run.taken.add(q); const type = family && q.type === 'joint' ? 'beer' : q.type; run[`${type}s`]++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 1e-6)) }); }
+    const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2 * arm)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 1e-6)) }); }
+    const m = capsAt(terrain, s.p); if (m >= 0 && !caps.has(m) && work > 1) { caps.add(m); run.mushrooms++; rec.event('mushroom', s.t, { id: m, points: pay(PAY.mushroom) }); } // once for each patch
   }
   function glorious() { // one stands on the line ahead each time another thousand is passed, never two at once
     const n = Math.floor(hype.points / 1000), g = run.glory; if (n > round) { owed = Math.min(3, owed + n - round); round = n; }
@@ -156,7 +157,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   function named(result) { const at = up; up = null; if (at && result !== 'bail' && s.airT > 0.5) call(namedBy(terrain, at, s.p), result === 'clean' ? 1 : 0.6); }
   function falls() { for (const q of terrain.scenes || []) if (q.type === 'champagne' && s.p[2] >= q.z && s.p[2] < q.z + 3 && Math.abs(s.p[0] - q.x) < 5) call({ name: 'Champagne Falls' }, 1); }
   function passed() { for (const q of terrain.named || []) { const end = q.z + Math.max(8, q.len || 0) + 4; if (!/lip|cliff|hip/.test(q.type) && s.p[2] > end && s.p[2] < end + 24 && Math.abs(s.p[0] - q.x) < (q.wide || 10) + 14 && s.t - fellAt > 4) call(q, 0.6); } } // a pipe or a row of bumps is ridden, not jumped
-  const sober = (q) => { run.taken = new Set(q.taken); run.beers = q.beers; run.joints = q.joints; run.glories = q.glories; run.glory = q.glory && { ...q.glory }; ({ from, round, owed } = q); up = null; }; // wound back: what was drunk since then stands there again
+  const sober = (q) => { run.taken = new Set(q.taken); caps = new Set(q.caps); run.beers = q.beers; run.joints = q.joints; run.bikinis = q.bikinis; run.mushrooms = q.mushrooms; run.glories = q.glories; run.glory = q.glory && { ...q.glory }; ({ from, round, owed } = q); up = null; }; // wound back: what was drunk since then stands there again
   // Nobody stays stuck: in a hole, going nowhere, or riding along the edge of the map, the rider is set back on the line.
   function rescue(inp) {
     if (s.mode !== 'ground' || s.p[2] > terrain.finishZ - 14) { if (s.mode === 'done' || s.mode === 'air' && s.airT > 0.9 || s.mode === 'rail') { still = null; wide = null; pit = 0; } return; } const b = terrain.bounds, x = s.p[0], z = s.p[2];
@@ -180,7 +181,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     if ((on || air) && !near && s.speed > 11 && s.t - nearAt > 1.4) { const q = terrain.hitTree(s.p[0], s.p[1], s.p[2], 1.1); if (q && !gone.includes(q)) { near = q; nearAt = s.t; } }
     if (on && s.speed > 27.8) { quick += 0.05; if (quick > 1.5 && s.t > quickAt) { hype.bonus(earn(250, 4), s.t, 'speed'); quickAt = s.t + 12; quick = 0; } } else if (on) quick = 0;
   }
-  const snap = () => ({ hops, taken: [...run.taken], beers: run.beers, joints: run.joints, glories: run.glories, glory: run.glory && { ...run.glory }, from, round, owed, work, medal, atSlab, hunts, atHunt, hot: hunting() && !!(pack.reach || pack.leap || pack.kind === 'yeti' && pack.gap < 7), pack, packed: pack?.save(), s: structuredClone(s), count: rec.count, events: rec.events.length, tricks: tricks.length, stats: { ...stats }, k, top, topAt, stopped, slid, slide: slide?.save(), escaped: run.escaped, hype: hype.save() });
+  const snap = () => ({ hops, taken: [...run.taken], caps: [...caps], beers: run.beers, joints: run.joints, bikinis: run.bikinis, mushrooms: run.mushrooms, glories: run.glories, glory: run.glory && { ...run.glory }, from, round, owed, work, medal, atSlab, hunts, atHunt, hot: hunting() && !!(pack.reach || pack.leap || pack.kind === 'yeti' && pack.gap < 7), pack, packed: pack?.save(), s: structuredClone(s), count: rec.count, events: rec.events.length, tricks: tricks.length, stats: { ...stats }, k, top, topAt, stopped, slid, slide: slide?.save(), escaped: run.escaped, hype: hype.save() });
   return run;
 }
 

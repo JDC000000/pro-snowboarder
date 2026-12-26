@@ -1,10 +1,10 @@
-// What can be drunk and smoked on the way down, where the glory beer stands, and whose jump that was. Plain sums: no three.js, no page.
+// What can be picked up on the way down, the giant mushrooms, where the glory beer stands, and whose jump that was. Plain sums: no three.js, no page.
 import { hash01 } from './rng.js';
-export const PAY = { beer: 100, joint: 150, glory: 500, named: 150 }, NEAR = 2.2; // NEAR: metres from the middle of the rider that count as taking it
+export const PAY = { beer: 200, joint: 300, bikini: 500, glory: 500, named: 150, mushroom: 10000 }, NEAR = 2.4; // NEAR: metres from the middle of the rider that count as taking it
 const cache = new WeakMap();
 export const drinksOf = (t) => { let q = cache.get(t); if (!q) cache.set(t, (q = [...(t.pickups || [])].sort((a, b) => a.z - b.z))); return q; };
 const wild = (t) => !!t.mountain?.quick && !t.mountain.park; // the four fast mountains: flights of eighty to a hundred metres
-export const reachOf = (t) => (wild(t) ? 1.7 : t.mountain?.quick ? 1.4 : 1); // at speed the arm is longer
+export const reachOf = (t) => (wild(t) ? 1.6 : t.mountain?.quick ? 1.4 : 1); // at speed the arm is longer
 export const takes = (q, p, near = NEAR) => { const dx = q.x - p[0], dz = q.z - p[2]; if (dx * dx + dz * dz > near * near) return false; const y = q.y - p[1]; return y > -NEAR && y < 1.8 + NEAR; };
 
 // Which way he is on: the way down the middle, or the other side of a fork.
@@ -28,6 +28,10 @@ function open(t, x, z) {
 // The jump with a name that he took off from, or came down past the lip of. at: where he left the snow, p: where he landed.
 export function namedBy(t, at, p) { let best = null, least = 1e9; for (const q of t.named || []) { const long = Math.max(8, q.len || 0); if (at[1] < q.z - 14 || at[1] > q.z + long + 4 || p[2] < q.z || Math.abs(at[0] - q.x) > (q.wide || 10) + 6) continue; const d = Math.abs(at[1] - q.z); if (d < least) { least = d; best = q; } } return best; }
 
+// The giant mushrooms: whoever rides the log, or goes between the stems or under the caps beside it, has them. WIDE: metres to either side of the log, which lies twice that from the line. TALL: over the caps does not count.
+export const WIDE = 5.6, TALL = 6.5;
+export function capsAt(t, p) { for (const [i, q] of (t.scenes || []).entries()) { if (q.type !== 'mushrooms' || !q.pts || p[2] < q.z - 12 || p[2] > q.z + q.len + 12) continue; const [a, b] = [q.pts[0], q.pts[q.pts.length - 1]], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz), u = ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / L, w = ((p[0] - a[0]) * dz - (p[2] - a[2]) * dx) / L; if (u > 0 && u < L && Math.abs(w) < WIDE && p[1] - t.height(p[0], p[2]) < TALL) return i; } return -1; }
+
 // For the picture and the film, from the tape alone: which are gone at t (entries of terrain.pickups), and the glory beer that stands there, as { n, x, y, z, t0, gone } or null.
-export function takenAt(rec, terrain, t) { const out = new Set(), all = terrain.pickups || []; for (const e of rec?.events || []) if (e.t <= t && (e.type === 'beer' || e.type === 'joint')) { const q = all.find((p) => p.id === e.data.id); if (q) out.add(q); } return out; }
+export function takenAt(rec, terrain, t) { const out = new Set(), all = terrain.pickups || []; for (const e of rec?.events || []) if (e.t <= t && /^(beer|joint|bikini)$/.test(e.type)) { const q = all.find((p) => p.id === e.data.id); if (q) out.add(q); } return out; }
 export function gloryAt(rec, t) { const E = rec?.events || []; let g = null; for (const e of E) { if (e.t > t) break; if (e.type === 'glory') g = { ...e.data, t0: e.t, gone: 0 }; else if (g && e.type === 'gloryBeer') g.gone = e.t; else if (e.type === 'gloryGone') g = null; } return g && g.gone && t > g.gone + 0.8 ? null : g; }

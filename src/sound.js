@@ -153,11 +153,11 @@ export function makeSound({ ctx: given = null } = {}) {
   // ---- soundtrack ----
   // A made song is a loop drawn once by music.js. A recorded one plays from its file on a deck: it comes in while it plays, so nothing waits for it and it is never all in memory. Both carry on where they were when they come back.
   const stations = [...SONGS], find = (i) => (typeof i === 'string' ? stations.find((q) => q.id === i) : stations[((Math.trunc(i) || 0) % stations.length + stations.length) % stations.length]) || stations[0];
-  let want = null, playing = null, queue = Promise.resolve(), ahead = null, bad = () => {}, piece = null; const spots = {}, decks = {}; const st = { air: 0, slow: 1, hype: 0, chain: 0, danger: 0, chase: 0, paused: false, down: false }; let flew = false;
+  let want = null, playing = null, queue = Promise.resolve(), ahead = null, bad = () => {}, over = () => false, piece = null; const spots = {}, decks = {}; const st = { air: 0, slow: 1, hype: 0, chain: 0, danger: 0, chase: 0, paused: false, down: false, party: 0 }; let flew = false;
   const work = (f) => (queue = queue.then(f, f)); // one render at a time
   const track = (s) => { if (tracks[s.id]) return tracks[s.id]; if (!s.made) return null; const p = tracks[s.id] = work(() => render(s.id)); p.catch((e) => { delete tracks[s.id]; console.warn('no music for', s.id, e); }); return p; };
   function deck(s) {
-    if (decks[s.id]) return decks[s.id]; const el = new Audio(), g = gain(0, music.in), d = decks[s.id] = { el, g, s, stop: 0 }; el.loop = true; el.preload = 'auto'; ctx.createMediaElementSource(el).connect(g);
+    if (decks[s.id]) return decks[s.id]; const el = new Audio(), g = gain(0, music.in), d = decks[s.id] = { el, g, s, stop: 0 }; el.addEventListener('ended', () => { if (want !== s || playing?.d !== d) return; if (over(s)) return; el.currentTime = 0; el.play().catch(() => {}); }); el.preload = 'auto'; ctx.createMediaElementSource(el).connect(g);
     el.addEventListener('error', () => { if (!el.getAttribute('src')) return; delete decks[s.id]; g.disconnect(); if (playing?.d === d) playing = null; bad(s); }); d.set = addressOf(s).then((u) => { el.src = u; }); return d;
   }
   const cutOff = (fade) => {
@@ -173,7 +173,7 @@ export function makeSound({ ctx: given = null } = {}) {
   function follow() { // the music listens to the ride. Only the made songs go dull in the air: a recording of a band just sounds broken
     if (!ctx) return; const { air, hype, paused, down } = st, hot = clamp(st.chase), danger = Math.max(st.danger, hot * 0.9), sl = clamp((1 - st.slow) / 0.6), ch = 1 - Math.exp(-Math.max(0, st.chain) / 3), code = !!playing?.s.made, up = clamp(air); const m = music;
     const open = down ? 330 : paused ? 20000 : code ? 20000 * (420 / 20000) ** (up * (0.82 + 0.18 * sl)) : 20000 * (1 - 0.4 * up), fast = !down && !paused && up < 0.3 ? 0.022 : down ? 0.3 : 0.16;
-    to(m.f1.frequency, open, fast); to(m.f2.frequency, Math.min(20000, open * 1.25), fast); to(m.level.gain, 0.45 * (down ? 0.42 : paused ? 0.62 : (1 - (code ? 0.55 : 0.15) * up) * (1 + 0.12 * hype + 0.08 * ch) * (1 - 0.42 * hot) * (1 - 0.72 * hush)), hush ? 0.05 : fast);
+    to(m.f1.frequency, open, fast); to(m.f2.frequency, Math.min(20000, open * 1.25), fast); to(m.level.gain, 0.56 * (1 + 0.3 * st.party) * (down ? 0.42 : paused ? 0.62 : (1 - (code ? 0.55 : 0.15) * up) * (1 + 0.12 * hype + 0.08 * ch) * (1 - 0.42 * hot) * (1 - 0.72 * hush)), hush ? 0.05 : fast);
     to(m.send.gain, down ? 0.35 : paused ? 0 : (code ? 0.42 : 0.10) * up, up > 0.3 ? 0.2 : 0.09); to(m.sheen.gain, (code ? -1.5 : 0) + 3 * hype + 1.5 * ch, 0.25); to(m.drive.gain, 0.02 + 0.12 * hype + 0.06 * ch + 0.10 * hot, 0.25);
     if (playing?.src) to(playing.src.playbackRate, down ? 0.32 : code ? 1 - 0.055 * sl : 1, down ? 0.3 : 0.12);
     const d = paused ? danger * 0.25 : danger; to(N.rG.gain, d * (0.25 + 0.75 * d) * 0.62, 0.3); to(N.ten.gain, d * d * 0.2, 0.4); to(N.tf.frequency, 160 + 520 * d, 0.4); { const q = paused || down ? 0 : hot; to(N.rushG.gain, q * q * 0.34, 0.2); to(N.rush.frequency, 260 + 2600 * q * q, 0.25); }
@@ -195,6 +195,7 @@ export function makeSound({ ctx: given = null } = {}) {
       if (dead) return; session();
       if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); hearHer(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }
       if (!still && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {});
+      if (playing?.d?.el.paused && playing.s === want && !(typeof document !== 'undefined' && document.hidden)) playing.d.el.play().catch(() => {}); // stopped by the phone or the browser, not by us
       if (want && !playing && !want.made) begin(); // a song the browser would not start without a key pressed
     },
     mute(m) { muted = !!m; if (ctx) { const t = now(); gate.gain.cancelScheduledValues(t); gate.gain.setTargetAtTime(m ? 0 : 1, t, 0.02); } },
@@ -223,16 +224,17 @@ export function makeSound({ ctx: given = null } = {}) {
     // The host's lines are one recording; voice(from, secs) plays a piece of it over the music, which steps back while she talks. voice(null) cuts her off. True when she could be heard.
     loadVoice(url) { spoken ||= fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => null); if (ctx) hearHer(); },
     voice(from, secs) { if (saying) { const v = saying; saying = null; v.g.gain.setTargetAtTime(0, now(), 0.04); v.s.stop(now() + 0.25); swell(); } if (from == null || !live()) return false; if (!voiceBuf) { hearHer(); return false; }
-      const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.55, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
+      const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.7, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
     ui(kind = 'move') { if (live() && (kind === 'move' || kind === 'ok' || kind === 'back')) shoot(kind); },
     thump(k) { if (k >= 10) api.hit('slam', 1); else api.hit('land', k / 9); }, // the old call: metres a second into the snow
     quiet() { if (!ctx) return; for (const g of [N.wind, N.hissG, N.whG, N.gG, N.cG, N.sG, N.rushG]) to(g.gain, 0, 0.05); for (const k in N.own) to(N.own[k].g, 0, 0.05); if (!st.paused) { to(N.rG.gain, 0, 0.1); to(N.ten.gain, 0, 0.1); } },
     state(s = {}) {
-      for (const k of ['air', 'hype', 'danger']) if (k in s) st[k] = clamp(s[k]); if ('slow' in s) st.slow = clamp(s.slow, 0.1, 1); if ('chase' in s) st.chase = clamp(s.chase?.near ?? s.chase); if ('chain' in s) st.chain = Math.max(0, +s.chain || 0); if ('paused' in s) st.paused = !!s.paused; if ('down' in s) st.down = !!s.down;
+      for (const k of ['air', 'hype', 'danger']) if (k in s) st[k] = clamp(s[k]); if ('slow' in s) st.slow = clamp(s.slow, 0.1, 1); if ('chase' in s) st.chase = clamp(s.chase?.near ?? s.chase); if ('chain' in s) st.chain = Math.max(0, +s.chain || 0); if ('party' in s) st.party = clamp(s.party); if ('paused' in s) st.paused = !!s.paused; if ('down' in s) st.down = !!s.down;
       if (!ctx) return; if (st.air > 0.6) flew = true; else if (flew && st.air < 0.3) { flew = false; if (!st.down && !st.paused) lift(); } if (st.down) flew = false; follow();
     },
     music: {
       stations, get now() { return want; }, get playing() { return !!playing && playing.s === want; }, get at() { return playing?.d ? playing.d.el.currentTime : playing ? playing.from + now() - playing.t0 : 0; },
+      set onEnd(f) { over = f; }, // a recorded song has come to its end: true when another one was put on, otherwise it goes round
       set onBad(f) { bad = f; }, // told when a song's file does not come or cannot be played
       add(s) { if (!stations.some((q) => q.id === s.id)) stations.push(s); }, remove(s) { const i = stations.indexOf(s); if (i < 0) return; if (want === s) api.music.stop(0.1); stations.splice(i, 1); const d = decks[s.id]; if (d) { delete decks[s.id]; d.el.pause(); d.el.removeAttribute('src'); d.g.disconnect(); } if (piece?.s === s) piece = null; },
       song(b, id = 'lucky') { if (!b?.duration || tracks[id]) return; tracks[id] = Promise.resolve(b); if (want?.id === id) begin(); }, // a recorded song already opened, for the tests: an offline context has no decks

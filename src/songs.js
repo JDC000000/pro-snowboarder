@@ -29,7 +29,7 @@ export async function addressOf(s) {
 }
 export function forget(s) { const u = blobs.get(s.id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); blobs.delete(s.id); }
 // A file may be left out of a copy of the game: then its song is not offered.
-export async function isThere(s) { if (!s.file || globalThis.VP_FILES) return !s.file || !!globalThis.VP_FILES[s.file]; try { return (await fetch(await addressOf(s), { method: 'HEAD' })).ok; } catch { return false; } }
+export async function isThere(s) { if (!s.file || globalThis.VP_FILES) return !s.file || !!globalThis.VP_FILES[s.file]; try { return ![404, 410].includes((await fetch(await addressOf(s), { method: 'HEAD' })).status); } catch { return true; } } // a bad connection is not a missing song
 
 const decode = async (s, rate) => { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext; return new C(2, 100, rate).decodeAudioData(await (await fetch(await addressOf(s))).arrayBuffer()); };
 // The piece the film is cut to. The whole song is opened for a moment and only this piece is kept, so 200 seconds do not stay in memory.

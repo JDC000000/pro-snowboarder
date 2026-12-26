@@ -223,6 +223,9 @@ export const LINES = [
   { id: 'fizz4', who: 'G', kind: 'fizz', say: 'Rich people hate this trick!', at: [536.535, 1.964] },
   { id: 'fizz5', who: 'H', kind: 'fizz', say: 'Ruined my perm! Ten out of ten!', at: [538.749, 2.553] },
   { id: 'fizz6', who: 'G', kind: 'fizz', say: 'Popped too early. We\'ve all been there!', at: [541.553, 2.289], adult: 1, hot: 1 },
+  { id: 'intro-points1', who: 'H', kind: 'intro:points', say: 'Win points for rad tricks!', at: [544.092, 2.06] },
+  { id: 'intro-bonus1', who: 'G', kind: 'intro:bonus', say: 'Get bonus points when you grab a pint, joint, or bikini on the run down!', at: [546.402, 4.652], drink: 1, adult: 1 },
+  { id: 'intro-family1', who: 'G', kind: 'intro:family', say: 'Get bonus points when you grab a root beer or a scarf on the run down!', at: [551.304, 4.395] },
 ];
 // ---- which line, and when ----
 // Two of them, turn about. turn: whose go it is, 'H' or 'G'. The line heard least so far comes first, so a week of play works its way through all of them before one comes back.
@@ -245,7 +248,7 @@ export function kindsOf(t) {
   k.push(t.sig || t.spin >= 720 || t.flips > 1 || air > 2.6 ? 'huge' : 'big'); return k;
 }
 // How much a moment is worth, and how long it has been quiet before such a one gets a word. The same sort of moment is worth a little less each time it comes round on one ride.
-const WORTH = { start: 5, win: 5, chug: 5, bong: 5, crash: 4, caught: 4, fizz: 3, air: 3, crew: 2, trick: 2, glory: 1, slash: 1 }, SORT = { named: 'air', huge: 'air', big: 'trick', grab: 'trick', poked: 'trick', tail: 'trick', method: 'trick', stale: 'trick', spin: 'trick', cork: 'air', flip: 'air', fakie: 'trick', butter: 'trick', rail: 'trick', bonk: 'trick', sketchy: 'trick' }, sort = (k) => SORT[root(k)] || root(k);
+const WORTH = { start: 5, intro: 5, win: 5, chug: 5, bong: 5, crash: 4, caught: 4, fizz: 3, air: 3, crew: 2, trick: 2, glory: 1, slash: 1 }, SORT = { named: 'air', huge: 'air', big: 'trick', grab: 'trick', poked: 'trick', tail: 'trick', method: 'trick', stale: 'trick', spin: 'trick', cork: 'air', flip: 'air', fakie: 'trick', butter: 'trick', rail: 'trick', bonk: 'trick', sketchy: 'trick' }, sort = (k) => SORT[root(k)] || root(k);
 const QUIET = (w) => (w >= 5 ? 1 : w >= 4 ? 9 : w >= 3 ? 16 : w >= 2 ? 21 : w >= 1 ? 27 : 99);
 export function makeTalk({ said = {} } = {}) {
   const used = new Set(); let at = -99, turn = 'H', n = {}, spoken = 0, last = 0, greet = 0;
@@ -289,7 +292,7 @@ export function makeHost({ sound = null } = {}) {
   let said = {}; try { said = JSON.parse(localStorage.getItem('video-part-said-3')) || {}; } catch { /* a first visit, or no storage */ }
   const talk = makeTalk({ said }), words = el.lastChild, still = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => still.matches || !!el.closest('.calm');
   const seat = (who, cls, n) => ({ who, box: el.querySelector(cls), pic: el.querySelector(`${cls} b`), n, shown: -1, face: 0, from: 0, till: 0, then: 0 }), C = { G: seat(3, '.cast .G', N), H: seat(11, '.cast .H', N), crew: seat(23, '.guest i', NC) };
-  let off = 0, now = null, family = false, held = null, heldOff = 0; // now: the line being said. held: a named jump, waiting for the landing of the very same moment
+  let off = 0, next = null, now = null, family = false, held = null, heldOff = 0; // now: the line being said. held: a named jump, waiting for the landing of the very same moment
   const show = (s, f) => { if (s.shown !== f) { s.shown = f; s.pic.style.backgroundPosition = `${f / (s.n - 1) * 100}% 0`; } }, h = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
   // The face of the moment is worked out from the clock: a look at the slope, a look at the other, a blink. Thirteen glances a second at the clock, and the page is only touched when a face changes.
   const quiet = (s, t) => { const k = Math.floor((t + s.who * 0.37) / 2.3), u = (t + s.who * 0.37) - k * 2.3, a = h(k * 131 + s.who), b = 0.3 + 1.5 * h(k * 77 + s.who * 5), d = u - b; if (!calm() && d >= 0 && d < 0.23) return d < 0.075 || d > 0.15 ? FACE.half : FACE.shut; return a < 0.46 ? FACE.idle : a < 0.82 ? FACE.action : a < 0.94 ? FACE.partner : FACE.grin; };
@@ -299,10 +302,10 @@ export function makeHost({ sound = null } = {}) {
   const pull = (who, face, secs, wait = 0, after = 0, hop = 0) => { const s = C[who], t = performance.now() / 1000; if (now && now.l.who === who) return; s.face = FACE[face]; s.from = t + wait; s.till = s.from + secs; s.then = s.till + after; if (hop && !calm()) s.box.animate?.([{ translate: '0 0' }, { translate: `0 ${-hop}%`, offset: 0.35 }, { translate: '0 0' }], { duration: 380, delay: wait * 1000, easing: 'ease-out' }); };
   const both = (face, secs, after = 0, hop = 0) => { const g = talk.turn === 'G'; pull(g ? 'G' : 'H', face, secs, 0, after, hop); pull(g ? 'H' : 'G', face, secs, 0.16, after, hop); };
   const react = (kind) => { const s = sort(kind); if (s === 'crash') both('wince', 1.5, 0, -5); else if (s === 'caught') both('shock', 1, 1.2, 4); else if (s === 'air' || s === 'fizz' || s === 'win') both('wow', 1.2, 1.1, 8); else if (root(kind) === 'sketchy') both('wince', 0.8, 0.8); else if (s === 'trick' || s === 'glory' || s === 'slash' || s === 'crew') pull(talk.turn, 'grin', 1.3, 0, 0, 3); };
-  const shut = () => { now = null; el.classList.remove('on', 'crew'); C.G.box.classList.remove('talk'); C.H.box.classList.remove('talk'); };
+  const shut = () => { now = null; el.classList.remove('on', 'crew'); C.G.box.classList.remove('talk'); C.H.box.classList.remove('talk'); if (next) { const [k, t] = next; next = null; say([k], t); } };
   function say(kinds, t) { // the line, or false: then they only pull a face
     clearTimeout(heldOff); held = null; const l = now ? null : talk.offer(kinds, t, family); if (kinds.length) react(kinds[0]); if (!l) return false; try { localStorage.setItem('video-part-said-3', JSON.stringify(said)); } catch { /* fine without */ }
-    const crew = l.kind === 'crew', other = l.who === 'H' ? 'G' : 'H', secs = Math.max(SHOW, l.at[1] + 0.45); now = { l, t: performance.now() / 1000 }; words.textContent = l.say; words.style.maxWidth = l.say.length > 24 ? `${(l.say.length * 0.24 + 2.4).toFixed(1)}em` : ''; el.classList.add('on'); el.classList.toggle('her', l.who === 'H'); el.classList.toggle('crew', crew);
+    const crew = l.kind === 'crew', other = l.who === 'H' ? 'G' : 'H', secs = Math.max(SHOW, l.at[1] + 0.45); now = { l, t: performance.now() / 1000 }; words.textContent = l.say; words.style.maxWidth = l.say.length > 24 ? `min(${(Math.min(l.say.length, 60) * 0.24 + 2.4).toFixed(1)}em, 62vw)` : ''; el.classList.add('on'); el.classList.toggle('her', l.who === 'H'); el.classList.toggle('crew', crew);
     if (crew) both('partner', 0.5, secs - 0.8); else { C[l.who].box.classList.add('talk'); C[l.who].till = C[l.who].then = 0; if (!/crash|caught/.test(l.kind)) pull(other, 'partner', secs * 0.55, 0.1, 1.2); else pull(other, 'wince', secs * 0.5, 0, 1.2); }
     sound?.voice?.(l.at[0], l.at[1]); clearTimeout(off); off = setTimeout(shut, secs * 1000); tick(); return l;
   }
@@ -310,6 +313,7 @@ export function makeHost({ sound = null } = {}) {
   return { el, LINES, react, get family() { return family; }, set family(v) { family = !!v; el.classList.toggle('family', family); }, get busy() { return !!now; }, get line() { return now?.l || null; },
     say(kind, t) { t = clock(t); if (root(kind) === 'named') { clearTimeout(heldOff); held = [kind]; heldOff = setTimeout(() => held && say(held, t), 60); return true; } return say(held ? [...held, kind] : [kind], t); }, // a named jump and the trick that was landed on it are one moment
     watch(e, t) { const d = e.data || {}; if (e.type === 'land') { const k = kindsOf(d.trick); if (k.length) say(held ? [...k, ...held] : k, clock(t)); } else if (e.type === 'butter') { const k = kindsOf(d.did); if (k.length) say(k, clock(t)); } else if (e.type === 'slash') { if (d.speed > 20) say(['slash'], clock(t)); } else if (e.type === 'chaser' || e.type === 'slab') both('shock', 1.6, 0, 5); else if (e.type === 'escaped' || e.type === 'chasergone') both('wow', 0.9, 1.4, 6); else if (e.type === 'takeoff' && d.popped) for (const k of ['G', 'H']) if (performance.now() / 1000 > C[k].then) pull(k, 'action', 1.4, k === 'G' ? 0.1 : 0); }, // every event of the ride, in order
+    intro(t = 0) { shut(); next = [family ? 'intro:family' : 'intro:bonus', clock(t) + 3]; return say(['intro:points'], clock(t)); }, // how to win, in two breaths, she first
     fresh() { talk.fresh(); }, // a new run
-    stop() { clearTimeout(off); clearTimeout(heldOff); held = null; shut(); talk.ride(); sound?.voice?.(null); } };
+    stop() { next = null; clearTimeout(off); clearTimeout(heldOff); held = null; shut(); talk.ride(); sound?.voice?.(null); } };
 }

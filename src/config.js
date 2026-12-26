@@ -105,8 +105,8 @@ export const SNOWS = [
   { id: 'ice', name: 'Hard and fast', about: 'Quick, loud and slippery. Land it soft', ...PACKED, mu: 0.45, drag: 0.92, gripMax: 0.66, gripFlat: 0.4, gripEdge: 0.4, edge: 1.15, brake: 0.55, skid: 0.6, pop: 1.04, legs: 0.85, compress: 1.2, clean: 0.76, hard: 0.8, wash: 1.6, deep: 0.05 },
 ].map(Object.freeze);
 export const snowOf = (v) => (v && typeof v === 'object' ? v : SNOWS.find((q) => q.id === v) || SNOWS[v ?? 1] || SNOWS[1]);
-// A fast hill (quick in terrain.js: 1.4 is two fifths faster): wax and a hard, rolled surface. Less wind and drag on the snow and in the air, and a landing costs less of the speed.
-export const snowAt = (terrain, v) => { const W = snowOf(v), q = terrain?.mountain?.quick; return q ? { ...W, drag: W.drag / (q * q), air: W.air / (q * q), wash: W.wash * 0.5, compress: W.compress * 0.5, clean: W.clean * 1.15 } : W; };
+// A fast hill (quick in terrain.js: 1.4 is two fifths faster): wax and a hard, rolled surface. Less wind and drag on the snow and in the air, and a landing costs less of the speed. heavy: how much more the snow holds the board back than that, which slows everybody alike; quick alone hardly touches a rider who never brakes.
+export const snowAt = (terrain, v) => { const W = snowOf(v), q = terrain?.mountain?.quick; return q ? { ...W, drag: W.drag / (q * q) * (terrain.mountain.heavy || 1), air: W.air / (q * q) * (terrain.mountain.heavy || 1), wash: W.wash * 0.5, compress: W.compress * 0.5, clean: W.clean * 1.15 } : W; };
 const KEY = 'video-part-tune';
 
 export function applyTune(obj) {
