@@ -40,19 +40,19 @@ export function makeMeter(N = 600) { const ring = new Float32Array(N), l = new F
 // Full depends on the card (gauge() below): 2560 x 1440 on a good one and wherever it could not be told, 1920 x 1200 on a plain laptop. Slow frames bring it down from there, never under three quarters of the width.
 let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0 }, full: { name: 'Full', get pixels() { return power > 1400 ? 4.2e6 : power > 0 && power < 500 ? 2.3e6 : 3.7e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
 export const SCALES = [1, 0.9, 0.81, 0.73];
-// Chooses how large the picture is drawn. It goes down only after three seconds of slow frames and only at a calm moment, by as much as is needed in one go, and never comes back up during a ride.
+// Chooses how large the picture is drawn. It goes down after about two seconds of slow frames (one when they are very slow), only at a calm moment, by as much as is needed in one go, and never comes back up during a ride; a size that was too slow twice is not tried again.
 // Some screens only show 30 pictures a second whatever is drawn: then the pixels come back and 30 becomes the goal.
 export function makeScaler(at = 0) {
-  let i = at, buf = [], slow = 0, from = 0, before = at, base = 60, bad = 0, good = 0, ups = 0, due = -1; const mid = (l, k) => l[Math.floor((l.length - 1) * k)];
+  let i = at, buf = [], took = 0, fell = 0, slow = 0, from = 0, before = at, base = 60, bad = 0, good = 0, ups = 0, due = -1; const mid = (l, k) => l[Math.floor((l.length - 1) * k)];
   return {
     get scale() { return SCALES[i]; }, get held() { return base === 30; }, get weak() { return bad >= 5; }, get easy() { return good >= 40; },
     set(k) { i = Math.max(0, SCALES.findIndex((q) => q <= k + 1e-6)); if (!SCALES.some((q) => q <= k + 1e-6)) i = SCALES.length - 1; buf = []; slow = 0; due = -1; return SCALES[i]; },
     step(dt, { calm = true, riding = true } = {}) { // seconds since the last picture; answers a new scale, or 0
-      if (!(dt > 0) || dt > 0.25) return 0; buf.push(dt);
-      if (buf.length >= 90) {
-        const l = buf.sort((a, b) => a - b), m = mid(l, 0.5), even = mid(l, 0.1) > 0.029 && mid(l, 0.9) < 0.0375 && m > 0.0315 && m < 0.0352; buf = []; if (base === 30 && m < 0.024) base = 60;
-        if (m <= (base === 30 ? 0.038 : 0.0205)) { slow = 0; bad = Math.max(0, bad - 1); if (from && m < from * 0.9) from = 0; if (i === 0 && base === 60) good++; else if (!riding && i > 0 && ups < 1 && ++good >= 12) { good = 0; ups++; due = i - 1; } }
-        else { good = 0; slow++; if (from && even && m > from * 0.92) { base = 30; i = before; from = 0; slow = 0; bad = 0; due = -1; return SCALES[i]; } if (slow >= 2) { slow = 0; if (i === SCALES.length - 1) bad++; else { if (!from) { from = m; before = i; } const want = SCALES[i] * Math.sqrt(0.0155 / m); let j = i + 1; while (j < SCALES.length - 1 && j < i + 2 && SCALES[j] > want) j++; due = j; } } }
+      if (!(dt > 0) || dt > 0.25) return 0; buf.push(dt); took += dt;
+      if (buf.length >= 60 || (took > 1.1 && buf.length >= 16)) {
+        const l = buf.sort((a, b) => a - b), m = mid(l, 0.5), even = mid(l, 0.1) > 0.029 && mid(l, 0.9) < 0.0375 && m > 0.0315 && m < 0.0352, late = mid(l, 0.75); buf = []; took = 0; if (base === 30 && m < 0.024) base = 60;
+        if (m <= (base === 30 ? 0.038 : 0.0205) && late <= (base === 30 ? 0.045 : 0.0255)) { slow = 0; bad = Math.max(0, bad - 1); if (from && m < from * 0.9) from = 0; if (i === 0 && base === 60) good++; else if (!riding && i > 0 && ups < 1 && fell < 2 && ++good >= 20) { good = 0; ups++; due = i - 1; } }
+        else { good = 0; slow++; if (from && even && m > from * 0.92) { base = 30; i = before; from = 0; slow = 0; bad = 0; due = -1; return SCALES[i]; } if (slow >= (m > 0.030 ? 1 : 2)) { slow = 0; if (i === SCALES.length - 1) bad++; else { if (!from) { from = m; before = i; } const want = SCALES[i] * Math.sqrt(0.0155 / Math.max(m, late * 0.8)); let j = i + 1; while (j < SCALES.length - 1 && j < i + 2 && SCALES[j] > want) j++; due = j; fell++; } } }
       }
       if (due >= 0 && calm) { i = due; due = -1; return SCALES[i]; } return 0;
     },

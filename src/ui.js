@@ -47,7 +47,7 @@ export function step(root, dir) {
 // The numbers over the ride. Touches the page only when something changed.
 const behind = (e, who) => { e.hidden = !who; e.className = 'threat'; if (who) e.innerHTML = `${threat(who)}<div class="words"></div>`; }, near = (e, who, gap) => { const x = placeOf(who, gap); e.querySelector('.far').textContent = `${gap} m`; e.querySelector('.gone').setAttribute('d', `M8 50H${x.toFixed(0)}`); e.querySelector('.them').setAttribute('transform', `translate(${x.toFixed(0)} 40)`); };
 export function makeHud(names) {
-  let gloryOff = 0, rooty = false;
+  let gloryOff = 0, rooty = false, tidyAt = 0;
   const was = {}, set = (k, v, f) => { if (was[k] !== v) { was[k] = v; f(v); } }, chain = $('chain'), [cs, ce, cu] = chain.children, pts = $('points').firstChild, bar = $('hype').firstChild; let shown = 0, songOff = 0, stars = 0, rival = null, noteOff = 0, hush = 0, wonOff = 0, wonLow = false, here; let marks = starMarks(null), slide = 0; const line = [], tags = [];
   const STALE = 3000, MET = { bronze: 1, silver: 2, gold: 3, platinum: 4 }, put = ({ big, small, metal, low }) => { hush = performance.now() + 2200; const e = $('shout'); e.textContent = ''; e.classList.toggle('foot', !!low); if (metal) e.append(MET[metal] > 3 ? star('fourth') : starRow(MET[metal])); e.append(big); if (small) { const s = document.createElement('small'); s.textContent = small; e.append(s); } e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
   // the goal: up for five seconds when it is new, then it folds away. A name on the left side is shown whole or not at all
@@ -56,7 +56,7 @@ export function makeHud(names) {
   // A long trick name gets smaller rather than run into the rider; past that it takes two lines.
   let pen = null, size0 = 0, sizeAt = 0; function fit() {
     const e = $('trick'), t = e.textContent; if (!t) return; if (sizeAt !== innerWidth + innerHeight * 1e-5) { sizeAt = innerWidth + innerHeight * 1e-5; e.style.fontSize = ''; size0 = parseFloat(getComputedStyle(e).fontSize) || 40; } pen ||= document.createElement('canvas').getContext('2d'); pen.font = `italic 900 ${size0}px "Washed Heavy",sans-serif`;
-    const wide = pen.measureText(t).width + t.length * size0 * 0.03, tall = innerWidth < innerHeight; const room = innerWidth * (tall ? 0.92 : document.body.classList.contains('touch') ? 0.5 : 0.36), k = Math.min(1, room / wide), two = k < 0.62; e.style.fontSize = k < 1 ? `${(size0 * (two ? Math.min(0.8, Math.max(0.5, k * 1.8)) : k)).toFixed(1)}px` : ''; e.style.maxWidth = two ? `${room}px` : ''; e.classList.toggle('two', two);
+    const wide = pen.measureText(t).width + t.length * size0 * 0.03, tall = innerWidth < innerHeight; const room = innerWidth * (tall ? 0.92 : document.body.classList.contains('touch') ? 0.44 : 0.36), k = Math.min(1, room / wide), two = k < 0.62; e.style.fontSize = k < 1 ? `${(size0 * (two ? Math.min(0.8, Math.max(0.5, k * 1.8)) : k)).toFixed(1)}px` : ''; e.style.maxWidth = two ? `${room}px` : ''; e.classList.toggle('two', two);
   }
   return {
     draw(run, dt) {
@@ -87,6 +87,11 @@ export function makeHud(names) {
     target(t) { if (!t) { if (aimLeft > 0) aimLeft = 0; return; } if (t !== aimed) { aimed = t; aimLeft = FIVE; delete was.gg; } },
     // a small word on the left. low: a place name, dropped when anything else is being said
     goal(t, word = 'Goal', low = false) { const now = performance.now(), busy = wonOff > now; if (low && (busy || now < hush || $('trick').textContent)) return; if (busy && !wonLow) { if (tags.length < 3) tags.push({ t, word, low, at: now }); return; } tag({ t, word, low }); },
+    // Two things at most over the ride besides the numbers at the top: the ones that matter most this second stay, the rest wait unseen. fell: how to get up again goes first
+    tidy(host, fell = false) {
+      const now = performance.now(); if (now < tidyAt) return; tidyAt = now + 90; const up = (id) => !$(id).hidden, said = !!$('trick').textContent && $('trick').style.opacity !== '0', l = [[now < hush, $('shout')], [fell && up('hint'), $('hint')], [up('chase'), $('chase')], [up('hunter'), $('hunter')], [said, $('top')], [!!host?.classList.contains('on'), host], [up('hint'), $('hint')], [up('glory'), $('glory')], [up('chain'), $('top')], [up('won1'), $('won1')], [up('mark'), $('mark')], [!!$('ready').textContent || up('target'), $('mid')], [up('goal'), $('goal')], [up('song') && $('song').style.opacity !== '0', $('song')]];
+      const on = new Set(); for (const [is, e] of l) if (is && e && on.size < 2) on.add(e); for (const [, e] of l) if (e && e.classList.contains('wait') === on.has(e)) e.classList.toggle('wait', !on.has(e));
+    },
     fit, signature(secs) { sigLeft = secs; delete was.r; }, // how long the key for it is spelled out; after that only the mark
     // The avalanche goes before everything: whatever was waiting or up is dropped.
     clear() { line.length = 0; tags.length = 0; wonOff = 0; $('won1').hidden = $('glory').hidden = true; noteOff = 0; aimLeft = 0; hush = 0; $('shout').classList.remove('on'); $('shout').textContent = ''; },

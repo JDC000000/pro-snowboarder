@@ -33,8 +33,8 @@ export function heroBot(tricks = true) {
     }
     if (s.mode !== 'ground') return inp;
     while (i < line.length - 1 && z > line[i].z + 1) { i++; plan = null; }
-    const w = line[i], d = w.z - z, vz = Math.max(4, s.v[2]), pz = z + Math.max(9, Math.min(24, vz * 0.95)); // the line itself, a second ahead
-    const px = d < 11 ? w.x + (terrain.lineX(z + 14) - terrain.lineX(w.z)) : terrain.lineX(pz), Z = d < 11 ? z + 14 : pz;
+    const w = line[i], d = w.z - z, vz = Math.max(4, s.v[2]), wild = terrain.mountain?.quick && !terrain.mountain.park, pz = z + Math.max(9, Math.min(wild ? 34 : 24, vz * 0.95)); // the line itself, a second ahead
+    const px = wild ? terrain.lineX(pz) + (w.x - terrain.lineX(w.z)) * Math.max(0, 1 - d / 40) : d < 11 ? w.x + (terrain.lineX(z + 14) - terrain.lineX(w.z)) : terrain.lineX(pz), Z = wild ? pz : d < 11 ? z + 14 : pz;
     inp.steer = steerTo(s, px, Z);
     if (s.speed > 19 * (terrain.mountain?.quick || 1) && d > 40) inp.brake = 1;
     const p = tricks && w.plan;

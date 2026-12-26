@@ -34,6 +34,7 @@ export const LOOK = {
   uHaze: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uAir: { value: new THREE.Vector4() }, uKeep: { value: new THREE.Vector3() }, uSky: { value: 0 }, // which sky: a place in MOODS
   uCloud: { value: 0 }, uSoft: { value: 0 }, uDrift: { value: 0 }, uLamp: { value: 0 }, uSea: { value: 0 }, uLocal: { value: 0 }, uFeet: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 1e6, 0, 0)) }, uDeep: { value: 0.7 }, uReach: { value: new THREE.Vector4(0, 0, 0, 26) }, // cloud lying in the valley, how deep and soft the snow is, where the sharp shadows reach. cloud shadows on the range, blurred shadows, snow blowing along the ground, lamps under the banners
   uWho: { value: new THREE.Vector3(0, 1e6, 0) }, // where the rider is: trees between the lens and the rider thin out
+  uRush: { value: new THREE.Vector4(0, 0, 1, 0) }, // riding fast: how fast, 0 to 1 (nothing below 70 km/h), then which way over the ground, and how far the snow running beside him has come
   uLens: { value: 1 }, uGrow: { value: 0 }, // while riding, far banners are drawn bigger so they can be seen
   tSky: { value: null }, tSnow1: { value: null }, tSnow2: { value: null }, tRock: { value: null }, tRockN: { value: null }, tPine: { value: null }, tRelief: { value: null },
 };
@@ -77,6 +78,9 @@ vec3 air(vec3 c, vec3 wpos, vec3 eye) { // haze thins with height, so valleys fi
   vec3 keep = exp(-depth * uKeep); return c * keep + hazeCol(d) * (1.0 - keep); }
 `;
 
+// The rider's own light, while riding: a soft fill from beside the lens and a cool line down both edges, most of it when the hour is dark. Films light him as they find him.
+const HERO = `{ vec3 Nv = normalize(normal), Vv = normalize(vViewPosition); float day = smoothstep(0.35, 1.5, dot(uSunCol, vec3(0.3, 0.5, 0.2))) * uSunK * (1.0 - 0.45 * uLocal), dark1 = 1.0 - day, nv = clamp(dot(Nv, Vv), 0.0, 1.0), key = clamp(dot(Nv, normalize(vec3(-0.45, 0.62, 0.65))) * 0.7 + 0.3, 0.0, 1.0), rim1 = smoothstep(0.52, 0.12, nv) * smoothstep(-0.55, 0.35, Nv.y + 0.35 * abs(Nv.x));
+  gl_FragColor.rgb += uGrow * (diffuseColor.rgb * key * mix(vec3(0.66, 0.62, 0.58), vec3(0.60, 0.58, 0.58), dark1) * mix(0.6, 1.0, vAO) + (diffuseColor.rgb * 0.7 + 0.10) * mix(vec3(1.0, 0.95, 0.86) * 0.75, vec3(0.74, 0.86, 1.10) * 0.85, dark1) * rim1); }`;
 // Rider materials: three's own lighting plus our air. extra: { pars, color, rough, normal, vert, uniforms }
 export function outdoors(mat, extra = {}) {
   mat.onBeforeCompile = (s) => {
@@ -84,14 +88,20 @@ export function outdoors(mat, extra = {}) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vRest; varying vec3 vRestN; attribute float aAO; varying float vAO; uniform float uTime; uniform float uWind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = position; vRestN = normal; vAO = aAO; ${extra.vert || ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvW = cameraPosition + mvPosition.xyz * mat3(viewMatrix);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_GLSL}\nvarying vec3 vW; varying vec3 vRest; varying vec3 vRestN; varying float vAO; uniform float uSunK;\n${extra.pars || ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_GLSL}\nvarying vec3 vW; varying vec3 vRest; varying vec3 vRestN; varying float vAO; uniform float uSunK;${extra.hero ? ' uniform float uGrow, uLocal;' : '\n#ifdef MATE\nuniform float uGrow, uLocal;\n#endif'}\n${extra.pars || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, vAO); ${extra.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${extra.rough || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${extra.normal || ''}`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/(getDirectionalLightInfo\([^;]*;)/, '$1\n directLight.color *= uSunK;'))
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= mix(0.4, 1.0, vAO);')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-{ vec3 Nw = inverseTransformDirection(normal, viewMatrix); float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0), dim = 1.0 - 0.75 * uSunK; gl_FragColor.rgb += vAO * (diffuseColor.rgb * skylight(normalize(Nw + vec3(0.0, 0.5, 0.0))) * 0.30 * dim + (diffuseColor.rgb * 0.6 + 0.025) * (skylight(Nw) * dim + uSunCol * uSunK * 0.25 * max(dot(Nw, uSunDir), 0.0)) * rim * 0.9); } // snow all round throws light back into the shade, and picks out the outline
+{ vec3 Nw = inverseTransformDirection(normal, viewMatrix); float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0), dim = 1.0 - 0.75 * uSunK; gl_FragColor.rgb += vAO * (diffuseColor.rgb * skylight(normalize(Nw + vec3(0.0, 0.5, 0.0))) * 0.30 * dim + (diffuseColor.rgb * 0.6 + 0.025) * (skylight(Nw) * dim + uSunCol * uSunK * 0.25 * max(dot(Nw, uSunDir), 0.0)) * rim * 0.9);
+  vec3 Vw = normalize(vW - cameraPosition); float into = max(dot(normalize(Vw.xz + 1e-5), normalize(uSunDir.xz)), 0.0), low1 = smoothstep(0.75, 0.15, uSunDir.y), thin = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.4); // a low light behind someone draws a bright line round them
+  gl_FragColor.rgb += (diffuseColor.rgb * 0.75 + 0.12) * (uSunCol * uSunK * 1.25 + uHaze[2] * 2.2) * vAO * thin * low1 * (0.30 + 0.70 * into) * smoothstep(-0.25, 0.65, dot(Nw, uSunDir) + 0.35 * Nw.y); } // snow all round throws light back into the shade, and picks out the outline
+${extra.hero ? HERO : `
+#ifdef MATE
+${HERO.replace('uGrow * (', '0.8 * uGrow * (')}
+#endif`}
 gl_FragColor.rgb = air(gl_FragColor.rgb, vW, cameraPosition);`);
   };
   mat.customProgramCacheKey = () => JSON.stringify([extra.vert, extra.color, extra.normal, extra.rough, extra.pars]); return mat;
@@ -150,7 +160,7 @@ const FRAG = /* glsl */`
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 ${AIR_GLSL}
-uniform vec3 uWho; uniform vec4 uFeet[12]; uniform float uLocal; uniform float uLens, uCloud, uSoft, uDrift, uLamp, uSea, uDeep; uniform vec4 uReach, uFace; uniform vec3 uMap; uniform vec2 uKind; uniform sampler2D tSnow1, tSnow2, tRock, tRockN, tPine, tMap, tRelief, tFine; uniform vec4 uGrid;
+uniform vec3 uWho; uniform vec4 uRush; uniform vec4 uFeet[12]; uniform float uLocal; uniform float uLens, uCloud, uSoft, uDrift, uLamp, uSea, uDeep; uniform vec4 uReach, uFace; uniform vec3 uMap; uniform vec2 uKind; uniform sampler2D tSnow1, tSnow2, tRock, tRockN, tPine, tMap, tRelief, tFine; uniform vec4 uGrid;
 centroid varying vec3 vPos; centroid varying vec3 vNor; centroid varying vec3 vLight; varying vec2 vMap;
 #ifdef OUTER
 varying float vHold; uniform vec4 uTurn, uVale; uniform vec3 uShift; // uVale: what lies in the valley, its height, the tree line, how ribbed the walls are
@@ -204,7 +214,7 @@ vec3 vale(vec3 c, vec3 G, vec3 V, float dist, float foot, float sun, vec3 sky) {
   if (uVale.x > 4.5) { // a city by the sea: streets and roofs under a little snow, and dark water that carries the sky and long streaks of the lights
     float k = 0.0, reach = 0.0; for (int i = 0; i < 6; i++) { vec4 q = uCity[i]; if (q.z <= 0.0) break; float d = length(p - q.xy); k = max(k, q.w * smoothstep(q.z, q.z * 0.55, d + q.z * 0.35 * (vn(p * 0.0016 + float(i)) - 0.5))); vec2 a = normalize(q.xy - cameraPosition.xz), e = p - cameraPosition.xz; reach += q.w * exp(-pow(max(dot(q.xy - p, a), 0.0) / (q.z * 0.95), 2.0)) * smoothstep(q.z * 1.05, q.z * 0.5, abs(dot(p - q.xy, vec2(-a.y, a.x)))); }
     float wet = smoothstep(1.4, 0.4, up); if (wet > 0.0) { vec3 W = normalize(vec3((vn(p * 0.031 + uTime * 0.05) - 0.5) * 0.09 + (vn(p * 0.13 - uTime * 0.13) - 0.5) * 0.05, 1.0, (vn(p * 0.033 + 9.0) - 0.5) * 0.09 + (vn(p * 0.12 + uTime * 0.1) - 0.5) * 0.05)); R = reflect(-V, W); R.y = abs(R.y); fres = 0.02 + 0.98 * pow(1.0 - max(dot(W, V), 0.0), 5.0);
-      vec2 e = p - cameraPosition.xz; float th = atan(e.x, e.y), st = pow(vn(vec2(th * 520.0, dist * 0.0009)), 3.0) + 0.7 * pow(vn(vec2(th * 1700.0 + 9.0, dist * 0.002)), 4.0); // each lamp draws a line toward the eye
+      vec2 e = p - cameraPosition.xz; float th = atan(e.x, e.y), ld = log(max(dist, 1.0)), st = (pow(vn(vec2(th * 260.0, ld * 9.0)), 2.0) * 0.75 + 0.55 * pow(vn(vec2(th * 700.0 + 9.0, ld * 21.0)), 3.0)) * (0.30 + 0.95 * smoothstep(0.30, 0.75, vn(vec2(th * 85.0 + uTime * 0.03, ld * 150.0)) * 0.6 + vn(vec2(th * 40.0, ld * 420.0 - uTime * 0.2)) * 0.4)) * 0.62; // each lamp draws a line toward the eye
       vec3 s = vec3(0.004, 0.011, 0.017) * sky * 2.0 + hazeCol(R) * fres * 0.85 + uSunCol * sun * pow(max(dot(R, uSunDir), 0.0), 90.0) * 1.2 + uLamp * mix(vec3(1.0, 0.60, 0.28), vec3(0.85, 0.90, 1.0), step(0.72, vn(vec2(th * 520.0, 3.0)))) * min(reach, 1.3) * st * 1.2 * (0.7 + 0.6 * vn(p * vec2(0.05, 0.02)));
       c = mix(c, s, wet); if (wet > 0.99) return c; }
     if (k > 0.01) { // blocks along two street grids that meet at an angle
@@ -252,7 +262,7 @@ void main() {
     px.a = clamp((al - 0.42) / max(fwidth(al), 0.05) + 0.5, 0.0, 1.0); if (px.a < 0.06) discard; // the graphics card turns this into part-covered pixels
   #endif
     vec3 g = pow(max(t.rgb / max(t.a, 0.35), 0.0), vec3(2.2)); float l = dot(g, vec3(0.3, 0.6, 0.1)); px.rgb = mix(vec3(l), g, 0.30) * vec3(0.50, 0.56, 0.60) * (0.55 + 0.45 * vSeed) + vec3(0.011, 0.016, 0.017);
-    float dust = vn3(vPos * 3.1) * 0.6 + vnf(vPos.xz * 11.0 + vPos.y * 7.0, wide * 11.0) * 0.4; load = smoothstep(0.42, 0.62, dust + 0.30 * (N.y - 0.45)) * 0.85 * smoothstep(-0.1, 0.35, N.y); out1 = 0.35 + 0.65 * vUv.y; ao *= 0.50 + 0.55 * smoothstep(0.1, 0.8, vUv.y); }
+    float dust = vn3(vPos * 3.1) * 0.6 + vnf(vPos.xz * 11.0 + vPos.y * 7.0, wide * 11.0) * 0.4; load = smoothstep(0.30, 0.66, dust + 0.34 * (N.y - 0.40) + 0.10 * (vUv.y - 0.5)) * 0.92 * smoothstep(-0.15, 0.35, N.y); out1 = 0.35 + 0.65 * vUv.y; ao *= 0.50 + 0.55 * smoothstep(0.1, 0.8, vUv.y); }
   else if (vKind < 0.5) { // the snow lying on the bough: a thick pad with a ragged edge
     float e = vUv.y, rag = vnf(vPos.xz * 5.5 + vPos.y * 4.0, wide * 5.5) * 0.6 + vnf(vPos.zx * 15.0 - vPos.y * 9.0, wide * 15.0) * 0.4, cut0 = 0.50 + 1.05 * (rag - 0.42) + 0.30 * (vn3(vPos * 1.9) - 0.5);
   #ifdef LOW
@@ -261,6 +271,8 @@ void main() {
     px.a = clamp((cut0 - e) / max(fwidth(cut0 - e), 0.03) + 0.5, 0.0, 1.0); if (px.a < 0.06) discard;
   #endif
     vec3 lumps = vec3(vn3(vPos * 2.7), 0.5, vn3(vPos.zyx * 2.7 + 7.0)) - 0.5 + (vec3(vn3(vPos * 9.0), 0.5, vn3(vPos.zyx * 9.0 + 3.0)) - 0.5) * 0.6; N = normalize(N + lumps * vec3(1.5, 0.0, 1.5) * smoothstep(0.6, 0.05, wide)); load = gl_FrontFacing ? 1.0 : 0.35; px.rgb = vec3(0.03, 0.045, 0.04); ao *= gl_FrontFacing ? 1.05 - 0.25 * smoothstep(0.4, 1.0, e) : 0.5; out1 = 0.4; }
+  else if (vUv.x > 0.5) { // the thick of the tree: needles in shade, snow caught on every ledge of them
+    float n = mix(vn3(vPos * vec3(5.1, 7.6, 5.1)), 0.5, smoothstep(0.08, 0.25, wide)), tier = fract(vUv.y); px.rgb = vec3(0.013, 0.021, 0.021) * (0.6 + 0.8 * n); load = smoothstep(0.50, 0.68, n * 0.80 + 0.20 * tier) * 0.62; N = normalize(N + vec3(n - 0.5, 0.35 * load, 0.5 - n)); ao *= 0.34 + 0.40 * tier; out1 = 0.2; }
   vec3 alb = mix(px.rgb, vec3(0.84, 0.88, 0.95), load * 0.95);
   float ndl = dot(N, uSunDir), back = pow(max(dot(-V, uSunDir), 0.0), 3.0); vec3 sunS = mix(uSunCol, vec3(dot(uSunCol, vec3(0.3, 0.5, 0.2))) * vec3(1.02, 1.0, 0.97), 0.5 * load);
   sun = mix(sun, 0.8, uSoft); vec3 c = alb * (skylight(normalize(N + vec3(0.0, 0.25, 0.0))) * ao + LAMP * (vLight.z * uLamp * 1.6) + sunS * sun * (gl_FrontFacing ? 1.0 : 0.15) * (max(ndl, 0.0) * 0.80 + 0.20 * clamp(ndl * 0.6 + 0.4, 0.0, 1.0))) + (alb * 0.45 + vec3(0.02, 0.025, 0.01)) * uSunCol * sun * back * 0.4 * smoothstep(0.4, 1.0, out1);
@@ -305,7 +317,7 @@ void main() {
   #if !defined(OUTER) && !defined(LOW)
     if (closeUp > 0.03) { vec4 r3 = worked(w / 0.93 + 0.11); lean += r3.xy * 0.20 * closeUp * smoothstep(0.06, 0.02, foot); crest = max(crest, r3.b * 0.5 * closeUp * k); open += (r3.a - 0.5) * 0.5 * closeUp; }
   #endif
-    b += lean * 0.46 * k; }
+    b += lean * (0.55 + 0.36 * exp(-dist * 0.045)) * k; }
   #ifdef OUTER
   if (uVale.w > 0.0) { float st = smoothstep(0.84, 0.60, G.y) * uVale.w * smoothstep(1500.0, 200.0, foot * 60.0); if (st > 0.0) { bool side = abs(G.x) > abs(G.z); float al = side ? vPos.z : vPos.x, dn = vPos.y, q = al / 24.0 + 1.6 * vn(vec2(al * 0.012, dn * 0.004)) + 0.5 * vn(vec2(al * 0.05, dn * 0.012)), f = fract(q), rib = f < 0.7 ? -0.34 : 0.70; rib *= st * smoothstep(0.0, 0.14, min(f, 1.0 - f)) * smoothstep(12.0, 3.0, foot); if (side) b.y += rib; else b.x += rib; open += ((f < 0.7 ? f / 0.7 : (1.0 - f) / 0.3) - 0.5) * 0.35 * st; } } // the walls are ribbed too
   #endif
@@ -319,7 +331,7 @@ void main() {
   #endif
   #ifndef OUTER
   if (uKind.x > 0.0) { float st = smoothstep(0.80, 0.60, G.y) * uKind.x * (1.0 - smoothstep(0.0, 0.5, vMix)) * smoothstep(8.0, 30.0, dist); if (st > 0.0) { float q = vPos.x / 7.5 + 2.4 * vn(vPos.xz * vec2(0.045, 0.016)) + 1.1 * vn(vPos.xz * vec2(0.17, 0.05)), f = fract(q), rib = smoothstep(0.0, 0.66, f) * smoothstep(1.0, 0.66, f), some = smoothstep(0.30, 0.65, vn(vPos.xz * vec2(0.03, 0.011) + 8.0)); b.x += (f < 0.66 ? -0.26 : 0.46) * st * some * rib * (1.0 - rib) * 4.0; open += (rib - 0.5) * 0.34 * st * some; } } // flutes: ribs the sliding snow leaves down the steepest faces, away from where people ride
-  if (groom > 0.01) { float q = vPos.x / 0.125 + 0.25 * vn(vPos.xz * vec2(0.9, 0.35)), fine = smoothstep(0.60, 0.18, foot / 0.125) * (0.45 + 0.75 * vn(vPos.xz * vec2(1.1, 0.5) + 6.0)), lane = vPos.x / 5.2 + 0.03 * sin(vPos.z * 0.05), e = abs(fract(lane) - 0.5) * 2.0; b *= 1.0 - 0.6 * groom; b.x += cos(q * 6.2832) * 0.17 * groom * fine; open += (0.5 * sin(q * 6.2832) * 0.28 * fine + (step(0.5, fract(lane * 0.5)) - 0.5) * 0.16 - smoothstep(0.93, 1.0, e) * 0.3) * groom; } // corduroy, laid in lanes by the snowcat
+  if (groom > 0.01) { float q = vPos.x / 0.125 + 0.25 * vn(vPos.xz * vec2(0.9, 0.35)), fine = smoothstep(0.60, 0.18, foot / 0.125) * (0.45 + 0.75 * vn(vPos.xz * vec2(1.1, 0.5) + 6.0)), lane = vPos.x / 5.2 + 0.03 * sin(vPos.z * 0.05), e = abs(fract(lane) - 0.5) * 2.0; b *= 1.0 - 0.6 * groom; b.x += cos(q * 6.2832) * (0.17 + 0.03 * uLocal) * groom * fine; open += (0.5 * sin(q * 6.2832) * (0.28 + 0.10 * uLocal) * fine + (step(0.5, fract(lane * 0.5)) - 0.5) * 0.16 - smoothstep(0.93, 1.0, e) * 0.3) * groom; } // corduroy, laid in lanes by the snowcat
   #endif
   #ifndef LOW
   float grain = 0.0; if (dist * uLens < 14.0) { float kg = smoothstep(14.0, 3.0, dist * uLens); vec2 g1 = vPos.xz / 0.021; grain = (vn(vPos.xz / 0.0085) - 0.5) * 0.9 * smoothstep(0.0085, 0.003, foot) + (vn(g1) - 0.5) * 1.1 * smoothstep(0.03, 0.008, foot) + (vn(vPos.xz / 0.062 + 5.0) - 0.5) * 0.5 * smoothstep(0.05, 0.015, foot); grain *= kg; b += (vec2(vn(g1 + 3.0), vn(g1 + 9.0)) - 0.5) * 0.12 * kg * smoothstep(0.02, 0.005, foot) + (bend(tSnow1, w / 1.9, 2.3) * 0.20 + bend(tSnow2, w / 0.67, 0.9) * 0.08) * kg; }
@@ -327,10 +339,10 @@ void main() {
   const float grain = 0.0;
   #endif
   N = normalize(N + vec3(b.x, 0.0, b.y) * 1.7 * mix(1.0, 0.66, smoothstep(0.22, 0.45, 1.0 - G.y)));
-  { float up = dot(G, uSunDir), tall = up / sqrt(max(1.0 - up * up, 0.05)); sun *= mix(1.0, smoothstep(-0.20, 0.16, tall - crest * 0.60), 0.30 * (1.0 - uSoft)); ao *= clamp(0.80 + 0.40 * open, 0.55, 1.12) * (1.0 + 0.16 * grain); }
+  { float up = dot(G, uSunDir), tall = up / sqrt(max(1.0 - up * up, 0.05)); sun *= mix(1.0, smoothstep(-0.20, 0.16, tall - crest * 0.60), 0.42 * (1.0 - uSoft)); ao *= clamp(0.78 + 0.46 * open, 0.50, 1.14) * (1.0 + 0.16 * grain); }
   #ifndef OUTER
   { // where the rider, and anyone in uFeet, comes near the snow the sky is hidden
-    vec3 r = vPos - uWho + vec3(0.0, 0.9, 0.0); float k = 0.62 * exp(-dot(r.xz, r.xz) / 0.20) * exp(-max(-r.y, 0.0) * 1.7); 
+    vec3 r = vPos - uWho + vec3(0.0, 0.9, 0.0); float gap = max(-r.y, 0.0), rr = dot(r.xz, r.xz), wide1 = 0.55 + 0.16 * gap; float k = max(0.66 * exp(-rr / 0.24) * exp(-gap * 1.7), 0.34 * exp(-rr / (wide1 * wide1)) * exp(-gap * 0.16)); // tight and dark where he stands, wide and faint under him while he flies: it shows where he will come down 
   #ifndef LOW
     for (int i = 0; i < 12; i++) { vec4 f = uFeet[i]; if (f.w <= 0.0) break; vec3 q = vPos - f.xyz; k = max(k, 0.60 * exp(-dot(q.xz, q.xz) / (f.w * f.w)) * exp(-abs(q.y) * 1.4)); }
   #endif
@@ -371,16 +383,17 @@ void main() {
   float raw = dot(N, uSunDir), lit = sun * shade;
   // snow: light spreads inside it, so the edge of a shadow is soft and slightly warm
   vec3 wrap = clamp((vec3(raw) + vec3(0.110, 0.090, 0.070)) / vec3(1.11, 1.09, 1.07), 0.0, 1.0), sky = skylight(normalize(N + G * 0.8)) * ao, glow = mix(LAMP, vec3(0.50, 0.66, 0.86), uLocal) * (vLight.z * uLamp);
-  vec3 sunS = mix(uSunCol, vec3(dot(uSunCol, vec3(0.3, 0.5, 0.2))) * vec3(1.04, 1.0, 0.95), 0.36); sky *= mix(vec3(1.0), vec3(0.96, 1.0, 1.05), 0.8 * (1.0 - uSoft)); // the eye sees sunlit snow white, warm only at its edges, and its shadows blue
-  vec3 c = vec3(0.90, 0.925, 0.95) * (1.0 + 0.10 * grain) * (sky * (0.90 + 0.25 * b.y) * (1.0 + uSoft * 0.70 * (max(raw, -0.05) - 0.25)) + mix(uSunCol, sunS, smoothstep(0.10, 0.42, wrap.g)) * wrap * lit + glow * (1.0 + b.x * 0.6));
+  vec3 sunS = mix(uSunCol, vec3(dot(uSunCol, vec3(0.3, 0.5, 0.2))) * vec3(1.04, 1.0, 0.95), 0.24); float day = smoothstep(0.7, 1.6, uSunCol.g) * (1.0 - uSoft) * (1.0 - uLocal); sky *= mix(vec3(1.0), vec3(0.96, 1.0, 1.05), 0.8 * (1.0 - uSoft)) * mix(vec3(1.0), vec3(0.96, 1.02, 1.02), day); // the eye sees sunlit snow white, warm only at its edges, and its shadows blue
+  vec3 c = vec3(0.90, 0.925, 0.95) * (1.0 + 0.10 * grain) * (sky * (0.90 + 0.25 * b.y) * (1.0 + uSoft * 0.70 * (max(raw, -0.05) - 0.25)) + mix(uSunCol, sunS, smoothstep(0.10, 0.42, wrap.g)) * wrap * (lit * mix(1.0, 0.83, day)) + glow * (1.0 + b.x * 0.6));
+  c = mix(c, c * vec3(0.60, 0.71, 0.90) / (1.0 + c * 0.50), uLocal) * mix(1.0, 0.95, day); // under floodlights the snow is what is lit: held back, or its own grooves burn out
   vec3 Hv = normalize(V + uSunDir); float graze = pow(1.0 - max(dot(N, V), 0.0), 4.0);
   c += uSunCol * lit * (pow(max(dot(N, Hv), 0.0), 24.0) * 0.10 + graze * pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.55); // a wind-crust sheen toward the light
   #if !defined(OUTER) && !defined(LOW)
   if (dist * uLens < 45.0 && lit + vLight.z * uLamp > 0.02) { // single flakes that catch the light as you pass: small mirrors, each turned its own way
     float lod = log2(max(dist * uLens, 1.0) / 4.0), fl = max(floor(lod), 0.0), keepA = lod > 0.0 ? 1.0 - fract(lod) : 1.0; vec3 spark = vec3(0.0);
-    for (int i = 0; i < 2; i++) { float sz = 0.009 * exp2(fl + float(i)); vec2 cell = floor(vPos.xz / sz), in01 = fract(vPos.xz / sz) - 0.5; float r = h21(cell), q = h21(cell + 17.3), u = h21(cell + 5.1); if (r < 0.86) continue;
-      vec3 face = normalize(N * 0.9 + vec3(q - 0.5, 0.0, u - 0.5) * 1.7); float hit = pow(max(dot(face, Hv), 0.0), 380.0) * (1.0 - smoothstep(0.7, 1.5, length(in01) * sz / max(foot, 0.0006))); spark += mix(vec3(1.0), 0.6 + 0.8 * vec3(q, u, 1.0 - q), 0.35) * hit * (i == 0 ? keepA : 1.0 - keepA) * (1.0 + 2.0 * fract(r * 77.0)); }
-    c += (uSunCol * lit * 5.0 + glow * 3.0) * spark * exp(-dist * uLens * 0.045) * smoothstep(2.0, 4.5, dist); }
+    for (int i = 0; i < 2; i++) { float sz = 0.009 * exp2(fl + float(i)); vec2 cell = floor(vPos.xz / sz), in01 = fract(vPos.xz / sz) - 0.5; float r = h21(cell), q = h21(cell + 17.3), u = h21(cell + 5.1); if (r < 0.90) continue;
+      vec3 face = normalize(N * 0.9 + vec3(q - 0.5, 0.0, u - 0.5) * 1.7); float hit = pow(max(dot(face, Hv), 0.0), 380.0) * (1.0 - smoothstep(0.7, 1.5, length(in01) * sz / max(foot, 0.0006))); spark += mix(vec3(1.0), 0.6 + 0.8 * vec3(q, u, 1.0 - q), 0.35) * hit * (i == 0 ? keepA : 1.0 - keepA) * (0.35 + 7.0 * pow(fract(r * 77.0), 5.0)); }
+    c += (uSunCol * lit * 5.0 + glow * 3.0) * spark * exp(-dist * uLens * 0.040) * smoothstep(1.6, 4.0, dist) * mix(1.35, 2.6, day); }
   #endif
   #ifndef OUTER
   if (ice > 0.01) { // old ice: every winter is a band, it breaks into flat faces, light goes in, loses its red and comes back blue; far down there is no light at all
@@ -398,11 +411,11 @@ void main() {
   { // old forest on the lower slopes: single conifers against the snow, thinning toward the tree line and along slide paths
     float line = uVale.z + 260.0 * (vn(vPos.xz * 0.0013 + 5.0) - 0.4) + 110.0 * (vn(vPos.xz * 0.009) - 0.5), wood = smoothstep(line + 110.0, line - 170.0, vPos.y) * (abs(uVale.x - 2.0) < 0.5 ? glade() : max(smoothstep(0.015, 0.07, steep), step(4.5, uVale.x)) * smoothstep(3.0, 12.0, vPos.y - uVale.y)) * smoothstep(260.0, 520.0, dist);
     if (wood > 0.01) {
-      wood *= smoothstep(0.02, 0.62, wood * 0.60 + vn(vPos.xz * 0.012) * 0.30 + vn(vPos.xz * 0.0042 + 3.0) * 0.40 + vn(vPos.xz * 0.05) * 0.16 - (uVale.x > 4.5 ? -0.12 : 0.24)) * (1.0 - 0.8 * mask); vec2 s2 = normalize(uSunDir.xz); vec4 tree = vec4(0.0); float tall = 19.0, cellM = 9.5, fine = smoothstep(0.42, 0.14, foot / cellM);
+      wood *= smoothstep(-0.22, 0.74, wood * 0.60 + vn(vPos.xz * 0.012) * 0.30 + vn(vPos.xz * 0.0042 + 3.0) * 0.40 + vnf(vPos.xz * 0.05, foot * 0.12) * 0.10 - (uVale.x > 4.5 ? -0.12 : 0.24)) * (1.0 - 0.8 * mask); vec2 s2 = normalize(uSunDir.xz); vec4 tree = vec4(0.0); float tall = 19.0, cellM = 9.5, fine = smoothstep(0.42, 0.14, foot / cellM);
       if (fine > 0.0) for (int i = 0; i < 6; i++) { float f = 0.88 - 0.16 * float(i); vec2 q = (vPos + V * (f * tall / max(dot(V, G), 0.22))).xz / cellM, id = floor(q); float r = h21(id); if (r > wood * 1.15 || f > 0.55 + 0.5 * fract(r * 71.3)) continue; // where the eye meets each height of the canopy
         vec2 o = q - id - 0.5 - (vec2(fract(r * 91.7), fract(r * 37.3)) - 0.5) * 0.45; float d = length(o), rad = 0.42 * (1.08 - f) * (0.75 + 0.5 * fract(r * 13.1)); if (d < rad) { tree = vec4(0.5 + 0.5 * dot(o / max(d, 1e-3), s2), f, fract(r * 53.0), 1.0); break; } }
       vec3 light = skylight(normalize(N + vec3(0.0, 0.6, 0.0))) * ao, pine = vec3(0.034, 0.050, 0.046) * (0.65 + 0.8 * tree.z) + vec3(0.30, 0.32, 0.35) * smoothstep(0.25, 0.95, tree.y) * (0.25 + 0.75 * tree.z);
-      pine *= 0.65 + 0.7 * vn(vPos.xz * 0.011 + 30.0); vec3 near3 = mix(c * (1.0 - (uVale.x > 4.5 ? 0.84 : 0.66) * wood), pine * (light * (0.55 + 0.9 * tree.y) + uSunCol * sun * tree.x * (0.55 + 0.65 * tree.y)), tree.w), far3 = mix(c, vec3(0.030, 0.050, 0.050) * (0.62 + 0.40 * vn(vPos.xz * 0.0045) + 0.45 * vnf(vPos.xz * 0.03, foot * 0.03) + 0.35 * vnf(vPos.xz * 0.075, foot * 0.075)) * (light + uSunCol * clamp(raw * 0.8 + 0.15, 0.0, 1.0) * lit), wood * ((uVale.x > 4.5 ? 0.84 : 0.70) + 0.16 * smoothstep(0.30, 0.55, vnf(vPos.xz * 0.045 + 9.0, foot * 0.045) * 0.6 + vnf(vPos.xz * 0.11, foot * 0.11) * 0.4))); c = mix(far3, near3, fine);
+      pine *= 0.65 + 0.7 * vn(vPos.xz * 0.011 + 30.0); vec3 near3 = mix(c * (1.0 - (uVale.x > 4.5 ? 0.84 : 0.66) * wood), pine * (light * (0.55 + 0.9 * tree.y) + uSunCol * sun * tree.x * (0.55 + 0.65 * tree.y)), tree.w), far3 = mix(c, vec3(0.030, 0.050, 0.050) * (0.62 + 0.40 * vn(vPos.xz * 0.0045) + 0.45 * vnf(vPos.xz * 0.03, foot * 0.03) + 0.35 * vnf(vPos.xz * 0.075, foot * 0.075)) * (light + uSunCol * clamp(raw * 0.8 + 0.15, 0.0, 1.0) * lit), wood * ((uVale.x > 4.5 ? 0.90 : 0.76) + 0.10 * smoothstep(0.30, 0.55, vnf(vPos.xz * 0.045 + 9.0, foot * 0.045) * 0.6 + vnf(vPos.xz * 0.11, foot * 0.11) * 0.4))); c = mix(far3, near3, fine);
     }
   }
   #endif
@@ -412,6 +425,10 @@ void main() {
   #endif
   if (uVale.x > 0.5 && vPos.y < uVale.y + (uVale.x > 4.5 ? 420.0 : 26.0)) c = vale(c, G, V, dist, foot, sun, sky);
   if (uSea * uSeaK > 0.0) c = sea(c, sun, cameraPosition);
+  #endif
+  #if !defined(OUTER) && !defined(LOW)
+  if (uRush.x > 0.01 && dist < 42.0) { vec2 e = vPos.xz - uWho.xz, q = vec2(dot(e, uRush.yz), dot(e, vec2(uRush.z, -uRush.y))), g = vPos.xz + uRush.yz * uRush.w; vec2 s = vec2(dot(g, uRush.yz), dot(g, vec2(uRush.z, -uRush.y))); s.y += 0.7 * vn(s * vec2(0.09, 0.25)); // long low threads of loose snow, dragged along by the wind of his passing
+    float d = vn(vec2(s.x * 0.16, s.y * 1.7)) * 0.55 + vn(vec2(s.x * 0.42, s.y * 4.6)) * 0.45, near1 = smoothstep(42.0, 18.0, dist) * smoothstep(1.2, 4.0, dist) * smoothstep(0.35, 1.3, abs(q.y)) * exp(-q.y * q.y * 0.006), th = smoothstep(0.40, 0.76, d * 1.02) * near1 * uRush.x; { float u = vn(vec2(s.x * 0.55, s.y * 7.5)) * 0.6 + vn(vec2(s.x * 1.3, s.y * 17.0)) * 0.4, side1 = smoothstep(26.0, 8.0, dist) * smoothstep(0.3, 1.6, abs(q.y)) * uRush.x; c *= 1.0 + (u - 0.5) * (0.62 - 0.32 * groom) * side1; } /* the grain of the snow, drawn out the way he goes */ c = mix(c, max(c, (sky * 1.16 + uSunCol * (0.16 + 0.50 * lit)) * mix(1.0, 0.36, uLocal)) * mix(1.06, 1.0, uLocal), th * mix(0.92, 0.55, uLocal)); }
   #endif
   if (uDrift > 0.0) { vec2 q = vec2(dot(vPos.xz, vec2(0.94, 0.34)), dot(vPos.xz, vec2(-0.34, 0.94))); float d = vn(vec2(q.x * 0.10 - uTime * 1.7, q.y * 0.55 + 2.0 * vn(q * 0.05))) * vn(vec2(q.x * 0.031 - uTime * 0.55, q.y * 0.09)); c = mix(c, sky * 1.05, uDrift * smoothstep(0.22, 0.60, d) * 0.45 * smoothstep(2.0, 9.0, dist)); } // snow running along the ground
   #endif

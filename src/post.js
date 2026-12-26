@@ -1,6 +1,6 @@
 // From light to picture: motion blur, depth of field, bloom with a wide anamorphic streak, a film curve and the colour grade.
 import * as THREE from 'three';
-import { SUN } from './shade.js';
+import { SUN, LOOK } from './shade.js';
 
 // How each mood is exposed and graded. dark and light tint the two ends of the picture; bend is contrast; ray, flare and streak are what a bright light does to the lens.
 const GRADE = {
@@ -25,10 +25,10 @@ export function makePost(renderer, { samples = 4, low = false } = {}) {
 
   // got: one broken pixel (less than no light, a glint with nothing bright beside it) would be smeared into a white bar of discs by the blur, so it is replaced by its neighbour
   // k: what stands still in the picture, the rider above all, is not smeared into what rushes by
-  const blur = pass({ tC: { value: null }, tD: { value: null }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uWho: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uShut: { value: 0 }, uN: { value: 9 } }, /* glsl */`
-    varying vec2 vUv; uniform sampler2D tC, tD; uniform mat4 uInv, uPrev; uniform vec3 uWho, uMove; uniform float uShut, uN;
+  const blur = pass({ tC: { value: null }, tD: { value: null }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uWho: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uShut: { value: 0 }, uPeri: { value: 0 }, uN: { value: 9 } }, /* glsl */`
+    varying vec2 vUv; uniform sampler2D tC, tD; uniform mat4 uInv, uPrev; uniform vec3 uWho, uMove; uniform float uShut, uPeri, uN;
     float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-    vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut, -0.045, 0.045); }
+    vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); vec2 e = (uv - 0.5) * vec2(1.25, 1.0); float far = uPeri * smoothstep(0.24, 0.62, length(e)); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut * (1.0 + 2.2 * far), -0.045 - 0.03 * far, 0.045 + 0.03 * far); } // at speed the edges of the picture run
     bool bad(vec3 c) { return any(isnan(c)) || any(isinf(c)) || min(c.r, min(c.g, c.b)) < -0.02; } float top(vec3 c) { return max(c.r, max(c.g, c.b)); } vec3 got(vec2 uv) { vec3 c = texture2D(tC, uv).rgb; bool b = bad(c); if (!b && top(c) < 20.0) return c; vec3 d = texture2D(tC, uv + vec2(0.0025, 0.004)).rgb; if (bad(d)) return b ? vec3(0.5) : c; return !b && top(d) > top(c) * 0.1 ? c : d; }
     void main() { vec2 v = vel(vUv); vec3 c = got(vUv); float n = 1.0; if (dot(v, v) > 1e-7) { float j = r1(gl_FragCoord.xy) - 0.5; for (float i = 0.0; i < 16.0; i++) { if (i >= uN) break; vec2 q = vUv + v * ((i + 0.5 + j) / uN - 0.5); vec2 o = vel(q); float k = 0.01 + smoothstep(0.05, 0.9, dot(o, o) / (dot(v, v) + 1e-8)); c += min(got(q), 5.0) * k; n += k; } } gl_FragColor = vec4(c / n, 1.0); }`);
   const dof = pass({ tC: { value: null }, tD: { value: null }, uNear: { value: 1 }, uFar: { value: 2 }, uFocus: { value: 10 }, uAper: { value: 0 }, uAsp: { value: 1 } }, /* glsl */`
@@ -90,7 +90,7 @@ ${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, u
     render(world, camera, o = {}) {
       renderer.setRenderTarget(shot); renderer.render(world, camera); const tris = { ...renderer.info.render };
       camera.updateMatrixWorld(); VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); let from = shot;
-      if (o.prev && o.shutter && (!low || o.film)) { const u = blur.uniforms; u.tC.value = shot.texture; u.tD.value = shot.depthTexture; u.uInv.value.copy(VP).invert(); u.uPrev.value.copy(o.prev); u.uWho.value.copy(o.who); u.uMove.value.copy(o.move); u.uShut.value = o.shutter; u.uN.value = o.film ? 15 : 7; run(blur, a); from = a; }
+      if (o.prev && o.shutter && (!low || o.film)) { const u = blur.uniforms; u.tC.value = shot.texture; u.tD.value = shot.depthTexture; u.uInv.value.copy(VP).invert(); u.uPrev.value.copy(o.prev); u.uWho.value.copy(o.who); u.uMove.value.copy(o.move); u.uShut.value = o.shutter; u.uPeri.value = o.film ? 0 : LOOK.uRush.value.x; u.uN.value = o.film ? 15 : 7; run(blur, a); from = a; }
       if (o.aperture) { const u = dof.uniforms; u.tC.value = from.texture; u.tD.value = shot.depthTexture; u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = o.focus; u.uAper.value = o.aperture; u.uAsp.value = W / H; b ||= make(W, H); run(dof, b); from = b; }
       let src = from; for (let i = 0; i < LV; i++) { down.uniforms.tC.value = src.texture; down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); down.uniforms.uFirst.value = i ? 0 : 1; run(down, mips[i]); src = mips[i]; }
       const auto = renderer.autoClear; renderer.autoClear = false; for (let i = LV - 1; i > 0; i--) { up.uniforms.tC.value = mips[i].texture; up.uniforms.uPx.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.uK.value = 0.85; run(up, mips[i - 1]); } renderer.autoClear = auto;

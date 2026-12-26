@@ -74,6 +74,22 @@ export function human(m, o, lod, mark, S) { // lod: 0 for those who stand close 
   else if (o.item) part(() => hold[o.item](m, low), only(ITEM));
 }
 
+// One of the many at the back: about 170 triangles, the same bones, the same dances. o: she, bare (a bikini or no shirt), long, hat, item
+export function plainOne(m, o, mark, S) {
+  const { she, bare } = o, part = (f, w) => { const n0 = m.verts(); f(); mark(n0, w); }, only = (b) => (x, y, z, w) => { w[0] = w[1] = b; w[2] = 0; }, top = bare ? [o.skinHue, 0.6, 0, S.skin] : [o.top, 0.8, 0, S.plain];
+  const spine = (x, y, z, w) => { if (y < 1.25) { w[0] = PELVIS; w[1] = CHEST; w[2] = smooth(0.95, 1.13, y); } else { w[0] = CHEST; w[1] = HEAD; w[2] = 0; } }, wide = bare ? 0 : 0.03, ring = (rows, st, seg = 5) => part(() => { m.style(...st); m.patch(seg, rows.length - 1, (a, b) => { const [y, rx, rz] = rows[Math.round(b * (rows.length - 1))], an = a * TAU; return [Math.cos(an) * rx, y, Math.sin(an) * rz]; }, { wrap: true }); }, spine);
+  ring(she ? [[0.84, 0.13 + wide, 0.11 + wide], [0.94, 0.17 + wide, 0.12 + wide], [1.10, 0.125 + wide, 0.088 + wide], [1.30, 0.150 + wide, 0.125 + wide], [1.44, 0.12 + wide, 0.075 + wide], [1.53, 0.05, 0.05]] : [[0.84, 0.13 + wide, 0.11 + wide], [0.94, 0.16 + wide, 0.115 + wide], [1.12, 0.15 + wide, 0.10 + wide], [1.33, 0.185 + wide, 0.12 + wide], [1.44, 0.14 + wide, 0.08 + wide], [1.53, 0.06, 0.06]], top);
+  if (bare && she) ring([[1.235, 0.146, 0.122], [1.33, 0.155, 0.134]], [o.hatHue, 0.7, 0, S.plain]); if (bare) ring([[0.83, 0.142, 0.122], [0.97, 0.178, 0.128]], [o.legs, 0.8, 0, S.plain]);
+  for (const i of [0, 1]) { const e = i ? -1 : 1, fat = bare ? 0.8 : 1;
+    part(() => { const st = bare ? [o.skinHue, 0.6, 0, S.skin] : [o.legs, 0.85, 0, S.plain]; m.style(...st).tube([V(e * HIP[0], 0.92, 0), V(e * KNEE[0], KNEE[1], KNEE[2]), V(e * ANKLE[0], 0.10, -0.02)], [0.105 * fat, 0.078 * fat, 0.072 * fat], 4, { cap: false }); }, (x, y, z, w) => { w[0] = LEG[i]; w[1] = LEG[i] + 1; w[2] = smooth(0.58, 0.43, y); });
+    part(() => m.style(0x2a2230, 0.8, 0, S.plain).tube([V(e * ANKLE[0], 0.055, -0.08), V(e * ANKLE[0], 0.05, 0.17)], [0.07, 0.05], 4, { cap: false }), only(LEG[i] + 2));
+    const at = (s, d = 0) => V(e * (SHO[0] + DX * s), SHO[1] + DY * s, SHO[2] + d); part(() => m.style(...top).tube([at(-0.03), at(UPPER), at(UPPER + FORE)], [0.066 * fat, 0.052 * fat, 0.045 * fat], 4, { cap: false }), (x, y, z, w) => { const s = (Math.abs(x) - SHO[0]) * DX + (y - SHO[1]) * DY; w[0] = s < UPPER * 0.6 ? CHEST : ARM[i] + 1; w[1] = ARM[i]; w[2] = s < UPPER * 0.6 ? smooth(-0.05, 0.02, s) : smooth(UPPER + 0.04, UPPER - 0.04, s); });
+    part(() => m.style(o.skinHue, 0.6, 0, S.skin).tube([at(UPPER + FORE - 0.01), at(UPPER + FORE + 0.13)], [0.042, 0.032], 3, { cap: false }), only(ARM[i] + 2)); }
+  part(() => { m.style(o.skinHue, 0.6, 0, S.skin).ball(0, 1.645, 0.006, 0.082, 0.112, 0.094, 5); m.style(0x17131c, 0.2, 0, S.gloss).box(0, 1.665, 0.088, 0.135, 0.045, 0.03, 0);
+    if (o.long) m.style(o.hairHue, 0.7, 0, S.hair).tube([V(0, 1.74, -0.03), V(0, 1.62, -0.055), V(0, 1.40, -0.085)], [0.075, 0.10, 0.06], 5, { oval: 1.1, cap: false }); else m.style(o.hairHue, 0.7, 0, S.hair).ball(0, 1.675, -0.022, 0.09, 0.098, 0.088, 5);
+    if (o.hat) { m.style(o.hatHue, 0.9, 0, S.plain).tube([V(0, 1.69, 0), V(0, 1.76, -0.006), V(0, 1.795, -0.01)], [0.103, 0.085, 0.03], 5, { cap: false }); if (o.hat === 'pom') m.ball(0, 1.82, -0.01, 0.05, 0.05, 0.05, 3); } }, only(HEAD));
+}
+
 // ---- how they move ----
 // Everything below works in one set of numbers that is filled again for each person, so nothing is made while the game runs.
 export function makePoser(count) {

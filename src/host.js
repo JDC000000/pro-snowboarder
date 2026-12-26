@@ -1,8 +1,8 @@
 // The two hosts: she and he take turns with a microphone when you do something worth shouting about. Their pictures come from tools/host_portrait.py, their voices are a computer's and their words are in tools/host_lines.txt (tools/voice_build.py).
-// makeHost({ sound }) gives { say(kind, t), el, family, stop() }. kinds: start, chug, bong, crew (the girls behind you, no picture), big, huge, named, glory, crash, caught, win; a named jump may add its kind: 'named:rail' or 'named:cliff', 'air', 'pipe', 'hip'.
-// say() answers the line she took, or false when she is still talking. No line comes twice on one run; which line comes is counted, not drawn by chance.
+// makeHost({ sound }) gives { say(kind, t), el, family, stop() }. kinds: start, chug, bong, crew (the girls behind you, with a card of their own: tools/crew_portrait.py), big, huge, named, glory, crash, caught, win; a named jump may add its kind: 'named:rail' or 'named:cliff', 'air', 'pipe', 'hip'.
+// say() answers the line she took, or false when she is still talking. No line comes twice on one run; which line comes is counted, not drawn by chance. adult and drink lines are left out in family mode; a kind with nothing left then stays quiet.
 export const LINES = [
-  { id: 'start1', who: 'H', kind: 'start', say: 'Stretch first, hot stuff!', at: [0, 2.016] },
+  { id: 'start1', who: 'H', kind: 'start', say: 'Stretch first, hot stuff!', at: [0, 2.016], adult: 1 },
   { id: 'start2', who: 'G', kind: 'start', say: 'Warm up properly. Nobody likes a quick finish!', at: [2.266, 3.147], adult: 1 },
   { id: 'start3', who: 'H', kind: 'start', say: 'Show me something my ex couldn\'t!', at: [5.663, 2.181], adult: 1 },
   { id: 'start4', who: 'G', kind: 'start', say: 'Helmet on, standards off!', at: [8.094, 1.902] },
@@ -10,13 +10,13 @@ export const LINES = [
   { id: 'start6', who: 'G', kind: 'start', say: 'Wax on. Pants optional!', at: [13.003, 2.043], adult: 1 },
   { id: 'start7', who: 'H', kind: 'start', say: 'Be bold. I\'ve got a date at four!', at: [15.295, 2.482] },
   { id: 'start8', who: 'G', kind: 'start', say: 'Protection on? Good. Go nuts!', at: [18.027, 2.185], adult: 1 },
-  { id: 'start9', who: 'H', kind: 'start', say: 'Slow is fine. Fast is hotter!', at: [20.462, 2.504] },
+  { id: 'start9', who: 'H', kind: 'start', say: 'Slow is fine. Fast is hotter!', at: [20.462, 2.504], adult: 1 },
   { id: 'start10', who: 'G', kind: 'start', say: 'Nice stance. Been practising alone?', at: [23.216, 2.49], adult: 1 },
   { id: 'start11', who: 'H', kind: 'start', say: 'Smile, you\'re on TV!', at: [25.956, 1.918] },
   { id: 'start12', who: 'G', kind: 'start', say: 'Waiver signed? Lovely. Go nuts!', at: [28.124, 2.304] },
-  { id: 'chug1', who: 'H', kind: 'chug', say: 'Down in one! I\'m impressed! ~!', at: [30.678, 2.544] },
+  { id: 'chug1', who: 'H', kind: 'chug', say: 'Down in one! I\'m impressed!', at: [30.678, 2.544], drink: 1, adult: 1 },
   { id: 'chug2', who: 'G', kind: 'chug', say: 'Breakfast. The most important beer of the day!', at: [33.473, 2.791], drink: 1 },
-  { id: 'chug3', who: 'H', kind: 'chug', say: 'You swallow like a champion! ~!', at: [36.514, 2.69] },
+  { id: 'chug3', who: 'H', kind: 'chug', say: 'You swallow like a champion!', at: [36.514, 2.69], drink: 1, adult: 1 },
   { id: 'chug4', who: 'G', kind: 'chug', say: 'Liquid courage. Solid plan!', at: [39.454, 2.246], drink: 1 },
   { id: 'bong1', who: 'H', kind: 'bong', say: 'Hit it, then hit it!', at: [41.95, 1.654], adult: 1 },
   { id: 'bong2', who: 'G', kind: 'bong', say: 'Pilot to tower: we are very high!', at: [43.854, 2.325], adult: 1 },
@@ -31,9 +31,9 @@ export const LINES = [
   { id: 'big7', who: 'H', kind: 'big', say: 'I like a rider who finishes strong!', at: [65.171, 2.464], adult: 1 },
   { id: 'big8', who: 'G', kind: 'big', say: 'Rode it hard, put it away wet!', at: [67.884, 2.176], adult: 1 },
   { id: 'big9', who: 'H', kind: 'big', say: 'Crisper than a bottle of Dom!', at: [70.31, 3.412], drink: 1 },
-  { id: 'big10', who: 'G', kind: 'big', say: 'Smoother than a divorce lawyer!', at: [73.972, 2.002] },
+  { id: 'big10', who: 'G', kind: 'big', say: 'Smoother than a divorce lawyer!', at: [73.972, 2.002], adult: 1 },
   { id: 'big11', who: 'H', kind: 'big', say: 'Grab it like you mean it!', at: [76.224, 1.701], adult: 1 },
-  { id: 'big12', who: 'G', kind: 'big', say: 'Filthy! Absolutely filthy!', at: [78.175, 2.07] },
+  { id: 'big12', who: 'G', kind: 'big', say: 'Filthy! Absolutely filthy!', at: [78.175, 2.07], adult: 1 },
   { id: 'big13', who: 'H', kind: 'big', say: 'You can grab mine next!', at: [80.495, 1.997], adult: 1 },
   { id: 'big14', who: 'G', kind: 'big', say: 'Nice package. Great delivery!', at: [82.742, 2.261], adult: 1 },
   { id: 'big15', who: 'H', kind: 'big', say: 'Good hands. Noted!', at: [85.253, 1.996], adult: 1 },
@@ -42,13 +42,13 @@ export const LINES = [
   { id: 'big18', who: 'G', kind: 'big', say: 'Mama said size doesn\'t matter. Mama lied!', at: [92.8, 3.031], adult: 1 },
   { id: 'big19', who: 'H', kind: 'big', say: 'I felt that in my perm!', at: [96.081, 1.829] },
   { id: 'big20', who: 'G', kind: 'big', say: 'Firm landing. Soft hands. Dreamy!', at: [98.16, 2.429], adult: 1 },
-  { id: 'big21', who: 'H', kind: 'big', say: 'Better than my second wedding!', at: [100.839, 2.03] },
-  { id: 'big22', who: 'G', kind: 'big', say: 'Cleaner than my criminal record!', at: [103.119, 2.101] },
+  { id: 'big21', who: 'H', kind: 'big', say: 'Better than my second wedding!', at: [100.839, 2.03], adult: 1 },
+  { id: 'big22', who: 'G', kind: 'big', say: 'Cleaner than my criminal record!', at: [103.119, 2.101], adult: 1 },
   { id: 'big23', who: 'H', kind: 'big', say: 'My safe word is "encore"!', at: [105.471, 2.062], adult: 1 },
   { id: 'big24', who: 'G', kind: 'big', say: 'Put that on my tombstone!', at: [107.783, 1.86] },
   { id: 'big25', who: 'H', kind: 'big', say: 'Can\'t get hurt in the air!', at: [109.893, 2.125] },
-  { id: 'big26', who: 'G', kind: 'big', say: 'That one had gravy on it!', at: [112.268, 1.865] },
-  { id: 'big27', who: 'H', kind: 'big', say: 'Nice work. Call me later!', at: [114.383, 2.122] },
+  { id: 'big26', who: 'G', kind: 'big', say: 'That one had gravy on it!', at: [112.268, 1.865], adult: 1 },
+  { id: 'big27', who: 'H', kind: 'big', say: 'Nice work. Call me later!', at: [114.383, 2.122], adult: 1 },
   { id: 'big28', who: 'G', kind: 'big', say: 'That\'s how you get free drinks!', at: [116.755, 1.976], drink: 1 },
   { id: 'big29', who: 'H', kind: 'big', say: 'Okay, show-off. Keep going!', at: [118.981, 2.401] },
   { id: 'big30', who: 'G', kind: 'big', say: 'You absolute weapon!', at: [121.632, 1.682] },
@@ -68,21 +68,21 @@ export const LINES = [
   { id: 'huge10', who: 'G', kind: 'huge', say: 'That\'s illegal in nine provinces!', at: [158.135, 2.399] },
   { id: 'huge11', who: 'H', kind: 'huge', say: 'I\'d leave my husband for that!', at: [160.784, 2.129], adult: 1 },
   { id: 'huge12', who: 'G', kind: 'huge', say: 'I just spilled my whole beer!', at: [163.163, 2.007], drink: 1 },
-  { id: 'huge13', who: 'H', kind: 'huge', say: 'Marry me. Or just buy me dinner!', at: [165.42, 2.487] },
+  { id: 'huge13', who: 'H', kind: 'huge', say: 'Marry me. Or just buy me dinner!', at: [165.42, 2.487], adult: 1 },
   { id: 'huge14', who: 'G', kind: 'huge', say: 'Did you pack a lunch up there?!', at: [168.158, 2.015] },
-  { id: 'huge15', who: 'H', kind: 'huge', say: 'Hook up your brother!', at: [170.422, 1.88] },
+  { id: 'huge15', who: 'H', kind: 'huge', say: 'Hook up your brother!', at: [170.422, 1.88], adult: 1 },
   { id: 'huge16', who: 'G', kind: 'huge', say: 'That\'s not a jump, that\'s foreplay!', at: [172.552, 2.158], adult: 1 },
   { id: 'huge17', who: 'H', kind: 'huge', say: 'Cancel my four o\'clock. And my husband!', at: [174.96, 2.953], adult: 1 },
   { id: 'huge18', who: 'G', kind: 'huge', say: 'NASA called. They want you back!', at: [178.163, 2.036] },
-  { id: 'huge19', who: 'H', kind: 'huge', say: 'Tell your mom I said thank you!', at: [180.45, 2.138] },
-  { id: 'huge20', who: 'G', kind: 'huge', say: 'Bigger than my ex\'s lawyer bill!', at: [182.838, 2.139] },
+  { id: 'huge19', who: 'H', kind: 'huge', say: 'Tell your mom I said thank you!', at: [180.45, 2.138], adult: 1 },
+  { id: 'huge20', who: 'G', kind: 'huge', say: 'Bigger than my ex\'s lawyer bill!', at: [182.838, 2.139], adult: 1 },
   { id: 'named-cliff1', who: 'H', kind: 'named:cliff', say: 'Going down? Yes please!', at: [185.227, 2.216], adult: 1 },
   { id: 'named-cliff2', who: 'G', kind: 'named:cliff', say: 'Balls of steel! Handle with care!', at: [187.693, 2.274], adult: 1 },
   { id: 'named-cliff3', who: 'H', kind: 'named:cliff', say: 'I do love a big drop!', at: [190.218, 1.897], adult: 1 },
   { id: 'named-cliff4', who: 'G', kind: 'named:cliff', say: 'Deep, steep, and I need a minute!', at: [192.365, 2.164], adult: 1 },
   { id: 'named-air1', who: 'H', kind: 'named:air', say: 'Get it up! Keep it up!', at: [194.779, 1.886], adult: 1 },
   { id: 'named-air2', who: 'G', kind: 'named:air', say: 'Biggest thing on this hill! After my ego!', at: [196.915, 2.709] },
-  { id: 'named-air3', who: 'H', kind: 'named:air', say: 'Hang there, gorgeous. I\'m enjoying this!', at: [199.874, 2.881] },
+  { id: 'named-air3', who: 'H', kind: 'named:air', say: 'Hang there, gorgeous. I\'m enjoying this!', at: [199.874, 2.881], adult: 1 },
   { id: 'named-air4', who: 'G', kind: 'named:air', say: 'Up all night! Nice!', at: [203.005, 1.645], adult: 1 },
   { id: 'named-pipe1', who: 'H', kind: 'named:pipe', say: 'Lay some pipe, honey!', at: [204.9, 1.707], adult: 1 },
   { id: 'named-pipe2', who: 'G', kind: 'named:pipe', say: 'That pipe\'s legal here too!', at: [206.856, 1.993], adult: 1 },
@@ -91,22 +91,22 @@ export const LINES = [
   { id: 'named-hip1', who: 'H', kind: 'named:hip', say: 'Hips like that should be banned!', at: [214.041, 1.956], adult: 1 },
   { id: 'named-hip2', who: 'G', kind: 'named:hip', say: 'Hips don\'t lie, and neither do I!', at: [216.247, 2.136] },
   { id: 'named-hip3', who: 'H', kind: 'named:hip', say: 'Work those hips! Mercy!', at: [218.633, 2.176], adult: 1 },
-  { id: 'named-rail1', who: 'H', kind: 'named:rail', say: 'Slide right into my inbox!', at: [221.059, 2.298] },
+  { id: 'named-rail1', who: 'H', kind: 'named:rail', say: 'Slide right into my inbox!', at: [221.059, 2.298], adult: 1 },
   { id: 'named-rail2', who: 'G', kind: 'named:rail', say: 'Slicker than massage oil!', at: [223.607, 1.871], adult: 1 },
   { id: 'named-rail3', who: 'H', kind: 'named:rail', say: 'Long, hard and metal. You nailed it!', at: [225.728, 2.66], adult: 1 },
   { id: 'named-rail4', who: 'G', kind: 'named:rail', say: 'Grind it! Grind it, baby!', at: [228.639, 1.979], adult: 1 },
   { id: 'named1', who: 'H', kind: 'named', say: 'You know all the right spots!', at: [230.868, 1.914], adult: 1 },
   { id: 'named2', who: 'G', kind: 'named', say: 'They\'ll name a sandwich after you!', at: [233.031, 2.061] },
   { id: 'glory1', who: 'H', kind: 'glory', say: 'Glory\'s forever. Hangovers aren\'t!', at: [235.342, 2.777], drink: 1 },
-  { id: 'glory2', who: 'G', kind: 'glory', say: 'Head on that beer! Lovely! ~!', at: [238.369, 2.198] },
+  { id: 'glory2', who: 'G', kind: 'glory', say: 'Head on that beer! Lovely!', at: [238.369, 2.198], drink: 1, adult: 1 },
   { id: 'glory3', who: 'H', kind: 'glory', say: 'Drink up. I get prettier!', at: [240.816, 2.025], drink: 1 },
   { id: 'glory4', who: 'G', kind: 'glory', say: 'Tastes like bad decisions!', at: [243.091, 1.99], drink: 1 },
-  { id: 'glory5', who: 'H', kind: 'glory', say: 'Another one? Are you trying to get lucky? ~!', at: [245.331, 3.222] },
+  { id: 'glory5', who: 'H', kind: 'glory', say: 'Another one? Are you trying to get lucky?', at: [245.331, 3.222], drink: 1, adult: 1 },
   { id: 'glory6', who: 'G', kind: 'glory', say: 'Breakfast of champions!', at: [248.804, 1.912], drink: 1 },
   { id: 'glory7', who: 'H', kind: 'glory', say: 'Hydration is important, sweetie!', at: [250.966, 2.461] },
   { id: 'glory8', who: 'G', kind: 'glory', say: 'That\'s one of your five a day!', at: [253.677, 1.937] },
   { id: 'glory9', who: 'H', kind: 'glory', say: 'You\'re cut off. Kidding!', at: [255.863, 1.819], drink: 1 },
-  { id: 'glory10', who: 'G', kind: 'glory', say: 'Barkeep! Same again, and a room! ~!', at: [257.932, 2.539] },
+  { id: 'glory10', who: 'G', kind: 'glory', say: 'Barkeep! Same again, and a room!', at: [257.932, 2.539], drink: 1, adult: 1 },
   { id: 'glory11', who: 'H', kind: 'glory', say: 'Glory\'s forever!', at: [260.722, 1.576] },
   { id: 'glory12', who: 'G', kind: 'glory', say: 'Get that down you, champ!', at: [262.548, 1.742] },
   { id: 'crash1', who: 'H', kind: 'crash', say: 'Finished already? That\'s okay, sweetie!', at: [264.54, 2.687], adult: 1 },
@@ -114,14 +114,14 @@ export const LINES = [
   { id: 'crash3', who: 'H', kind: 'crash', say: 'Face down already? It\'s only noon!', at: [270.363, 2.724], adult: 1 },
   { id: 'crash4', who: 'G', kind: 'crash', say: 'I\'ve seen laundry fold better!', at: [273.337, 2.083] },
   { id: 'crash5', who: 'H', kind: 'crash', say: 'I like it rough, but wow!', at: [275.67, 1.987], adult: 1 },
-  { id: 'crash6', who: 'G', kind: 'crash', say: 'Yard sale! Pants half price!', at: [277.908, 2.271] },
+  { id: 'crash6', who: 'G', kind: 'crash', say: 'Yard sale! Pants half price!', at: [277.908, 2.271], adult: 1 },
   { id: 'crash7', who: 'H', kind: 'crash', say: 'Well, that\'s one way to exfoliate!', at: [280.428, 2.563] },
   { id: 'crash8', who: 'G', kind: 'crash', say: 'Found your goggles. Not your dignity!', at: [283.242, 2.382] },
   { id: 'crash9', who: 'H', kind: 'crash', say: 'Next time, buy the mountain dinner first!', at: [285.874, 3.055], adult: 1 },
   { id: 'crash10', who: 'G', kind: 'crash', say: 'Biggest error of the day!', at: [289.179, 2.217] },
   { id: 'crash11', who: 'H', kind: 'crash', say: 'Want me to kiss it better?', at: [291.646, 1.932], adult: 1 },
   { id: 'crash12', who: 'G', kind: 'crash', say: 'Pulled out too late!', at: [293.829, 1.69], adult: 1 },
-  { id: 'crash13', who: 'H', kind: 'crash', say: 'Walk it off, gorgeous!', at: [295.769, 1.897] },
+  { id: 'crash13', who: 'H', kind: 'crash', say: 'Walk it off, gorgeous!', at: [295.769, 1.897], adult: 1 },
   { id: 'crash14', who: 'G', kind: 'crash', say: 'Gravity\'s still undefeated!', at: [297.916, 1.974] },
   { id: 'crash15', who: 'H', kind: 'crash', say: 'Ten for drama. Zero for landing!', at: [300.14, 2.955] },
   { id: 'crash16', who: 'G', kind: 'crash', say: 'Everybody saw. Everybody!', at: [303.345, 2.237] },
@@ -132,16 +132,16 @@ export const LINES = [
   { id: 'crew5', who: 'C', kind: 'crew', say: 'Room 69. Bring snacks!', at: [316.875, 2.704], adult: 1 },
   { id: 'crew6', who: 'D', kind: 'crew', say: 'You forgot your clothes at my place!', at: [319.829, 2.604], adult: 1 },
   { id: 'crew7', who: 'C', kind: 'crew', say: 'Come here, I\'ve got sunscreen for you to do!', at: [322.682, 3.117], adult: 1 },
-  { id: 'crew8', who: 'D', kind: 'crew', say: 'Is that a beer in your pants, or are you happy to see us? ~!', at: [326.049, 3.815] },
+  { id: 'crew8', who: 'D', kind: 'crew', say: 'Is that a beer in your pants, or are you happy to see us?', at: [326.049, 3.815], drink: 1, adult: 1 },
   { id: 'crew9', who: 'C', kind: 'crew', say: 'You can run, but you\'ll be back by midnight!', at: [330.114, 2.957], adult: 1 },
   { id: 'crew10', who: 'D', kind: 'crew', say: 'Don\'t be shy, we\'re very bendy!', at: [333.321, 2.32], adult: 1 },
   { id: 'crew11', who: 'C', kind: 'crew', say: 'Hot tub seats five. We\'re four!', at: [335.891, 2.688], adult: 1 },
   { id: 'crew12', who: 'D', kind: 'crew', say: 'Last one down keeps me warm!', at: [338.829, 2.489], adult: 1 },
   { id: 'crew13', who: 'C', kind: 'crew', say: 'Hey you! Wait for us!', at: [341.569, 2.077] },
-  { id: 'crew14', who: 'D', kind: 'crew', say: 'We just want a ride!', at: [343.896, 1.994] },
+  { id: 'crew14', who: 'D', kind: 'crew', say: 'We just want a ride!', at: [343.896, 1.994], adult: 1 },
   { id: 'crew15', who: 'C', kind: 'crew', say: 'You forgot our high five!', at: [346.14, 2.14] },
   { id: 'crew16', who: 'D', kind: 'crew', say: 'Race you to the hot chocolate!', at: [348.53, 2.373] },
-  { id: 'caught1', who: 'H', kind: 'caught', say: 'Playing hard to get? Not hard enough!', at: [351.153, 2.667] },
+  { id: 'caught1', who: 'H', kind: 'caught', say: 'Playing hard to get? Not hard enough!', at: [351.153, 2.667], adult: 1 },
   { id: 'caught2', who: 'G', kind: 'caught', say: 'You slowed down on purpose. I would!', at: [354.07, 2.487], adult: 1 },
   { id: 'caught3', who: 'H', kind: 'caught', say: 'Tied up already? Lucky you!', at: [356.807, 2.264], adult: 1 },
   { id: 'caught4', who: 'G', kind: 'caught', say: 'I\'d have let them catch me too!', at: [359.321, 1.975], adult: 1 },
@@ -150,7 +150,7 @@ export const LINES = [
   { id: 'caught-yeti1', who: 'H', kind: 'caught:yeti', say: 'That\'s a big hairy hug!', at: [366.345, 1.788] },
   { id: 'caught-yeti2', who: 'G', kind: 'caught:yeti', say: 'Hairy, sweaty, needs a hug. Same!', at: [368.383, 2.277], adult: 1 },
   { id: 'caught-yeti3', who: 'H', kind: 'caught:yeti', say: 'He\'s a cuddler. And single!', at: [370.91, 2.1], adult: 1 },
-  { id: 'win1', who: 'H', kind: 'win', say: 'Boots off, hot tub on!', at: [373.261, 1.981] },
+  { id: 'win1', who: 'H', kind: 'win', say: 'Boots off, hot tub on!', at: [373.261, 1.981], adult: 1 },
   { id: 'win2', who: 'G', kind: 'win', say: 'What a ride! I need a towel!', at: [375.491, 1.998], adult: 1 },
   { id: 'win3', who: 'H', kind: 'win', say: 'My place or the hot tub?', at: [377.739, 2.056], adult: 1 },
   { id: 'win4', who: 'G', kind: 'win', say: 'What a run! What a liver!', at: [380.045, 1.782], drink: 1 },
@@ -164,7 +164,7 @@ export const LINES = [
   { id: 'fizz2', who: 'G', kind: 'fizz', say: 'Popped too early. We\'ve all been there!', at: [399.219, 2.289], adult: 1 },
   { id: 'fizz3', who: 'H', kind: 'fizz', say: 'Champagne shower! Don\'t blink!', at: [401.758, 2.351], drink: 1 },
   { id: 'fizz4', who: 'G', kind: 'fizz', say: 'That\'s my whole paycheque!', at: [404.359, 1.8] },
-  { id: 'fizz5', who: 'H', kind: 'fizz', say: 'Open wide, darling! ~!', at: [406.41, 2.239] },
+  { id: 'fizz5', who: 'H', kind: 'fizz', say: 'Open wide, darling!', at: [406.41, 2.239], drink: 1, adult: 1 },
   { id: 'fizz6', who: 'G', kind: 'fizz', say: 'Rich people hate this trick!', at: [408.898, 1.964] },
 ];
 const base = new URL('../assets/', import.meta.url).href, N = 12, SHOW = 2.5;
@@ -179,7 +179,7 @@ const CSS = `
 @keyframes host-talk{to{background-position:100% 100%}}@keyframes host-in{from{transform:translateY(14%) rotate(-3deg)}}
 .host p{margin:0 0 calc(84*var(--u)) calc(26*var(--u));max-width:calc(640*var(--u));font:400 calc(96*var(--u))/.94 "Washed Brush","Washed Heavy",cursive;color:var(--cream,#fff7ea);-webkit-text-stroke:.13em var(--ink,#170b2b);paint-order:stroke fill;transform:rotate(-4deg);transform-origin:0 100%;text-wrap:balance}
 .host.on p{animation:host-words .3s .16s cubic-bezier(.2,1.6,.4,1) both}@keyframes host-words{from{opacity:0;transform:rotate(-9deg) scale(.6)}}
-.host.crew i{display:none}.host.crew p{color:#ffd1ec;margin-left:0;margin-bottom:calc(200*var(--u))}.host.crew p::before{content:"Beach crew";display:block;font:900 calc(30*var(--u))/1.3 "Washed Heavy",sans-serif;letter-spacing:.04em;color:var(--gold,#ffb52e)}
+.host.crew i::after{background-image:url(${base}crew.webp)}.host.crew.family i::after{background-image:url(${base}crew-family.webp)}.host.crew i{background:radial-gradient(circle at 60% 42%,#fff3b0 0 20%,#ffd04a 20.6% 32%,transparent 32.6%),linear-gradient(#14a7ac,#29c6c6 45%,#ff7ab0 46%,#ff2e7e)}.host.crew p{color:#ffd1ec}.host.crew p::before{content:"Beach crew";display:block;font:900 calc(30*var(--u))/1.3 "Washed Heavy",sans-serif;letter-spacing:.04em;color:var(--gold,#ffb52e)}
 .calm .host.on i::after,.calm .host.on p{animation:none}
 #hud:has(.threat:not([hidden])) .host{bottom:calc(230*var(--u))}#hud:has(#rew:not([hidden])) .host,#hud.under .host{visibility:hidden}
 @media (max-aspect-ratio:1/1){.host{bottom:auto;top:calc(420*var(--u))}.host i{width:calc(250*var(--u));height:calc(292*var(--u))}.host i::after{left:calc(8*var(--u));width:calc(234*var(--u));height:calc(292*var(--u))}.host p{font-size:calc(72*var(--u));max-width:calc(480*var(--u))}}
@@ -189,11 +189,11 @@ const CSS = `
 export function pickLine(kind, family, said, used = new Set(), turn = 'H') { // said: { id: how many times ever }. used: what has been said on this run, and will not be said again before the next one
   const k = String(kind).split(':')[0], fit = LINES.filter((l) => !used.has(l.id) && !(family && (l.drink || l.adult))), least = (list) => list.sort((a, b) => (said[a.id] || 0) - (said[b.id] || 0) || LINES.indexOf(a) - LINES.indexOf(b))[0];
   const from = (list) => { const mine = list.filter((l) => l.who === turn); return least(mine.length ? mine : list); };
-  const l = from(fit.filter((q) => q.kind === kind)) || from(fit.filter((q) => q.kind === k)) || (/^(named|huge|fizz)$/.test(k) && from(fit.filter((q) => q.kind === 'big'))); if (!l) return null; said[l.id] = (said[l.id] || 0) + 1; used.add(l.id); return l;
+  const l = from(fit.filter((q) => q.kind === kind)) || (kind !== 'caught:yeti' && from(fit.filter((q) => q.kind === k))) || (/^(named|huge|fizz)$/.test(k) && from(fit.filter((q) => q.kind === 'big'))); if (!l) return null; said[l.id] = (said[l.id] || 0) + 1; used.add(l.id); return l;
 }
 export function makeHost({ sound = null } = {}) {
   const el = document.createElement('div'); el.className = 'host'; el.setAttribute('role', 'status'); el.innerHTML = '<i aria-hidden="true"></i><p></p>'; if (!document.getElementById('host-css')) { const s = document.createElement('style'); s.id = 'host-css'; s.textContent = CSS; document.head.append(s); }
-  for (const n of ['host', 'host-family', 'cohost', 'cohost-family']) new Image().src = `${base}${n}.webp`; sound?.loadVoice?.(`${base}voice-host.mp3`);
+  for (const n of ['host', 'host-family', 'cohost', 'cohost-family', 'crew', 'crew-family']) new Image().src = `${base}${n}.webp`; sound?.loadVoice?.(`${base}voice-host.mp3`);
   const used = new Set(); let said = {}, turn = 'H'; try { said = JSON.parse(localStorage.getItem('video-part-said-2')) || {}; } catch { /* a first visit, or no storage */ }
   let off = 0, busy = false, family = false;
   const shut = () => { busy = false; el.classList.remove('on'); };

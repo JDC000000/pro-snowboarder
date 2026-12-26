@@ -3,10 +3,10 @@ import { F } from './recorder.js';
 import { SHIFTY } from './config.js';
 import { keepReels, caught } from './picks.js';
 import { HEIR } from './terrain.js';
-let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }; // the family switch: what the goals call a beer
+let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }, isTame = () => !!root; // the family switch: what the goals call a beer
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each zone is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'x-games': [47000, 32000, 18500, 6500], seymour: [42000, 27000, 16000, 6000], callahan: [44000, 27000, 16000, 5000], 'peak-chair': [46000, 28000, 16500, 5000], backcountry: [46000, 28000, 16000, 5000] };
+const PAR = { 'x-games': [47000, 32000, 18500, 6500], seymour: [44000, 29000, 18000, 6000], callahan: [44000, 27000, 14000, 5000], 'peak-chair': [47000, 30000, 16000, 5000], backcountry: [54000, 34000, 16000, 5000] };
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;

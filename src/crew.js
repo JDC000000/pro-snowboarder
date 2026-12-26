@@ -12,7 +12,7 @@ const NAMES = ['crew1', 'crew2', 'crew3', 'crew4'], FAR = 24, REST = ['laugh', '
 
 export function makeCrew(scene, terrain, people, { family = false, low = false, sunAt = null } = {}) {
   if (!chaserOf(terrain.mountain) || chaserOf(terrain.mountain) === 'yeti') return { update() {}, dispose() {}, people: [] };
-  const cast = NAMES.map((n) => { const p = people.makePerson(n, { family, light: low }); p.root.visible = false; p.root.rotation.order = 'YXZ'; scene.add(p.root); return { p, face: p.meshes.find((m) => m.morphTargetInfluences)?.morphTargetInfluences || [], names: Object.keys(p.bones), keepQ: {}, keepP: V(), board: null }; }), uSunK = { value: 1 }, D_ = makeDust(terrain, uSunK, low), { dust, puff, dark, burst } = D_; scene.add(dust);
+  const cast = NAMES.map((n) => { const p = people.makePerson(n, { family, light: low }); p.root.visible = false; p.root.rotation.order = 'YXZ'; p.root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.defines && !m.defines.MATE) { m.defines.MATE = 1; m.needsUpdate = true; } }); /* the same soft light from beside the lens that the rider has */ scene.add(p.root); return { p, face: p.meshes.find((m) => m.morphTargetInfluences)?.morphTargetInfluences || [], names: Object.keys(p.bones), keepQ: {}, keepP: V(), board: null }; }), uSunK = { value: 1 }, D_ = makeDust(terrain, uSunK, low), { dust, puff, dark, burst } = D_; scene.add(dust);
   const tracks = makeTracks(scene, terrain), o = {}, was = {}, sn = new Float32Array(32), n3 = [0, 1, 0], X = V(), U = V(), F = V(), M = new THREE.Matrix4(), q1 = Q(), q2 = Q(), a1 = V(), a2 = V(), a3 = V(), want = V(), chest = V(), hips = V(); let known = null, stops = [];
 
   // ---- turning single bones after the pose, all in the space of the person ----

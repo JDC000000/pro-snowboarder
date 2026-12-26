@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hash01, mulberry32 } from './rng.js';
 import { SUN, LOOK, AIR_GLSL, outdoors, mood } from './shade.js';
 import { BULB, BULB_GLSL, WARM, lampPlan, makeNight } from './night.js'; import { makeReels } from './reels.js'; import { drawFinish, drawMark, wheelLamps } from './marks.js';
+import { makeJokes } from './jokes.js';
 import { makeParty, sinceFinish } from './party.js';
 
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -338,8 +339,9 @@ export function makeProps(scene, terrain, kit, { low = false, sunAt = null } = {
   const near = { lift: 0, heli: 0, crowd: 0 }, here = V(), LIT = { night: 1, storm: 0.42, dawn: 0.42, sunset: 0.30, overcast: 0.25, flat: 0.25, bluebird: 0.03 };
   const night = plan.length || glints.length ? makeNight(t, plan, glints, { low }) : null; if (night) group.add(night.group); let picks = null;
   const party = things.some((q) => q.type === 'finish') ? makeParty(group, t, kit, { low, sunAt: sun }) : null; // the band, the bar, the tub, the crowd and the money
+  const jokes = t.mountain && things.length ? makeJokes(group, t, { low, sunAt: sun }) : null; // the hoardings beside the run
   const api = {
-    party,
+    party, jokes,
     reels(list, foundIds = []) { if (picks) { group.remove(picks.mesh); picks.dispose(); picks = null; } if (list?.length) { picks = makeReels(list, foundIds, { low }); group.add(picks.mesh); picks.mesh.visible = false; } }, // once per ride; foundIds are drawn faintly
     dress(rec, time, film = false) { picks?.dress(rec, time, film); }, // update() calls this when it is given the tape
     lamps: plan, people: crowd,
@@ -347,11 +349,11 @@ export function makeProps(scene, terrain, kit, { low = false, sunAt = null } = {
     update(time, who, camera, { px = 720, wide = 26, rec = null, film = false } = {}) {
       if (back && camera) { const k = back[Math.min(back.length - 1, Math.max(0, Math.floor((camera.position.z - 200) / 20)))] ?? 0; fixed.geometry.setDrawRange(k, Infinity); }
       if (picks) { picks.mesh.visible = false; if (rec) picks.dress(rec, time, film); } night?.update(who);
-      lit.value = LIT[mood] ?? 0.2; eye.copy(camera ? camera.position : who); dim.reach(low ? -1 : wide); let d0 = 1e9;
+      jokes?.update(); lit.value = LIT[mood] ?? 0.2; eye.copy(camera ? camera.position : who); dim.reach(low ? -1 : wide); let d0 = 1e9;
       if (W) { for (const c of [chairNear, chairFar, sitNear, sitFar]) if (c) c.n = 0;
         for (let i = 0; i < W.n; i++) { W.at(i * W.L / W.n + time * W.speed, spot); const p = spot.p, far = p.distanceTo(eye); d0 = Math.min(d0, p.distanceTo(who)); let pole = 1e9; for (const q of poleAt) pole = Math.min(pole, Math.hypot(p.x - q.x, p.z - q.z) - GAUGE / 2); // it rocks as it goes over the wheels
           const up = ((i * W.L / W.n + time * W.speed) % W.L + W.L) % W.L < W.up, a = hash01(i) * TAU, rock = 0.018 * Math.sin(time * 1.9 + a) + 0.05 * Math.exp(-Math.max(0, pole) / 9) * Math.sin(time * 4.2 + a), roll = 0.022 * Math.sin(time * 1.3 + a * 2); E.set(rock, Math.atan2(spot.d.x, spot.d.z), roll); M.compose(p, Q.setFromEuler(E), ONE); const s = lineSun[Math.round(((i * W.L / W.n + time * W.speed) % W.L) / W.L * 64)] ?? 1, full = chairNear && far < 62 && chairNear.n < chairNear.max; if (low && far > 330) continue; addTo(full ? chairNear : chairFar, M, s);
-          if (far > (low ? 380 : 700)) continue; if (up && far < (low ? 200 : 420)) for (const q of seats[i]) { inChair.makeTranslation(q.x, -3.375, -0.04).premultiply(M); addTo(full && sitNear.n < sitNear.max ? sitNear : sitFar, inChair, s, -0.35 - q.j * 0.4, -0.35 - q.j * 0.5, q.j, q.k); } }
+          if (far > (low ? 380 : 700)) continue; if (up && far < (low ? 200 : 420)) for (const q of seats[i]) { inChair.makeTranslation(q.x, -3.375, -0.04).premultiply(M); const keen = q.k % 3 ? smooth(60, 24, p.distanceTo(who)) * (0.8 + 0.2 * Math.sin(time * 9 + q.j * 20)) : 0; addTo(full && sitNear.n < sitNear.max ? sitNear : sitFar, inChair, s, -0.35 - q.j * 0.4 - 2.3 * keen, -0.35 - q.j * 0.5 - (q.k % 2 ? 2.2 * keen : 0), q.j, q.k); } }
         for (const q of crowd.sit) { const far = Math.hypot(q.x - eye.x, q.z - eye.z); if (far > (low ? 170 : 330)) continue; const pull = Math.max(0, Math.sin(time * 1.7 + q.j * 20)) * smooth(0.2, 0.5, Math.sin(time * 0.35 + q.j * 9)); E.set(0.16 + 0.10 * pull, q.yaw, 0.02 * Math.sin(time + q.j * 8)); M.compose(here.set(q.x, q.y + 0.05, q.z), Q.setFromEuler(E), ONE); addTo(far < 40 && sitNear && sitNear.n < sitNear.max ? sitNear : sitFar, M, q.sun, -0.75 - 0.22 * pull, -0.75 - 0.30 * pull, q.j, q.k); } // bent over their bindings, tugging at the straps
         for (const c of [chairNear, chairFar, sitNear, sitFar]) if (c) flush(c); }
       near.lift = W ? clamp(1.25 - d0 / 46) : 0;
@@ -365,7 +367,7 @@ export function makeProps(scene, terrain, kit, { low = false, sunAt = null } = {
     },
     setMood() { lit.value = LIT[mood] ?? 0.2; }, // update() keeps up by itself
     stats() { let tris = 0, calls = 0; group.traverse((o) => { if (!o.geometry || !o.visible) return; calls++; const g = o.geometry, n = o.isPoints ? 0 : ((g.index ? g.index.count : g.attributes.position.count) - g.drawRange.start) / 3; tris += n * (o.isInstancedMesh ? o.count : 1); }); return { tris: Math.round(tris), calls, fixed: Math.round(m.tris) }; },
-    dispose() { party?.dispose();
+    dispose() { jokes?.dispose(); party?.dispose();
       scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); if (o.material && !disposables.includes(o.material)) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const q of disposables) q.dispose(); group.clear(); },
   };
   return api;

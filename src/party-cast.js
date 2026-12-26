@@ -101,7 +101,7 @@ export const CHARACTERS = {
 
 // ---- who comes to which hill, and where they stand ----
 // x and z as in party.js (x to the side of the stage, z down from the line), the crowd's edge moved out by `wide` where the way is wider.
-const AT = { a: [-8.8, 4.9], b: [9.1, 5.2], c: [-9.5, 18.6], d: [-8.9, 24.6], e: [8.7, 33.5], l1: [-8.6, -13.0], r1: [8.6, -14.0], l2: [-8.7, -18.9], r2: [8.7, -20.3], l3: [-8.8, -25.9], r3: [8.8, -27.4], l4: [-9.4, -35.8], r4: [9.4, -36.0], s: [14.8, 38.5] };
+const AT = { a: [-8.8, 4.9], b: [9.1, 5.2], c: [-9.5, 18.6], d: [-8.9, 24.6], e: [8.7, 33.5], l1: [-8.6, -13.0], r1: [8.6, -14.0], l2: [-8.7, -18.9], r2: [8.7, -20.3], l3: [-8.8, -25.9], r3: [8.8, -27.4], l4: [-9.4, -35.8], r4: [9.4, -36.0], s: [21.5, 15.0] };
 const WHO = {
   'x-games': { a: 'techbro', b: 'flexer', c: 'hotdog', d: 'banana', e: 'patrol', l1: 'dog', r1: 'parkrat', l2: 'local', r2: 'dj', l3: 'legend', r3: 'raccoon', s: 'sledneck' },
   seymour: { a: 'hippie', b: 'moose', c: 'raccoon', d: 'patrol', e: 'techbro', l1: 'waxer', r1: 'local', l2: 'dog', r2: 'liftie', l3: 'tourist', r3: 'flexer', s: 'sledneck' },
