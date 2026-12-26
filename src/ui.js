@@ -35,8 +35,8 @@ export function step(root, dir) {
   if (dir < 14 && cur.closest('.hills')) { // the first screen: up and down go through the zones and pick them, down from the last is Ride
     const l = [...cur.parentNode.children], to = l[l.indexOf(cur) + (dir === 13 ? 1 : -1)]; if (to) { to.focus(); to.pick(); } else if (dir === 13) $('drop').focus(); return 'move';
   }
-  if (dir > 13 && cur.closest('.hills')) { (dir === 14 ? $('goMountains') : cur).focus(); return 'move'; }
-  if (cur.id === 'drop' && dir === 12) { $('hills').querySelector('[aria-selected=true]').focus(); return 'move'; }
+  if (dir > 13 && cur.closest('.hills')) { (dir === 14 ? all.find((e) => e.closest('#week0')) || $('goMenu') : cur).focus(); return 'move'; }
+  if (cur.id === 'drop' && dir === 14) { $('goMenu').focus(); return 'move'; } if (cur.id === 'drop' && dir === 12) { $('hills').querySelector('[aria-selected=true]').focus(); return 'move'; }
   if (dir < 14 && cur.closest('.list')) { all[(at + (dir === 13 ? 1 : -1) + all.length) % all.length].focus(); return 'move'; } // rows may stand in two columns: take them in reading order
   if ((dir === 14 || dir === 15) && cur.getAttribute('role') === 'tab') { const tabs = all.filter((e) => e.getAttribute('role') === 'tab'); const to = tabs[Math.max(0, Math.min(tabs.length - 1, tabs.indexOf(cur) + (dir === 15 ? 1 : -1)))]; if (to === cur) return 'move'; to.focus(); to.click(); return 'move'; } // along the strip and no further; up and down leave it alone
   const r = cur.getBoundingClientRect(), way = { 12: [0, -1], 13: [0, 1], 14: [-1, 0], 15: [1, 0] }[dir]; let best = null, near = 1e9;

@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 export const BOARDS = ['x-games', 'seymour', 'callahan', 'peak-chair', 'backcountry'];
 // The mountains these took the place of: an old copy of the game still asks for them, and their scores stand on the new board.
 export const HEIR = { 'second-shift': 'x-games', 'last-light': 'seymour', grouse: 'seymour', 'needle-and-thread': 'seymour', 'broken-stairs': 'callahan', 'the-undertaker': 'peak-chair', 'the-far-teeth': 'backcountry' }, WAS = Object.fromEntries(Object.entries(HEIR).map(([a, b]) => [b, a]));
-export const MOST = 50, EACH = 3, A_DAY = 250, A_SEC = 1400; // rows kept, rows for one name, saves a day on one board, more points a second than anyone can make
+export const MOST = 50, EACH = 3, A_DAY = 500, A_SEC = 1400; // rows kept, rows for one name, saves a day on one board, more points a second than anyone can make
 export const TOP = 160000, topOf = () => TOP; // more than anyone can make on any hill
-export const LIMITS = { asks: 90, saves: 200, reads: 6000, writes: 1500, groups: 8 }; // for one sender: questions a minute, scores a day, private groups a day; ten friends in one house are one sender. For one copy of the server: trips to the store a day, so a flood costs cents, not dollars
+export const LIMITS = { asks: 120, saves: 2000, reads: 6000, writes: 2500, groups: 8, names: 30 }; // for one sender: questions a minute, scores a day, private groups a day, new names a day on everybody's week; ten friends in one house are one sender. For one copy of the server: trips to the store a day, so a flood costs cents, not dollars
 const RUDE = /f+u+c+k|s+h+i+t(?!a|o)|(?<!s)c+u+n+t|b+i+t+c+h|n+i+g+(e+r|g*a(?!m))|f+a+g+(o+t)?\b|n+a+z+i(?!r|m|a)|h+i+t+l+e+r|w+h+o+r+e|s+l+u+t|p+e+n+i+s|v+a+g+i+n+a|p+o+r+n/;
 const plain = (s) => s.normalize('NFKD').toLowerCase().replace(/[013457@$!]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, '');
 // Word by word, so two honest names side by side do not make a third; letters spelled out one at a time are read as one word
@@ -43,54 +43,74 @@ export const shown = (f) => (f?.rows || []).map(({ name, points, trick, at }) =>
 // One small file for a group, not one for each zone: a standing is one read, and a name is taken for all five zones in the same write that files the score.
 // { riders: [{ name, key, at, best: { zone: [points, trick, at] } }], news: [{ at, who, past, place }], day, writes }. key: the hash of a random word kept on that rider's device. It never goes out.
 export const WEEK = { days: 7, riders: 60, names: 3, ahead: 14, back: 21, writes: 700, news: 20 }; // names: how many one device may hold. writes: for one group in one day
-const ZERO = 7 * 36e5, stamp = (t) => new Date(t - ZERO).toISOString().slice(0, 10); // Vancouver stands seven hours behind the whole year since 2026
+// Everybody with the plain link rides in one week of its own, WASHED, a new one every Saturday. There one key is one rider, and a name stays with its key from week to week.
+// Its file has two things more: held: [{ name, key, seen }], names from earlier weeks that have not ridden in this one, and last: { day, top, zones }, how the week before ended.
+export const OPEN = { code: 'WASHED', first: '2026-12-26', riders: 150, writes: 1500, held: 400, weeks: 8, keep: 26 * 7 }; // weeks: how far back to look for the last one anybody rode. keep: days a name is held for someone who stays away
+const ZERO = 7 * 36e5, stamp = (t) => new Date(t - ZERO).toISOString().slice(0, 10), noonOf = (day) => Date.parse(`${day}T12:00:00Z`), openId = (day) => `week/${OPEN.code}-${day.replaceAll('-', '')}`; // Vancouver stands seven hours behind the whole year since 2026
 export function weekFor(c, now) { // the group meant, or null
-  const m = typeof c === 'string' && /^([A-Z]{6})-(\d{4})(\d\d)(\d\d)$/.exec(c); if (!m) return null; const day = `${m[2]}-${m[3]}-${m[4]}`, noon = Date.parse(`${day}T12:00:00Z`); if (!Number.isFinite(noon) || dayOf(noon) !== day) return null;
-  const away = Math.round((noon - Date.parse(`${stamp(now)}T12:00:00Z`)) / DAY), opens = Date.parse(`${day}T00:00:00Z`) + ZERO, closes = opens + WEEK.days * DAY; if (away > WEEK.ahead || away < -WEEK.back) return null;
-  return { id: `week/${c}`, code: m[1], day, opens, closes, state: now < opens ? 'soon' : now < closes ? 'on' : 'over' };
+  const m = typeof c === 'string' && /^([A-Z]{6})-(\d{4})(\d\d)(\d\d)$/.exec(c); if (!m) return null; const day = `${m[2]}-${m[3]}-${m[4]}`, noon = noonOf(day); if (!Number.isFinite(noon) || dayOf(noon) !== day) return null;
+  const away = Math.round((noon - noonOf(stamp(now))) / DAY), opens = Date.parse(`${day}T00:00:00Z`) + ZERO, closes = opens + WEEK.days * DAY, open = m[1] === OPEN.code, nth = Math.round((noon - noonOf(OPEN.first)) / DAY); if (away > WEEK.ahead || away < -WEEK.back || (open && (nth < 0 || nth % 7))) return null;
+  return { id: `week/${c}`, code: m[1], day, opens, closes, open, first: open && !nth, state: now < opens ? 'soon' : now < closes ? 'on' : 'over' };
 }
 const totalOf = (q) => BOARDS.reduce((n, z) => n + (q.best[z]?.[0] || 0), 0), lastOf = (q) => Math.max(0, ...Object.values(q.best).map((b) => b[2])), order = (l) => [...l].sort((a, b) => totalOf(b) - totalOf(a) || lastOf(a) - lastOf(b) || a.at - b.at); // the same total: whoever had it first
 const hash = (k) => createHash('sha256').update(`washed ${k}`).digest('hex').slice(0, 24);
-// Lets a name in, and files a score under it when there is one. zone null: only the name. no: why it was refused.
-export function ride(file, { name, key: k, zone = null, points = 0, trick = '' }, now) {
-  const f = file || { riders: [], news: [] }, today = dayOf(now), writes = f.day === today ? f.writes | 0 : 0, mine = hash(k), same = (q) => key(q.name) === key(name); let me = f.riders.find(same), riders = f.riders; const no = (why) => ({ file: f, changed: false, no: why });
-  if (me && me.key !== mine) return no('taken'); if (me && (!zone || (me.best[zone]?.[0] || 0) >= points)) return { file: f, changed: false };
-  if (!me) { const held = riders.filter((q) => q.key === mine), idle = held.find((q) => !totalOf(q)); if (idle) riders = riders.filter((q) => q !== idle); else if (held.length >= WEEK.names) return no('names'); if (riders.length >= WEEK.riders) return no('group is full'); } // a name nobody rode under yet is only changed
-  if (writes >= WEEK.writes) return no('full'); const was = order(riders); me = me ? { ...me, best: { ...me.best } } : { name, key: mine, at: now, best: {} }; if (zone) me.best[zone] = [points, trick, now]; riders = [...riders.filter((q) => !same(q)), me];
-  const now2 = order(riders), a = was.findIndex(same), b = now2.indexOf(me), past = (a < 0 ? was : was.slice(0, a)).filter((q) => now2.indexOf(q) > b && totalOf(q)), news = zone && past.length ? [{ at: now, who: name, past: past.slice(0, 3).map((q) => q.name), place: b + 1 }, ...f.news].slice(0, WEEK.news) : f.news;
-  return { file: { riders, news, day: today, writes: writes + 1 }, changed: true };
+// Lets a name in, and files a score under it when there is one. zone null: only the name. no: why it was refused. as: the name it now stands under.
+export function ride(file, { name, key: k, zone = null, points = 0, trick = '', open = false, rename = false, shut = false }, now) {
+  const f = file || { riders: [], news: [] }, today = dayOf(now), writes = f.day === today ? f.writes | 0 : 0, mine = hash(k), no = (why) => ({ file: f, changed: false, no: why }); let riders = f.riders, held = f.held || [], news = f.news || [], me, fresh = false, moved = false;
+  if (open) {
+    me = riders.find((q) => q.key === mine); const mark = held.find((q) => q.key === mine), had = me || mark; if (had && !rename) name = had.name; const same = (q) => key(q.name) === key(name) && q.key !== mine; if (riders.some(same) || held.some(same)) return no('taken');
+    if (me && me.name !== name) { const was = me.name; moved = true; me = { ...me, name }; riders = riders.map((q) => (q.key === mine ? me : q)); news = news.map((q) => ({ ...q, who: q.who === was ? name : q.who, past: q.past.map((n) => (n === was ? name : n)) })); }
+    if (!me) { if (shut) return no('later'); fresh = !mark; held = held.filter((q) => q.key !== mine); if (riders.length >= OPEN.riders) { const idle = riders.filter((q) => !totalOf(q) && now - q.at > DAY).sort((a, b) => a.at - b.at)[0]; if (!idle) return no('group is full'); riders = riders.filter((q) => q !== idle); held = [{ name: idle.name, key: idle.key, seen: today }, ...held].slice(0, OPEN.held); } } // someone who only put a name down gives up the row, not the name
+  } else {
+    me = riders.find((q) => key(q.name) === key(name)); if (me && me.key !== mine) return no('taken');
+    if (!me) { const l = riders.filter((q) => q.key === mine), idle = l.find((q) => !totalOf(q)); if (idle) riders = riders.filter((q) => q !== idle); else if (l.length >= WEEK.names) return no('names'); if (riders.length >= WEEK.riders) return no('group is full'); } // a name nobody rode under yet is only changed
+  }
+  if (me && !moved && (!zone || (me.best[zone]?.[0] || 0) >= points)) return { file: f, changed: false, as: me.name }; if (writes >= (open ? OPEN : WEEK).writes) return no('full');
+  const is = (q) => q.key === mine && key(q.name) === key(name), was = order(riders); me = me ? { ...me, best: { ...me.best } } : { name, key: mine, at: now, best: {} }; if (zone && (me.best[zone]?.[0] || 0) < points) me.best[zone] = [points, trick, now]; riders = [...riders.filter((q) => !is(q)), me];
+  const now2 = order(riders), a = was.findIndex(is), b = now2.indexOf(me), past = (a < 0 ? was : was.slice(0, a)).filter((q) => now2.indexOf(q) > b && totalOf(q)); if (zone && past.length) news = [{ at: now, who: name, past: past.slice(0, 3).map((q) => q.name), place: b + 1 }, ...news].slice(0, WEEK.news);
+  return { file: { riders, news, day: today, writes: writes + 1, rev: (f.rev | 0) + 1, ...(open && { held, last: f.last || null }) }, changed: true, as: me.name, fresh };
 }
-export const standing = (w, f, now) => ({ code: w.code, day: w.day, opens: w.opens, closes: w.closes, riders: order(f?.riders || []).map((q) => ({ name: q.name, total: totalOf(q), best: Object.fromEntries(Object.entries(q.best).map(([z, b]) => [z, b.slice(0, 2)])) })), news: (f?.news || []).filter((q) => q.at > Math.min(now, w.closes) - DAY) });
+// The first page of a new week: who is who from the one before, and how that ended.
+export function after(old, day, now) {
+  const l = order(old.riders), seen = (q) => (now - noonOf(q.seen)) / DAY < OPEN.keep, zones = {}; for (const z of BOARDS) { const q = l.filter((o) => o.best[z]).sort((a, b) => b.best[z][0] - a.best[z][0] || a.best[z][2] - b.best[z][2])[0]; if (q) zones[z] = { name: q.name, points: q.best[z][0] }; }
+  return { riders: [], news: [], rev: 0, held: [...l.map((q) => ({ name: q.name, key: q.key, seen: day })), ...(old.held || [])].filter(seen).slice(0, OPEN.held), last: l[0] && totalOf(l[0]) ? { day, top: l.filter(totalOf).slice(0, 3).map((q) => ({ name: q.name, total: totalOf(q) })), zones } : null };
+}
+export const standing = (w, f, now) => ({ code: w.code, day: w.day, opens: w.opens, closes: w.closes, now, rev: f?.rev | 0, ...(w.open && { last: f?.last || null }), riders: order(f?.riders || []).map((q) => ({ name: q.name, total: totalOf(q), best: Object.fromEntries(Object.entries(q.best).map(([z, b]) => [z, b.slice(0, 2)])) })), news: (f?.news || []).filter((q) => q.at > Math.min(now, w.closes) - DAY) });
 
 // The answers. store: { read(id) -> { file, tag } , write(id, file, tag) -> true, or false when someone else was first }. Returns [status, body, seconds it may be kept by the network].
 export function makeTable(store, clock = Date.now) {
-  const near = new Map(), full = new Map(), KEEP = 10000; // what this copy of the server read a moment ago, and the boards that have had their day
-  let day0 = '', day = {}, minute = 0, asks = new Map(), saves = new Map(), groups = new Map(), line = new Map(); // counted in memory only: who asked is never written down
+  const near = new Map(), full = new Map(), KEEP = 10000, OURS = 20000; // what this copy of the server read a moment ago, and the boards that have had their day
+  let day0 = '', day = {}, minute = 0, asks = new Map(), saves = new Map(), groups = new Map(), line = new Map(), names = new Map(), old = new Map(); // counted in memory only: who asked is never written down
   const more = (l, k) => { if (l.size > 5000) l.clear(); l.set(k, (l.get(k) || 0) + 1); return l.get(k); };
-  const busy = (who) => { const t = clock(), d = dayOf(t); if (d !== day0) { day0 = d; day = { reads: 0, writes: 0 }; saves.clear(); full.clear(); near.clear(); groups.clear(); } if (Math.floor(t / 60000) !== minute) { minute = Math.floor(t / 60000); asks.clear(); } return more(asks, who) > LIMITS.asks; };
+  const busy = (who) => { const t = clock(), d = dayOf(t); if (d !== day0) { day0 = d; day = { reads: 0, writes: 0 }; saves.clear(); full.clear(); near.clear(); groups.clear(); names.clear(); old.clear(); } if (Math.floor(t / 60000) !== minute) { minute = Math.floor(t / 60000); asks.clear(); } return more(asks, who) > LIMITS.asks; };
   const LATER = [429, { error: 'too many, try later' }, 0], read = (id) => { day.reads++; return store.read(id); };
   const nap = (k) => new Promise((ok) => setTimeout(ok, 40 * 2 ** Math.min(k, 4) * (0.5 + Math.random())));
-  const strange = (who, id) => { let g = groups.get(who); if (!g) { if (groups.size > 5000) groups.clear(); groups.set(who, g = new Set()); } if (g.has(id)) return false; if (g.size >= LIMITS.groups) return true; g.add(id); return false; };
-  const keep = (id, file) => { if (near.size > 500) near.clear(); near.set(id, { file, t: clock() }); };
+  const strange = (who, w) => { if (w.open) return false; const id = w.id; let g = groups.get(who); if (!g) { if (groups.size > 5000) groups.clear(); groups.set(who, g = new Set()); } if (g.has(id)) return false; if (g.size >= LIMITS.groups) return true; g.add(id); return false; };
+  const keep = (id, file) => { if ((near.get(id)?.file?.rev | 0) > (file?.rev | 0)) return; if (near.size > 500) near.clear(); near.set(id, { file, t: clock() }); }; // a slow read never puts an older page over a newer one
+  // Everybody's week before anyone has ridden in it: made from the last one that was ridden, once for each copy of the server.
+  async function birth(w) {
+    if (w.state === 'soon') return null; const had = old.get(w.id); if (had) return had; for (let i = 1; i <= OPEN.weeks; i++) { const day = dayOf(noonOf(w.day) - i * 7 * DAY); if (day < OPEN.first) break; const { file } = await read(openId(day)); if (file?.riders?.length) { const f = after(file, day, clock()); if (clock() - w.opens > 60000) old.set(w.id, f); return f; } } return null;
+  }
   // One file, changed by whoever comes: read, change, write only if nobody was in between, else again. Those on this copy of the server wait for each other, so only strangers can collide.
-  async function change(id, tries, how) {
+  async function change(id, tries, how, first) {
     const before = line.get(id), me = (async () => { await before?.catch(() => {}); for (let k = 0; k < tries; k++) {
-      if (day.reads >= LIMITS.reads || day.writes >= LIMITS.writes) return null; const { file, tag } = await read(id), r = how(file); if (r.changed) day.writes++; if (!r.changed || await store.write(id, r.file, tag)) { keep(id, r.file); return r; } await nap(k); } return undefined; })();
+      if (day.reads >= LIMITS.reads || day.writes >= LIMITS.writes) return null; let { file, tag } = await read(id); if (!file && first) file = await first(); const r = how(file); if (r.changed) day.writes++; if (!r.changed || await store.write(id, r.file, tag)) { keep(id, r.file); return r; } await nap(k); } return undefined; })();
     line.set(id, me); try { return await me; } finally { if (line.get(id) === me) line.delete(id); } // null: enough for today. undefined: too busy
   }
   async function group(b, row, who) { // the week's part of a save: { week } or { no }
-    const w = weekFor(b.c, clock()); if (!w) return { no: 'group' }; if (w.state === 'over') return { no: 'over' }; if (row && w.state !== 'on') return { no: 'soon' };
-    if (typeof b.k !== 'string' || !/^[a-z0-9]{16,40}$/.test(b.k)) return { no: 'key' }; if (strange(who, w.id)) return { no: 'later' }; const zone = row ? boardFor(b.m, '', clock()) : null, name = row ? row.name : cleanName(b.name); if (!name || (row && !zone)) return { no: 'name' };
-    let r; try { r = await change(w.id, 12, (f) => ride(f, { name, key: b.k, zone, points: row?.points, trick: row?.trick }, clock())); } catch (e) { console.error('week', e?.name, e?.message); } if (!r) return { no: 'later' }; const week = standing(w, r.file, clock()); return r.no ? { no: r.no, week } : { week, name };
+    const w = weekFor(b.c, clock()); if (!w) return { no: 'group' }; if (w.state === 'over') return { no: 'over', now: clock() }; if (w.state === 'soon' && (row || (w.open && !w.first))) return { no: 'soon', now: clock() };
+    if (typeof b.k !== 'string' || !/^[a-z0-9]{16,40}$/.test(b.k)) return { no: 'key' }; if (strange(who, w)) return { no: 'later' }; const zone = row ? boardFor(b.m, '', clock()) : null, name = row ? row.name : cleanName(b.name); if (!name || (row && !zone)) return { no: 'name' };
+    let r; try { r = await change(w.id, 12, (f) => ride(f, { name, key: b.k, zone, points: row?.points, trick: row?.trick, open: w.open, rename: b.rename === 1 && !row, shut: (names.get(who) || 0) >= LIMITS.names }, clock()), w.open ? () => birth(w) : null); if (r?.fresh) more(names, who); } catch (e) { console.error('week', e?.name, e?.message); } if (!r) return { no: 'later' }; const week = standing(w, r.file, clock()); return r.no ? { no: r.no, week } : { week, name: r.as || name };
   }
   return {
+    knock: (who = '') => busy(who), // counts one question, true when it is one too many
     async get(m, on, who = '') {
       if (busy(who)) return LATER; const id = boardFor(m, on, clock()); if (!id) return [400, { error: 'no such board' }, 3600];
       const q = near.get(id); if (q && clock() - q.t < KEEP) return [200, { scores: shown(q.file) }, 15]; if (day.reads >= LIMITS.reads * 0.8) return q ? [200, { scores: shown(q.file) }, 60] : LATER; const { file } = await read(id); keep(id, file); return [200, { scores: shown(file) }, 15];
     },
     async week(c, who = '') { // how a group stands
       if (busy(who)) return LATER; const w = weekFor(c, clock()); if (!w) return [400, { error: 'no such group' }, 3600]; const say = (file, s) => [200, { week: standing(w, file, clock()) }, s];
-      const q = near.get(w.id); if (q && clock() - q.t < KEEP) return say(q.file, 5); if (strange(who, w.id)) return LATER; if (day.reads >= LIMITS.reads * 0.8) return q ? say(q.file, 60) : LATER; const { file } = await read(w.id); keep(w.id, file); return say(file, w.state === 'over' ? 300 : 5);
+      const s = w.open ? 10 : 5, q = near.get(w.id); if (q && clock() - q.t < (w.open ? OURS : KEEP)) return say(q.file, s); if (strange(who, w)) return LATER; if (day.reads >= LIMITS.reads * 0.8) return q ? say(q.file, 60) : LATER; let { file } = await read(w.id); if (!file && w.open) file = await birth(w); keep(w.id, file); return say(near.get(w.id).file, w.state === 'over' ? 300 : s);
     },
     async post(b, who = '') {
       if (busy(who)) return LATER; if (b?.join === 1) { if (more(saves, who) > LIMITS.saves) return LATER; const g = await group(b, null, who); return g.no === 'later' ? LATER : [g.no ? 409 : 200, { ok: !g.no, ...g }, 0]; }
@@ -98,6 +118,39 @@ export function makeTable(store, clock = Date.now) {
       if (more(saves, who) > LIMITS.saves) return LATER; const [g, r] = await Promise.all([b.c !== undefined && !b.day ? group(b, row, who) : null, b.only === 1 ? 0 : full.has(id) ? { full: 1 } : change(id, 5, (f) => enter(f, row, now))]), also = g ? { group: g } : {}; // both at once; the group's counts even on a day when the open board is full. only: this score is on the open board already
       if (b.only === 1) return g ? [g.no === 'later' ? 429 : g.no ? 409 : 200, { ok: !g.no, ...also }, 0] : [400, { error: 'not a score' }, 0]; if (r === null) return [429, { ...LATER[1], ...also }, 0]; if (!r) return [503, { error: 'busy', ...also }, 0];
       if (r.full) { full.set(id, 1); return [429, { error: 'this board is full for today', ...also }, 0]; } return [200, { ok: true, rank: r.rank, scores: shown(r.file), ...also }, 0];
+    },
+  };
+}
+
+// ---- Staying signed in. Safari empties a page's own storage after seven days without a visit, so the riders of a browser are kept in a cookie as well: key.name~key.name, the one riding now first.
+// The page's scripts cannot read it, no other rider ever sees it, and ?who=1 gives it back only to the game itself.
+export const COOKIE = 'washed_riders', HELD = 8, YEARISH = 400 * 86400;
+const isKey = (k) => typeof k === 'string' && /^[a-z0-9]{16,40}$/.test(k);
+export function ridersIn(header) { // the cookie as it came in, made safe
+  const v = String(header || '').split(/;\s*/).find((q) => q.startsWith(`${COOKIE}=`)); if (!v) return []; const out = []; for (const q of v.slice(COOKIE.length + 1).split('~').slice(0, HELD)) { const at = q.indexOf('.'), k = q.slice(0, at); let name = ''; try { name = cleanName(decodeURIComponent(q.slice(at + 1))); } catch { /* not ours */ } if (at > 0 && isKey(k) && name && !out.some((o) => o.k === k)) out.push({ k, name }); } return out;
+}
+export const withRider = (l, k, name) => [{ k, name }, ...l.filter((q) => q.k !== k)].slice(0, HELD);
+export const cookieOf = (l) => `${COOKIE}=${l.map((q) => `${q.k}.${encodeURIComponent(q.name)}`).join('~')}; Max-Age=${YEARISH}; Path=/api/scores; HttpOnly; Secure; SameSite=Lax`;
+// The two doors to all this: what comes in as a Request goes out as a Response. api/scores.js brings the table and the store.
+export function makeDoor(table) {
+  const say = ([status, body, keep], riders) => Response.json(body, { status, headers: { 'cache-control': keep && !riders ? `public, max-age=0, s-maxage=${keep}, stale-while-revalidate=${keep < 20 ? 5 : 60}` : 'private, no-store', ...(riders?.length && { 'set-cookie': cookieOf(riders), vary: 'cookie' }) } });
+  const who = (req) => (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim(); // set by Vercel, not by the sender; used only to count, never kept
+  const down = (e) => { console.error('scores', e?.name, e?.message); return Response.json({ error: 'try later' }, { status: 503, headers: { 'cache-control': 'no-store' } }); }, LATER = [429, { error: 'too many, try later' }, 0];
+  return {
+    async GET(req) {
+      try {
+        const q = new URL(req.url).searchParams; if ([...q.keys()].some((k, i, all) => !['m', 'day', 'c', 'who'].includes(k) || all.indexOf(k) !== i)) return say([400, { error: 'no such board' }, 3600]);
+        if (q.has('who')) { const site = req.headers.get('sec-fetch-site'); if (q.size > 1 || req.headers.get('x-washed') !== '1' || (site && site !== 'same-origin')) return say([400, { error: 'only from the game' }, 0]); if (table.knock(who(req))) return say(LATER); const l = ridersIn(req.headers.get('cookie')); return say([200, { riders: l }, 0], l); } // another page cannot set x-washed, nor read the answer
+        if (q.has('c')) return say(q.size === 1 ? await table.week(q.get('c'), who(req)) : [400, { error: 'no such group' }, 3600]); return say(await table.get(q.get('m'), q.get('day') || '', who(req)));
+      } catch (e) { return down(e); }
+    },
+    async POST(req) {
+      try {
+        const from = req.headers.get('origin'), host = req.headers.get('host'); if (!from || !URL.canParse(from) || new URL(from).host !== host) return say([400, { error: 'only from the game' }, 0]); // keeps other pages out; it does not stop someone determined
+        const text = await req.text(); if (text.length > 600) return say([400, { error: 'too long' }, 0]); let b; try { b = JSON.parse(text); } catch { return say([400, { error: 'not a score' }, 0]); } const had = ridersIn(req.headers.get('cookie'));
+        if (b?.who === 1) { const name = cleanName(b.name); if (table.knock(who(req))) return say(LATER); if (!isKey(b.k) || !name) return say([400, { error: 'not a rider' }, 0]); const l = withRider(had, b.k, name); return say([200, { ok: true, riders: l }, 0], l); }
+        const r = await table.post(b, who(req)), g = r[1]?.group || r[1]; return say(r, g?.name && isKey(b.k) ? withRider(had, b.k, g.name) : undefined); // the board took the name with this key: that is who is riding here
+      } catch (e) { return down(e); }
     },
   };
 }
