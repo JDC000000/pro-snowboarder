@@ -38,24 +38,38 @@ export function makeMeter(N = 600) { const ring = new Float32Array(N), l = new F
 
 // The three pictures. pixels: the most drawn before the picture is enlarged to the window, screen: how fine the window itself may be.
 // Full depends on the card (gauge() below): 2560 x 1440 on a good one and wherever it could not be told, 1920 x 1200 on a plain laptop. Slow frames bring it down from there, never under three quarters of the width.
-let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0 }, full: { name: 'Full', get pixels() { return power > 1400 ? 4.2e6 : power > 0 && power < 500 ? 2.3e6 : 3.7e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
-export const SCALES = [1, 0.9, 0.81, 0.73];
-// Chooses how large the picture is drawn. It goes down after about two seconds of slow frames (one when they are very slow), only at a calm moment, by as much as is needed in one go, and never comes back up during a ride; a size that was too slow twice is not tried again.
-// Some screens only show 30 pictures a second whatever is drawn: then the pixels come back and 30 becomes the goal.
-export function makeScaler(at = 0) {
-  let i = at, buf = [], took = 0, fell = 0, slow = 0, from = 0, before = at, base = 60, bad = 0, good = 0, ups = 0, due = -1; const mid = (l, k) => l[Math.floor((l.length - 1) * k)];
+let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0 }, full: { name: 'Full', get pixels() { return power > 3000 ? 4.2e6 : power > 1400 ? 3.7e6 : power > 0 && power < 500 ? 2.1e6 : 3.2e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
+export const SCALES = [1, 0.93, 0.86, 0.79, 0.73, 0.67];
+// Chooses how large the picture is drawn. It goes down after about two seconds of slow frames (one when they are very slow), only at a calm moment, by as much as is needed in one go. A size that was too slow is not tried again.
+// Where the card can say how long it worked (makeTimer below) it goes down before the first picture comes late, leaves the size alone when the wait is not the card's fault, and comes back up one size at a time once there has been room for three windows on end.
+// Where it cannot, nobody can know how much room there is during a ride, so it comes back up only between rides. Some screens only show 30 pictures a second whatever is drawn: then the pixels come back and 30 becomes the goal.
+// least: the smallest share of the width it may go to. A fine screen can give up more than a coarse one before it looks soft.
+export function makeScaler(at = 0, { least = 0.73 } = {}) {
+  const END = Math.max(1, SCALES.findLastIndex((q) => q >= least - 1e-6)), LATE = 14.6, ROOM = 11.6;
+  let i = at, n = 0, took = 0, fell = 0, slow = 0, from = 0, before = at, base = 60, bad = 0, good = 0, ups = 0, due = -1, top = 0, roomy = 0, rest = 0, wait = 9, rose = false, idle = 0; const fails = new Uint8Array(SCALES.length); const ring = new Float64Array(240), card = new Float64Array(240); let nc = 0; const mid = (l, m, k) => l[Math.floor((m - 1) * k)];
   return {
     get scale() { return SCALES[i]; }, get held() { return base === 30; }, get weak() { return bad >= 5; }, get easy() { return good >= 40; },
-    set(k) { i = Math.max(0, SCALES.findIndex((q) => q <= k + 1e-6)); if (!SCALES.some((q) => q <= k + 1e-6)) i = SCALES.length - 1; buf = []; slow = 0; due = -1; return SCALES[i]; },
-    step(dt, { calm = true, riding = true } = {}) { // seconds since the last picture; answers a new scale, or 0
-      if (!(dt > 0) || dt > 0.25) return 0; buf.push(dt); took += dt;
-      if (buf.length >= 60 || (took > 1.1 && buf.length >= 16)) {
-        const l = buf.sort((a, b) => a - b), m = mid(l, 0.5), even = mid(l, 0.1) > 0.029 && mid(l, 0.9) < 0.0375 && m > 0.0315 && m < 0.0352, late = mid(l, 0.75); buf = []; took = 0; if (base === 30 && m < 0.024) base = 60;
-        if (m <= (base === 30 ? 0.038 : 0.0205) && late <= (base === 30 ? 0.045 : 0.0255)) { slow = 0; bad = Math.max(0, bad - 1); if (from && m < from * 0.9) from = 0; if (i === 0 && base === 60) good++; else if (!riding && i > 0 && ups < 1 && fell < 2 && ++good >= 20) { good = 0; ups++; due = i - 1; } }
-        else { good = 0; slow++; if (from && even && m > from * 0.92) { base = 30; i = before; from = 0; slow = 0; bad = 0; due = -1; return SCALES[i]; } if (slow >= (m > 0.030 ? 1 : 2)) { slow = 0; if (i === SCALES.length - 1) bad++; else { if (!from) { from = m; before = i; } const want = SCALES[i] * Math.sqrt(0.0155 / Math.max(m, late * 0.8)); let j = i + 1; while (j < SCALES.length - 1 && j < i + 2 && SCALES[j] > want) j++; due = j; fell++; } } }
+    set(k) { i = SCALES.findIndex((q) => q <= k + 1e-6); if (i < 0 || i > END) i = END; n = nc = took = slow = 0; due = -1; return SCALES[i]; },
+    step(dt, { calm = true, riding = true, gpu = 0 } = {}) { // seconds since the last picture, and what the card needed for one, in thousandths, 0 when it cannot say; answers a new scale, or 0
+      if (!(dt > 0) || dt > 0.25) return 0; if (n < 240) ring[n++] = dt; took += dt; if (gpu > 0 && nc < 240) card[nc++] = gpu;
+      if (n >= 60 || (took > 1.1 && n >= 16)) {
+        const l = ring.subarray(0, n).sort(), m = mid(l, n, 0.5), even = mid(l, n, 0.1) > 0.029 && mid(l, n, 0.9) < 0.0375 && m > 0.0315 && m < 0.0352, late = mid(l, n, 0.75), g = nc > 4 ? mid(card.subarray(0, nc).sort(), nc, 0.6) : 0; n = nc = took = 0; if (rest > 0) rest--; if (!riding && idle++ > 1) { idle = 0; if (g && g < 12) top = Math.max(0, top - 1); fails.fill(0); wait = 9; } if (base === 30 && m < 0.024) base = 60;
+        const fine = m <= (base === 30 ? 0.038 : 0.0205) && late <= (base === 30 ? 0.045 : 0.0255), full = g > (base === 30 ? 29 : LATE);
+        if (fine && !full) { slow = 0; bad = Math.max(0, bad - 1); if (from && m < from * 0.9) from = 0; if (i === 0 && base === 60) good++;
+          if (g && i > top && !rest) { const q = SCALES[i - 1] / SCALES[i]; roomy = g * q * q < ROOM ? roomy + 1 : 0; if (roomy >= 3) { roomy = 0; rest = 4; rose = true; due = i - 1; } } else if (!g && !riding && i > top && ups < 2 && fell < 3 && ++good >= 20) { good = 0; ups++; due = i - 1; } }
+        else if (g && g < 9 && !fine) { slow = roomy = 0; } // late, but not for want of drawing: fewer pixels would only make it soft
+        else { good = roomy = 0; slow++; if (from && even && m > from * 0.92 && !full) { base = 30; i = before; from = 0; slow = 0; bad = 0; due = -1; return SCALES[i]; } if (slow >= (m > 0.030 ? 1 : 2)) { slow = 0; if (i >= END) bad += fine ? 0 : 1; else { if (!from && !fine) { from = m; before = i; } if (rest && rose && due < 0) top = Math.min(END, i + 1); /* it had only just come up: never again */ const want = SCALES[i] * Math.sqrt(g ? Math.min(0.99, 12.6 / g) : 0.0155 / Math.max(m, late * 0.8)); let j = i + 1; while (j < END && j < i + 4 && SCALES[j] > want + 0.02) j++; due = j; fell++; if (rose || fails[i]) { if (++fails[i] >= 2) top = Math.max(top, Math.min(END, i + 1)); } else fails[i] = 1; /* twice too slow: not again in this ride */ if (rose) wait = Math.min(64, wait * 2); /* up and down again: each time it waits twice as long before it tries */ rose = false; rest = wait; } } }
       }
       if (due >= 0 && calm) { i = due; due = -1; return SCALES[i]; } return 0;
     },
+  };
+}
+// How long the graphics card itself works on one picture, where the browser tells (Chrome does on most machines): one picture in four is timed, and nothing ever waits for an answer. begin() and end() go round the drawing; ms is the last answer, once, else 0.
+export function makeTimer(gl) {
+  const X = gl.getExtension?.('EXT_disjoint_timer_query_webgl2'); if (!X) return { begin() {}, end() {}, take: () => 0 }; const Q = [0, 1, 2].map(() => gl.createQuery()), out = [false, false, false]; let k = 0, open = -1, n = 0;
+  return {
+    begin() { if (++n % 4 || out[k]) return; open = k; gl.beginQuery(X.TIME_ELAPSED_EXT, Q[k]); }, end() { if (open < 0) return; gl.endQuery(X.TIME_ELAPSED_EXT); out[open] = true; open = -1; k = (k + 1) % 3; },
+    take() { let ms = 0; for (let i = 0; i < 3; i++) if (out[i] && i !== open && gl.getQueryParameter(Q[i], gl.QUERY_RESULT_AVAILABLE)) { out[i] = false; const v = gl.getQueryParameter(Q[i], gl.QUERY_RESULT) / 1e6; if (v > 0.2 && v < 200 && !gl.getParameter(X.GPU_DISJOINT_EXT)) ms = v; } return ms; },
   };
 }
 

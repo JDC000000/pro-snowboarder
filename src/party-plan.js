@@ -14,6 +14,12 @@ export function offWay(ax, az, bx, bz, w, x, z, k = 1) { const ux = bx - ax, uz 
 // Where the bike comes onto the ring from where he stopped.
 export function onto(p, x, z) { const dx = x - p.ring[0], dz = z - p.ring[1], d = Math.hypot(dx, dz) || 1; return [p.ring[0] + dx / d * RING.r, p.ring[1] + dz / d * RING.r]; }
 export const freeWays = (p, wx, wz, since, x, z) => { const k = ss(0.1, 1.5, since); if (!k) return [x, z]; const [ex, ez] = onto(p, wx, wz); [x, z] = offWay(wx, wz, p.tub[0], p.tub[1], LANE, x, z, k); [x, z] = offWay(wx, wz, ex, ez, 1.0, x, z, k); return offRing(p, x, z, k); };
+// Where whoever holds up a word stands while he undresses (from where he stopped) and after the cut to the bike (from where that comes to rest), so that no word hides another and none is behind him.
+// j: the four who judge, c: the two of the front row, h: the cardboard of the crowd, by number. The first list is for a camera to the one side of him; for the other stance it is mirrored.
+export const SPOTS = { strip: { j0: [-3.9, 3.56], j1: [-1.19, 5.2], j2: [-0.17, 5.81], j3: [0.84, 6.43], c0: [-4.48, 4.14], h0: [-0.49, 6.56], c1: [0.61, 7.23], h3: [-5.53, 3.5] },
+  bike: { j0: [-2.15, 5.1], j1: [-0.95, 5.1], j2: [1.75, 5.1], j3: [2.95, 5.1], c0: [-1.0, 5.9], h0: [1.95, 5.9], c1: [3.2, 5.9], h3: [-4.7, 5.9], h9: [4.5, 5.9], h2: [5.8, 5.9] } };
+// Behind the bike once it stands: nobody's head beside his shoulders. h: where it stands; the way of the look runs straight down the hill.
+export function offLook(h, x, z) { const d = z - h[1], l = x - h[0] - 0.25, w = 0.8 + 0.086 * d; if (d < 0.8 || d > 17 || Math.abs(l) > 2.2 * w) return [x, z]; return [h[0] + 0.25 + (l < 0 ? -1 : 1) * (w + Math.abs(l) * 1.2 / 2.2), z]; }
 // Everything the finale needs, in the world's own coordinates as well. who: where he stands, { x, z } in the world; without it, where he usually stops.
 export function partyLanes(terrain, place, who = null) {
   const p = planOf(terrain.mountain?.id), s = place.side, at = (x, z) => { const X = place.x + s * x, Z = place.z + z; return { x: X, y: terrain.height(X, Z), z: Z }; }, wx = who ? (who.x - place.x) * s : 0, wz = who ? who.z - place.z : p.stop, [ex, ez] = onto(p, wx, wz), dx = p.tub[0] - wx, dz = p.tub[1] - wz, l = Math.hypot(dx, dz) || 1, tub = at(...p.tub), foot = at(p.tub[0], p.tub[1] - 0.9).y + 0.02; // the tub stands level, a little below the snow on the upper side

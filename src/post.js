@@ -30,7 +30,7 @@ export function makePost(renderer, { samples = 4, low = false } = {}) {
     float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); vec2 e = (uv - 0.5) * vec2(1.25, 1.0); float far = uPeri * smoothstep(0.24, 0.62, length(e)) * smoothstep(0.62, 0.34, uv.y); float still = mix(1.0, 0.45, uPeri * smoothstep(0.40, 0.62, uv.y)) * mix(1.0, 0.52, uPeri); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut * still * (1.0 + 3.0 * far), -0.032 - 0.036 * far, 0.032 + 0.036 * far); } // at speed the edges of the picture run
     bool bad(vec3 c) { return any(isnan(c)) || any(isinf(c)) || min(c.r, min(c.g, c.b)) < -0.02; } float top(vec3 c) { return max(c.r, max(c.g, c.b)); } vec3 got(vec2 uv) { vec3 c = texture2D(tC, uv).rgb; bool b = bad(c); if (!b && top(c) < 20.0) return c; vec3 d = texture2D(tC, uv + vec2(0.0025, 0.004)).rgb; if (bad(d)) return b ? vec3(0.5) : c; return !b && top(d) > top(c) * 0.1 ? c : d; }
-    void main() { vec2 v = vel(vUv); vec3 c = got(vUv); float n = 1.0; if (dot(v, v) > 1e-7) { float j = r1(gl_FragCoord.xy) - 0.5; for (float i = 0.0; i < 16.0; i++) { if (i >= uN) break; vec2 q = vUv + v * ((i + 0.5 + j) / uN - 0.5); vec2 o = vel(q); float k = 0.01 + smoothstep(0.05, 0.9, dot(o, o) / (dot(v, v) + 1e-8)); c += min(got(q), 5.0) * k; n += k; } } gl_FragColor = vec4(c / n, 1.0); }`);
+    void main() { vec2 v = vel(vUv); vec3 c = got(vUv); float n = 1.0; float far1 = length(v * vec2(textureSize(tC, 0))); /* how many dots long the smear is: one that nobody can see is not drawn, a short one needs few reads */ if (far1 > 1.0) { float many = min(uN, 2.0 + floor(far1 * 0.5)), j = r1(gl_FragCoord.xy) - 0.5; for (float i = 0.0; i < 16.0; i++) { if (i >= many) break; vec2 q = vUv + v * ((i + 0.5 + j) / many - 0.5); vec2 o = vel(q); float k = 0.01 + smoothstep(0.05, 0.9, dot(o, o) / (dot(v, v) + 1e-8)); c += min(got(q), 5.0) * k; n += k; } } gl_FragColor = vec4(c / n, 1.0); }`);
   const dof = pass({ tC: { value: null }, tD: { value: null }, uNear: { value: 1 }, uFar: { value: 2 }, uFocus: { value: 10 }, uAper: { value: 0 }, uAsp: { value: 1 } }, /* glsl */`
     varying vec2 vUv; uniform sampler2D tC, tD; uniform float uNear, uFar, uFocus, uAper, uAsp;
     float dist(vec2 uv) { float z = texture2D(tD, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -77,7 +77,7 @@ ${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, u
       c += uFlash * vec3(1.0, 0.95, 0.88); c *= uFade; if (uTitle > 0.0) { vec4 t = texture2D(tT, vUv); c = c * (1.0 - t.a * uTitle) + t.rgb * uTitle; }
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }`);
 
-  const VP = new THREE.Matrix4(), sunAt = new THREE.Vector3(), v = new THREE.Vector3(), LV = low ? 4 : 6; let flare = 1;
+  const VP = new THREE.Matrix4(), sunAt = new THREE.Vector3(), v = new THREE.Vector3(), LV = low ? 4 : 6, tris = { calls: 0, triangles: 0 }; let flare = 1;
   function setMood(name) { const g = GRADE[name] || GRADE.sunset, u = last.uniforms; u.uExp.value = g.exp; u.uSat.value = g.sat; u.uDark.value.set(...g.dark); u.uLight.value.set(...g.light); u.uBend.value = g.bend; u.uEdge.value = g.edge; u.uRay.value.set(...g.ray); lensy.uniforms.uRay.value.set(...g.ray); lensy.uniforms.uStreak.value = u.uStreak.value = g.streak; flare = g.flare; }
   setMood('sunset');
   function resize(w, h) {
@@ -88,7 +88,7 @@ ${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, u
     U: last.uniforms, resize, setMood,
     // o: { prev: view-projection a shutter ago, who, move, shutter, focus, aperture, film, fish }
     render(world, camera, o = {}) {
-      renderer.setRenderTarget(shot); renderer.render(world, camera); const tris = { ...renderer.info.render };
+      renderer.setRenderTarget(shot); renderer.render(world, camera); tris.calls = renderer.info.render.calls; tris.triangles = renderer.info.render.triangles;
       camera.updateMatrixWorld(); VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); let from = shot;
       if (o.prev && o.shutter && (!low || o.film)) { const u = blur.uniforms; u.tC.value = shot.texture; u.tD.value = shot.depthTexture; u.uInv.value.copy(VP).invert(); u.uPrev.value.copy(o.prev); u.uWho.value.copy(o.who); u.uMove.value.copy(o.move); u.uShut.value = o.shutter; u.uPeri.value = o.film ? 0 : LOOK.uRush.value.x; u.uN.value = o.film ? 15 : 7; run(blur, a); from = a; }
       if (o.aperture) { const u = dof.uniforms; u.tC.value = from.texture; u.tD.value = shot.depthTexture; u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = o.focus; u.uAper.value = o.aperture; u.uAsp.value = W / H; b ||= make(W, H); run(dof, b); from = b; }

@@ -84,7 +84,7 @@ export function trickName(t) {
   else if (cab && t.spin === 180) out.push('HALF CAB');
   else if (t.spin) out.push(cab ? 'CAB' : side, ...(t.cork ? [corkWord(t.spin)] : []), String(t.spin));
   if (t.combo && !layout) out.push(t.combo.map((g) => NAMES[g]).join(' TO ')); else if (t.grab && !layout) out.push(NAMES[t.grab]);
-  if (!t.spin && !t.grab && !t.flips) out.push(t.drop > 9 ? 'CLIFF DROP' : 'STRAIGHT AIR');
+  if (!t.spin && !t.grab && !t.flips) out.push(t.drop > 9 && t.cliff !== false ? 'CLIFF DROP' : 'STRAIGHT AIR');
   if (t.revert) out.push('TO REVERT');
   return out.filter(Boolean).join(' ');
 }

@@ -1,13 +1,14 @@
 // Those who dance together: the line of kicks, the pyramid, the conga that really goes somewhere, W A S H in arms and legs, limbo under a ski, two breakers in a ring of friends, a slow couple who notice nothing, somebody on somebody's back, a circle of elbows, and four judges.
 // They wait beside the way in and run onto the floor when he is home. Places are in metres from where he stops: x to the side of the stage, z down the hill.
-import * as THREE from 'three'; import { stuff } from './people.js'; import { hash01 } from './rng.js'; import { RING } from './party-plan.js';
+import { hash01 } from './rng.js'; import { RING } from './party-plan.js';
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 export const PAIRS = { five: [0.94, ['five', 'five']], bump: [1.26, ['bump', 'bump']], slow: [0.46, ['slowA', 'slowB']], piggy: [-0.27, ['horse', 'jockey']] }, JOCKEY = 0.38; // how far apart two stand, and what each of them does
 const LIMBO = [2.55, 6.3], CIRCLE = [2.3, 9.7], PILE = [-3.3, 8.9], MOSH = [6.5, 12.6], UPHILL = Math.PI;
 export function groupsOf(low, plan) { // [x, z, act, which way they face, more]
-  const L = [], add = (x, z, act, face = UPHILL, o = {}) => L.push({ at: [x, z], act, face, set: 1, off: 0, ...o });
-  ['letterW', 'letterA', 'letterS', 'letterH'].forEach((a, i) => add(1.05 - i * 1.32, 6.15, a, UPHILL, { off: [0, 0.06, -0.05, 0.03][i] })); // read from where he stands
-  [[-1.95, 4.4], [-0.45, 4.6], [1.1, 4.6], [2.65, 4.3]].forEach(([x, z], i) => add(x, z, 'score', UPHILL + x * 0.03, { lift: i + 1, off: i * 0.02 }));
+  const L = [], add = (x, z, act, face = UPHILL, o = {}) => L.push({ at: [x, z], act, face, set: 1, off: 0, ...o }), show = (x, z, i, bare) => add(x, z, bare ? 'bare' : 'sign', UPHILL + x * 0.05, { sign: i, spot: `h${i}`, off: 0.07 * i });
+  ['letterW', 'letterA', 'letterS', 'letterH'].forEach((a, i) => add(1.05 - i * 1.32, 7.95, a, UPHILL, { off: [0, 0.06, -0.05, 0.03][i] })); // read from where he stands
+  [[-1.95, 4.4], [-0.45, 4.6], [1.1, 4.6], [2.65, 4.3]].forEach(([x, z], i) => add(x, z, 'score', UPHILL + x * 0.03, { spot: `j${i}`, lift: i + 1, off: i * 0.02 }));
+  show(0.33, 5.25, 0); show(4.1, 5.0, 9); show(4.4, 8.4, 2, 1); show(-4.3, 6.6, 3); show(-6.9, 3.6, 4, 1); // cardboard: which of the zone's own, and whether there is a stick under it
   if (low) { add(-3.2, 9.2, 'horse', UPHILL - 0.3, { bond: 1 }); add(-3.2 + 0.27 * sin(0.3), 9.2 + 0.27, 'jockey', UPHILL - 0.3, { up: JOCKEY, bond: 1 }); for (let i = 0; i < 4; i++) add(3.9 - i * 0.98, 9.0, 'cancan'); return L; }
   for (const x of [-0.62, 0, 0.62]) add(PILE[0] + x, PILE[1], 'table', UPHILL, { bond: 1, off: x * 0.1 }); for (const x of [-0.31, 0.31]) add(PILE[0] + x, PILE[1] + 0.02, 'table', UPHILL, { bond: 1, up: 0.62, off: x * 0.1 }); add(PILE[0], PILE[1] + 0.16, 'kneel', UPHILL, { bond: 1, up: 1.24 }); // three, two, one
   add(LIMBO[0], LIMBO[1], 'limbo', UPHILL, { bond: 1 }); add(LIMBO[0] - 1.52, LIMBO[1], 'skiend', Math.PI / 2, { bond: 1 }); add(LIMBO[0] + 1.52, LIMBO[1], 'skiend', -Math.PI / 2, { bond: 1, off: 0.5 });
@@ -26,17 +27,6 @@ export const STRIDE = 0.60;
 export function congaAt(n, beat, since, plan, shift, o) { // o: [x, z, yaw]
   const s = beat * STRIDE - n * 0.80, k = ss(0.4, 4.6, since), [x, z, yaw] = EGG.at(s), z0 = 46.5 - 10.05, z1 = plan.stop + shift[1]; o[0] = x + shift[0] * k; o[1] = z + mix(z0, z1, k); o[2] = yaw; return o;
 }
-// ---- the judges' boards: a word on one side while he undresses, a number on the other when he has ----
-const BEFORE = ['HURRY', 'GO ON', 'NICE', 'SOCKS?'], AFTER = ['10', '10', '9.5', 'MY EYES'];
-export { AFTER };
-export function paddles() {
-  if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const paint = () => { for (let i = 0; i < 4; i++) for (const back of [0, 1]) { const x = i * 256, y = back * 256, w = (back ? BEFORE : AFTER)[i], hue = ['#f03a86', '#14a7ac', '#f5762a', '#6a3fb8'][(i + back) % 4]; g.fillStyle = back ? hue : '#fff9ec'; g.fillRect(x, y, 256, 256); g.strokeStyle = back ? '#fff9ec' : hue; g.lineWidth = 14; g.strokeRect(x + 15, y + 15, 226, 226); g.fillStyle = back ? '#fff9ec' : '#1b1433'; const L = w.includes(' ') ? w.split(' ') : [w]; L.forEach((s, j) => { let px = L.length > 1 ? 118 : s.length < 4 ? 190 : 120; g.font = `900 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`; const m = g.measureText(s).width; g.save(); g.translate(x + 128, y + 134 + (j - (L.length - 1) / 2) * 98); g.scale(Math.min(1, 200 / m), 1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 0); g.restore(); }); } g.fillStyle = '#b98a54'; g.fillRect(0, 508, 8, 4); t.needsUpdate = true; }; paint(); document.fonts?.load?.('900 40px "Barlow Condensed"').then(paint).catch(() => {});
-  const P = new Float32Array(4 * 12 * 3), N = new Float32Array(4 * 12 * 3), U = [], I = []; for (let i = 0; i < 4; i++) { const o = i * 12, u0 = i / 4 + 0.004, u1 = (i + 1) / 4 - 0.004; U.push(u0, 0.504, u1, 0.504, u1, 0.996, u0, 0.996, u1, 0.012, u0, 0.012, u0, 0.496, u1, 0.496); for (let k = 0; k < 4; k++) U.push(0.003, 0.004); for (const b of [0, 4, 8]) I.push(o + b, o + b + 1, o + b + 2, o + b, o + b + 2, o + b + 3); }
-  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aAO', new THREE.Float32BufferAttribute(new Float32Array(48).fill(1), 1)); G.setIndex(I); const mat = stuff(t); mat.emissive = new THREE.Color(0.10, 0.09, 0.08); mat.emissiveMap = t; mat.color.setScalar(0.72); const mesh = new THREE.Mesh(G, mat); mesh.frustumCulled = false; mesh.name = 'paddles';
-  const S = 0.29, T = 0.86, C = [[-S, T, 0.008], [S, T, 0.008], [S, T + 2 * S, 0.008], [-S, T + 2 * S, 0.008], [-S, T, -0.008], [S, T, -0.008], [S, T + 2 * S, -0.008], [-S, T + 2 * S, -0.008], [-0.014, -0.12, 0], [0.014, -0.12, 0], [0.014, T + 0.02, 0], [-0.014, T + 0.02, 0]], seen = [0, 0, 0, 0];
-  return { mesh, begin() { P.fill(0); }, end() { G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = true; },
-    set(i, x, y, z, yaw, s, r, beat) { const f = yaw + Math.PI * (1 - ss(0, 0.32, r)), lean = 0.07 * sin(beat * Math.PI + i), h = 1.80 + 0.05 * Math.pow(0.5 + 0.5 * cos(TAU * beat), 1.4), c = cos(f), q = sin(f); C.forEach(([a, b, d], k) => { const X = a * cos(lean) - b * sin(lean), Y = b * cos(lean) + a * sin(lean), o = (i * 12 + k) * 3; P[o] = x + (c * X + q * d) * s + sin(yaw) * 0.17 * s; P[o + 1] = y + (h + Y) * s; P[o + 2] = z + (-q * X + c * d) * s + cos(yaw) * 0.17 * s; const e = k > 3 && k < 8 ? -1 : 1; N[o] = q * e; N[o + 1] = 0.2; N[o + 2] = c * e; }); }, dispose() { t.dispose(); mat.dispose(); G.dispose(); } };
-}
+export { AFTER } from './party-signs.js'; // what the judges hold up: party-signs.js
 export const limboSki = (plan, shift) => [LIMBO[0] + shift[0], plan.stop + LIMBO[1] + shift[1]];
 export const footprint = (x, z) => x > -7.4 && x < 5.2 && z > 3.6 && z < 14.2 || Math.hypot(x - MOSH[0], z - MOSH[1]) < 2.5; // the floor they need, in metres from where he stops

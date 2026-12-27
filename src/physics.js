@@ -214,7 +214,7 @@ function ground(s, inp, terrain, dt) {
     windUp(s, steer, dt, inp.spin);
   } else if (s.buf > 0 && s.rest <= 0 && !done) { // Space let go just before the snow: it counts now
     pop(s, Math.min(0.55, s.bufHold / C.popCharge), lift(s, terrain), railAhead(s, terrain)); s.buf = 0; s.hold = 0; s.crouch = 0; takeoff(s); for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; return EV.TAKEOFF;
-  } else if (s.hold > 0 && s.rest > 0) { s.hold = 0; s.wind = 0; // knees are still soaking up the landing
+  } else if (s.hold > 0 && s.rest > 0) { s.buf = 0.2; s.bufHold = s.hold; s.hold = 0; s.wind = 0; // knees are still soaking up the landing: the jump comes as soon as they can
   } else if (s.hold > 0) {
     pop(s, Math.min(1, s.hold / C.popCharge), lift(s, terrain), railAhead(s, terrain)); s.hold = 0; s.crouch = 0;
     takeoff(s); for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; return EV.TAKEOFF;
@@ -412,6 +412,7 @@ function air(s, inp, terrain, dt) {
   R.result = small || (err <= C.cleanErrDeg && impact <= soft && !holding) ? 'clean'
     : err <= C.sketchErrDeg && impact <= hard ? 'sketchy' : 'bail';
   R.late = s.late > 0.1 && s.airT > 0.7; if (R.late && s.airT > 1.6 && impact > 5.5) R.result = 'bail'; // a big one with the hands still busy goes down
+  { const much = Math.abs(s.spunTotal) / DEG; if (!R.late && R.result === 'clean' && s.airT > 0.7 && s.late > (much > 850 ? 0.04 : much > 490 || R.flips ? 0.07 : 9)) R.late = true; } // the more there is in it, the sooner it must be let go
   if (R.late && R.result === 'clean') R.result = 'sketchy'; R.held = s.held > 0.07 && s.airT > 0.7; if (R.held) R.late = true; // a hand on the board to the end is noted and costs a little, no more
   if (tilt > 55) R.result = 'bail'; else if (tilt > 25 && R.result === 'clean') R.result = 'sketchy';
   v[0] += n[0] * into; v[1] += n[1] * into; v[2] += n[2] * into;

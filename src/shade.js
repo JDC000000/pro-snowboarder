@@ -64,8 +64,9 @@ function relief() {
 export const AIR_GLSL = /* glsl */`
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSH[9]; uniform float uTime; uniform vec3 uHaze[3]; uniform vec4 uAir; uniform vec3 uKeep;
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); // four corners of h21 worked out together: the same numbers for two thirds of the sums
+  vec2 X = fract(vec2(i.x, i.x + 1.0) * 0.1031), Y = fract(vec2(i.y, i.y + 1.0) * 0.1031), a = X + 66.66, b = Y + Y, c = Y * 33.33; vec4 X4 = X.xyxy, d = X4 * (a.xyxy + b.xxyy) + c.xxyy, h = fract((X4 + Y.xxyy + d + d) * (X4 + d));
+  h.xy = mix(h.xz, h.yw, f.x); return mix(h.x, h.y, f.y); }
 float vn3(vec3 p) { float j = floor(p.y), f = p.y - j; f = f * f * (3.0 - 2.0 * f); return mix(vn(p.xz + j * vec2(37.3, 17.9)), vn(p.xz + (j + 1.0) * vec2(37.3, 17.9)), f); }
 float vnf(vec2 p, float w) { return w > 1.1 ? 0.5 : mix(vn(p), 0.5, smoothstep(0.45, 1.1, w)); } // the same noise, gone to its middle before one pixel spans a whole lump (w: lumps under a pixel), so far slopes do not crawl
 vec3 skylight(vec3 n) { return max(uSH[0] * 0.282095 + uSH[1] * 0.488603 * n.y + uSH[2] * 0.488603 * n.z + uSH[3] * 0.488603 * n.x + uSH[4] * 1.092548 * n.x * n.y + uSH[5] * 1.092548 * n.y * n.z
@@ -74,7 +75,7 @@ vec3 hazeCol(vec3 d) { float s = max(dot(d, uSunDir), 0.0), side = dot(normalize
   return mix(uHaze[0], uHaze[1], side * side) + uHaze[2] * (pow(s, 7.0) * 0.32 + pow(s, 40.0) * 0.45); }
 vec3 air(vec3 c, vec3 wpos, vec3 eye) { // haze thins with height, so valleys fill up and summits stay crisp
   vec3 d = wpos - eye; float l = length(d); d /= l; float H = uAir.z, k = d.y * l / H, thin = exp(-max(eye.y + 420.0, 0.0) / H), depth = l * uAir.x * thin * (abs(k) > 0.001 ? (1.0 - exp(-k)) / k : 1.0) + l * uAir.y;
-  if (uAir.w > 0.0) { vec2 g = vec2(atan(d.x, d.z) * 7.0, d.y * 9.0); depth *= 1.0 + uAir.w * 0.55 * (vn(g + vec2(uTime * 0.35, uTime * 0.10)) * 0.65 + vn(g * 2.7 + vec2(uTime * 0.9, 3.0)) * 0.35 - 0.5) * min(l * 0.01, 1.6); } // curtains of snow
+  if (uAir.w > 0.0 && l > 6.0) { vec2 g = vec2(atan(d.x, d.z) * 7.0, d.y * 9.0); depth *= 1.0 + uAir.w * 0.55 * (vn(g + vec2(uTime * 0.35, uTime * 0.10)) * 0.65 + vn(g * 2.7 + vec2(uTime * 0.9, 3.0)) * 0.35 - 0.5) * min(l * 0.01, 1.6); } // curtains of snow
   vec3 keep = exp(-depth * uKeep); return c * keep + hazeCol(d) * (1.0 - keep); }
 `;
 
@@ -179,18 +180,20 @@ float glade() { vec2 p = vPos.xz; float al = dot(p - uAxis.xy, vec2(sin(uAxis.z)
 #endif
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 #if !defined(TREE) && !defined(OUTER)
-vec2 sharp() { // the sharp shadows round the rider: how much light, and how far toward the edge of where they reach
+vec2 sharp(float dist) { // the sharp shadows round the rider: how much light, and how far toward the edge of where they reach
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
   vec3 q = vDirectionalShadowCoord[0].xyz; vec2 e = abs(q.xy * 2.0 - 1.0); float far = smoothstep(0.84, 0.98, max(e.x, e.y)); if (far >= 1.0 || q.z > 1.0) return vec2(1.0, 1.0);
   float turn = ign(gl_FragCoord.xy) * 6.2832, s = 0.0, texel = 1.0 / directionalLightShadows[0].shadowMapSize.x, seen = 0.0, gap = 0.0; q.z += directionalLightShadows[0].shadowBias;
   #ifdef LOW
-  float r0 = max(2.0 * texel, 0.03 / uReach.w);
+  const float few = float(TAPS); float r0 = max(2.0 * texel, 0.03 / uReach.w);
   #else
+  { float z = unpackRGBAToDepth(texture2D(directionalShadowMap[0], q.xy)); if (z < q.z) { gap = q.z - z; seen = 1.0; } }
   for (int i = 0; i < 6; i++) { float a = float(i) * 2.39996 + turn, r = (0.10 + 0.30 * sqrt(float(i) / 6.0)) / uReach.w; float z = unpackRGBAToDepth(texture2D(directionalShadowMap[0], q.xy + vec2(cos(a), sin(a)) * r)); if (z < q.z) { gap += q.z - z; seen += 1.0; } }
-  float r0 = max(1.3 * texel, (seen > 0.0 ? clamp(gap / seen * 419.0 * 0.011, 0.010, 0.30) : 0.05) * 0.5 / uReach.w); // crisp where it touches, softer the further away the thing is that throws it
+  if (seen < 0.5) return vec2(1.0, far); // nothing near it stands in the light, and that is most of the snow
+  float few = dist > 14.0 ? 7.0 : float(TAPS), r0 = max(1.3 * texel, (seen > 0.0 ? clamp(gap / seen * 419.0 * 0.011, 0.010, 0.30) : 0.05) * 0.5 / uReach.w); // crisp where it touches, softer the further away the thing is that throws it
   #endif
-  for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)), a = float(i) * 2.39996 + turn; s += step(q.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], q.xy + vec2(cos(a), sin(a)) * r * r0))); }
-  return vec2(s / float(TAPS), far);
+  for (int i = 0; i < TAPS; i++) { if (float(i) >= few) break; float r = sqrt((float(i) + 0.5) / few), a = float(i) * 2.39996 + turn; s += step(q.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], q.xy + vec2(cos(a), sin(a)) * r * r0))); }
+  return vec2(s / few, far);
 #else
   return vec2(1.0, 1.0);
 #endif
@@ -201,8 +204,8 @@ vec4 smooth4(sampler2D t, vec2 uv) { // reads a coarse picture through a smooth 
   return (textureLod(t, q.xy, l) * a.x + textureLod(t, q.zy, l) * b.x) * a.y + (textureLod(t, q.xw, l) * a.x + textureLod(t, q.zw, l) * b.x) * b.y; }
 #ifndef TREE
 const mat2 TURN = mat2(COS_T, SIN_T, -SIN_T, COS_T); // into the tile's own directions
-vec4 worked(vec2 p) { // two pieces of the tile, chosen by a slow noise and laid over each other where they meet, so the eye finds no repeat
-  vec2 q = TURN * p, gx = dFdx(q), gy = dFdy(q); float n = vn(p * 0.61 + 11.0) * 6.0, i = floor(n), f = smoothstep(0.25, 0.75, n - i); vec4 a = textureGrad(tRelief, q + sin(vec2(3.0, 7.0) * i), gx, gy), b = textureGrad(tRelief, q + sin(vec2(3.0, 7.0) * (i + 1.0)), gx, gy), t = mix(a, b, f); t.xy = (t.xy * 2.0 - 1.0) * TURN; return t; }
+vec4 worked(vec2 p, vec2 px, vec2 py) { // two pieces of the tile, chosen by a slow noise and laid over each other where they meet, so the eye finds no repeat
+  vec2 q = TURN * p, gx = TURN * px, gy = TURN * py; float n = vn(p * 0.61 + 11.0) * 6.0, i = floor(n), f = smoothstep(0.25, 0.75, n - i); vec4 t = textureGrad(tRelief, q + sin(vec2(3.0, 7.0) * (f < 1.0 ? i : i + 1.0)), gx, gy); if (f > 0.0 && f < 1.0) t = mix(t, textureGrad(tRelief, q + sin(vec2(3.0, 7.0) * (i + 1.0)), gx, gy), f); t.xy = (t.xy * 2.0 - 1.0) * TURN; return t; }
 #endif
 #ifdef OUTER
 uniform float uSeaK; uniform vec3 uTown; uniform vec4 uCity[6];
@@ -270,7 +273,7 @@ void main() {
   #else
     px.a = clamp((cut0 - e) / max(fwidth(cut0 - e), 0.03) + 0.5, 0.0, 1.0); if (px.a < 0.06) discard;
   #endif
-    vec3 lumps = vec3(vn3(vPos * 2.7), 0.5, vn3(vPos.zyx * 2.7 + 7.0)) - 0.5 + (vec3(vn3(vPos * 9.0), 0.5, vn3(vPos.zyx * 9.0 + 3.0)) - 0.5) * 0.6; N = normalize(N + lumps * vec3(1.5, 0.0, 1.5) * smoothstep(0.6, 0.05, wide)); load = gl_FrontFacing ? 1.0 : 0.35; px.rgb = vec3(0.03, 0.045, 0.04); ao *= gl_FrontFacing ? 1.05 - 0.25 * smoothstep(0.4, 1.0, e) : 0.5; out1 = 0.4; }
+    if (wide < 0.3) { vec3 lumps = vec3(vn3(vPos * 2.7), 0.5, vn3(vPos.zyx * 2.7 + 7.0)) - 0.5; if (wide < 0.09) lumps += (vec3(vn3(vPos * 9.0), 0.5, vn3(vPos.zyx * 9.0 + 3.0)) - 0.5) * 0.6 * smoothstep(0.09, 0.04, wide); N = normalize(N + lumps * vec3(1.5, 0.0, 1.5) * smoothstep(0.3, 0.05, wide)); } load = gl_FrontFacing ? 1.0 : 0.35; px.rgb = vec3(0.03, 0.045, 0.04); ao *= gl_FrontFacing ? 1.05 - 0.25 * smoothstep(0.4, 1.0, e) : 0.5; out1 = 0.4; }
   else if (vUv.x > 0.5) { // the thick of the tree: needles in shade, snow caught on every ledge of them
     float n = mix(vn3(vPos * vec3(5.1, 7.6, 5.1)), 0.5, smoothstep(0.08, 0.25, wide)), tier = fract(vUv.y); px.rgb = vec3(0.013, 0.021, 0.021) * (0.6 + 0.8 * n); load = smoothstep(0.50, 0.68, n * 0.80 + 0.20 * tier) * 0.62; N = normalize(N + vec3(n - 0.5, 0.35 * load, 0.5 - n)); ao *= 0.34 + 0.40 * tier; out1 = 0.2; }
   vec3 alb = mix(px.rgb, vec3(0.84, 0.88, 0.95), load * 0.95);
@@ -284,16 +287,16 @@ void main() {
   #ifdef OUTER
   { if (vHold > 0.01) { vec2 tile = abs(fract(vMap * 0.5) * 2.0 - 1.0); vec3 m = texture2D(tMap, uShift.z > 1.5 ? 1.0 - tile : vMap).rgb; vec3 M; M.xz = (m.xy * 2.0 - 1.0); if (uShift.z > 1.5) M.xz *= sign(0.5 - fract(vMap * 0.5)); M.y = sqrt(max(0.04, 1.0 - dot(M.xz, M.xz))); M.xz = vec2(dot(uTurn.xz, M.xz), dot(uTurn.yw, M.xz)); N = normalize(mix(G, M, vMix * vHold)); if (uShift.z < 1.5) sun = mix(sun, m.z, vMix); G = N; } }
   #else
-  { vec2 q = sharp(); float woods = 1.0; if (q.y > 0.0) { vec2 z0 = vPos.xz;
+  { vec2 q = sharp(dist); float woods = 1.0; if (q.y > 0.0) { vec2 z0 = vPos.xz;
   #ifndef LOW
-    z0 += 0.34 * (vec2(vn(vPos.xz * 2.3), vn(vPos.xz * 2.3 + 19.0)) - 0.5) * exp(-dist * 0.03);
+    if (dist < 90.0) z0 += 0.34 * (vec2(vn(vPos.xz * 2.3), vn(vPos.xz * 2.3 + 19.0)) - 0.5) * exp(-dist * 0.03);
   #endif
     woods = 1.0 - smooth4(tMap, (z0 - uFace.xy) * uFace.zw).r; } shade = q.x * mix(1.0, woods, q.y); } // tree shadows out to the horizon are painted once
   #endif
   vec3 dx = dFdx(vPos), dy = dFdy(vPos); float foot = min(max(length(dx), length(dy)), 400.0); if (!(foot > 0.0)) foot = 400.0; // metres under one pixel
   sun = mix(sun, 0.8, uSoft); shade = mix(shade, 1.0, uSoft * 0.55); ao = mix(ao, 1.0, uSoft * 0.35);
   #ifdef OUTER
-  if (uCloud > 0.0) { vec2 q = (vPos.xz - uSunDir.xz / uSunDir.y * vPos.y) / 1500.0 + vec2(uTime * 0.0085, uTime * 0.0030); if (sun > 0.0) sun *= 1.0 - uCloud * vMix * smoothstep(0.46, 0.70, vn(q) * 0.66 + vn(q * 3.1 + 7.0) * 0.34); } // clouds pass between the sun and the range
+  if (uCloud > 0.0 && sun * vMix > 0.001) { vec2 q = (vPos.xz - uSunDir.xz / uSunDir.y * vPos.y) / 1500.0 + vec2(uTime * 0.0085, uTime * 0.0030); sun *= 1.0 - uCloud * vMix * smoothstep(0.46, 0.70, vn(q) * 0.66 + vn(q * 3.1 + 7.0) * 0.34); } // clouds pass between the sun and the range
   #endif
   if (uLocal > 0.0) {
   #ifdef OUTER
@@ -309,22 +312,22 @@ void main() {
   b += bend(tSnow2, w / 230.0, 1.4) * 0.45 * vMix + bend(tSnow1, w / 640.0, 0.3) * 0.30 * vMix;
   const float groom = 0.0, ice = 0.0;
   #else
-  float groom = vGear.x * smoothstep(0.72, 0.86, G.y), ice = vGear.y * smoothstep(0.90, 0.74, G.y + (vn(vPos.xz * 0.9) - 0.5) * 0.14);
+  float groom = vGear.x * smoothstep(0.72, 0.86, G.y), ice = vGear.y > 0.001 ? vGear.y * smoothstep(0.90, 0.74, G.y + (vn(vPos.xz * 0.9) - 0.5) * 0.14) : 0.0;
   #endif
-  if (dist < 1500.0) { float k = smoothstep(1500.0, 700.0, dist) * mix(0.16, 0.86, exp(-dist * 0.013)) * smoothstep(1.6, 0.25, foot) * mix(0.62, 0.42, uDeep) * (0.34 + 0.85 * smoothstep(0.34, 0.80, patchy * 0.6 + vn(vPos.xz * 0.043) * 0.4)) * (1.0 - 0.92 * groom) * (1.0 - 0.7 * ice);
-    if (wall > 0.0) { vec2 side = abs(G.x) > abs(G.z) ? vec2(vPos.z, vPos.y) : vec2(vPos.x, vPos.y); vec4 q = worked(side / 9.0); b += q.xy * 0.45 * wall; open = mix(open, q.a, wall * 0.5); k *= 1.0 - 0.6 * wall; } // straight on to the wall, so nothing is stretched down it
-    vec4 r1 = worked(w / 16.0); float k2 = smoothstep(0.42, 0.10, foot); vec2 lean = r1.xy * 0.92; crest = r1.b * k; open += (r1.a - 0.5) * k; if (k2 > 0.01) { vec4 r2 = worked(w / 4.3 + 0.37); lean += r2.xy * 0.44 * k2; crest = max(crest, r2.b * 0.75 * k * k2); open += (r2.a - 0.5) * 0.8 * k * k2; } // the small waves only where a pixel is narrower than they are, so the middle distance lies calm
+  vec2 wx = dFdx(w), wy = dFdy(w); if (dist < 1500.0 && foot < 1.6) { float k = smoothstep(1500.0, 700.0, dist) * mix(0.22, 0.86, exp(-dist * 0.010)) * smoothstep(1.6, 0.25, foot) * mix(0.62, 0.42, uDeep) * (0.34 + 0.85 * smoothstep(0.34, 0.80, patchy * 0.6 + vn(vPos.xz * 0.043) * 0.4)) * (1.0 - 0.92 * groom) * (1.0 - 0.7 * ice);
+    if (wall > 0.0) { vec2 side = abs(G.x) > abs(G.z) ? vec2(vPos.z, vPos.y) : vec2(vPos.x, vPos.y); vec2 sx = abs(G.x) > abs(G.z) ? dx.zy : dx.xy, sy = abs(G.x) > abs(G.z) ? dy.zy : dy.xy; vec4 q = worked(side / 9.0, sx / 9.0, sy / 9.0); b += q.xy * 0.45 * wall; open = mix(open, q.a, wall * 0.5); k *= 1.0 - 0.6 * wall; } // straight on to the wall, so nothing is stretched down it
+    vec4 r1 = worked(w / 16.0, wx / 16.0, wy / 16.0); float k2 = smoothstep(0.42, 0.10, foot); vec2 lean = r1.xy * 0.92; crest = r1.b * k; open += (r1.a - 0.5) * k; if (k2 > 0.01) { vec4 r2 = worked(w / 4.3 + 0.37, wx / 4.3, wy / 4.3); lean += r2.xy * 0.44 * k2; crest = max(crest, r2.b * 0.75 * k * k2); open += (r2.a - 0.5) * 0.8 * k * k2; } // the small waves only where a pixel is narrower than they are, so the middle distance lies calm
   #if !defined(OUTER) && !defined(LOW)
-    if (closeUp > 0.03) { vec4 r3 = worked(w / 0.93 + 0.11); lean += r3.xy * 0.42 * closeUp * smoothstep(0.06, 0.02, foot); crest = max(crest, r3.b * 0.9 * closeUp * k); open += (r3.a - 0.5) * 0.9 * closeUp; }
+    if (closeUp > 0.03 && foot < 0.06) { vec4 r3 = worked(w / 0.93 + 0.11, wx / 0.93, wy / 0.93); lean += r3.xy * 0.42 * closeUp * smoothstep(0.06, 0.02, foot); crest = max(crest, r3.b * 0.9 * closeUp * k); open += (r3.a - 0.5) * 0.9 * closeUp; }
   #endif
     b += lean * (0.55 + 0.36 * exp(-dist * 0.045)) * k; }
   #ifdef OUTER
   if (uVale.w > 0.0) { float st = smoothstep(0.84, 0.60, G.y) * uVale.w * smoothstep(1500.0, 200.0, foot * 60.0); if (st > 0.0) { bool side = abs(G.x) > abs(G.z); float al = side ? vPos.z : vPos.x, dn = vPos.y, q = al / 24.0 + 1.6 * vn(vec2(al * 0.012, dn * 0.004)) + 0.5 * vn(vec2(al * 0.05, dn * 0.012)), f = fract(q), rib = f < 0.7 ? -0.34 : 0.70; rib *= st * smoothstep(0.0, 0.14, min(f, 1.0 - f)) * smoothstep(12.0, 3.0, foot); if (side) b.y += rib; else b.x += rib; open += ((f < 0.7 ? f / 0.7 : (1.0 - f) / 0.3) - 0.5) * 0.35 * st; } } // the walls are ribbed too
   #endif
   #if !defined(OUTER) && !defined(LOW)
-  float cutIn = 0.0; if (vRide.y > 0.02 && dist * uLens < 130.0) { // where others have been: boards and skis, wandering beside each other, more of them where a take-off draws them in
+  float cutIn = 0.0; if (vRide.y > 0.02 && dist * uLens < 130.0 && foot < 1.6) { // where others have been: boards and skis, wandering beside each other, more of them where a take-off draws them in
     float al = vPos.z, fade = smoothstep(130.0, 50.0, dist * uLens); vec2 across = normalize(vec2(1.0, 0.0) - G.xz * G.x + 1e-4);
-    for (int i = -1; i <= 1; i++) { float cell = floor(vRide.x / 1.15) + float(i), h = h21(vec2(cell, 4.7)), h2 = h21(vec2(cell, 9.1)); float at = (cell + 0.5) * 1.15 + (1.15 * sin(al * (0.045 + 0.075 * h2) + h * 40.0) + 0.42 * sin(al * (0.17 + 0.1 * h) + h2 * 30.0)) * (1.0 - 0.45 * vRide.y), here = smoothstep(0.62, 0.74, vn(vec2(al * 0.021 + h * 50.0, cell * 3.3)) * 0.80 + vRide.y * 0.34 + (h2 - 0.5) * 0.12) * (0.45 + 0.55 * h); if (here < 0.01) continue;
+    for (int i = -1; i <= 1; i++) { float cell = floor(vRide.x / 1.15) + float(i), h = h21(vec2(cell, 4.7)), h2 = h21(vec2(cell, 9.1)); float at = (cell + 0.5) * 1.15 + (1.15 * sin(al * (0.045 + 0.075 * h2) + h * 40.0) + 0.42 * sin(al * (0.17 + 0.1 * h) + h2 * 30.0)) * (1.0 - 0.45 * vRide.y); if (abs(vRide.x - at) > 0.66 + 1.7 * foot) continue; float here = smoothstep(0.62, 0.74, vn(vec2(al * 0.021 + h * 50.0, cell * 3.3)) * 0.80 + vRide.y * 0.34 + (h2 - 0.5) * 0.12) * (0.45 + 0.55 * h); if (here < 0.01) continue;
       float d = vRide.x - at, wide = h2 > 0.42 ? 0.13 + 0.05 * sin(al * 0.31 + h * 9.0) : 0.045, off = h2 > 0.42 ? d : abs(d) - 0.13, soft = 0.045 + foot * 0.8, k0 = here * fade * min(1.0, wide * 2.2 / (foot + 0.02)); 
       float wall1 = exp(-pow((off - wide) / soft, 2.0)), wall2 = exp(-pow((off + wide) / soft, 2.0)), berm = exp(-pow((abs(off) - wide - 0.10) / 0.09, 2.0)), floor1 = smoothstep(wide + 0.02, wide - 0.03 - foot, abs(off)); float sgn = h2 > 0.42 ? 1.0 : sign(d);
       b += across * ((wall1 - wall2) * -0.17 * sgn + berm * sign(off) * 0.05 * sgn) * k0; b *= 1.0 - 0.4 * floor1 * k0; open -= (floor1 * 0.20 - berm * 0.10) * k0; cutIn = max(cutIn, floor1 * k0); } }
@@ -344,12 +347,12 @@ void main() {
   { // where the rider, and anyone in uFeet, comes near the snow the sky is hidden
     vec3 r = vPos - uWho + vec3(0.0, 0.9, 0.0); float gap = max(-r.y, 0.0), rr = dot(r.xz, r.xz), wide1 = 0.55 + 0.16 * gap; float k = max(0.66 * exp(-rr / 0.24) * exp(-gap * 1.7), 0.34 * exp(-rr / (wide1 * wide1)) * exp(-gap * 0.16)); // tight and dark where he stands, wide and faint under him while he flies: it shows where he will come down 
   #ifndef LOW
-    for (int i = 0; i < 12; i++) { vec4 f = uFeet[i]; if (f.w <= 0.0) break; vec3 q = vPos - f.xyz; k = max(k, 0.60 * exp(-dot(q.xz, q.xz) / (f.w * f.w)) * exp(-abs(q.y) * 1.4)); }
+    for (int i = 0; i < 12; i++) { vec4 f = uFeet[i]; if (f.w <= 0.0) break; vec3 q = vPos - f.xyz; if (dot(q.xz, q.xz) < 7.0 * f.w * f.w) k = max(k, 0.60 * exp(-dot(q.xz, q.xz) / (f.w * f.w)) * exp(-abs(q.y) * 1.4)); }
   #endif
     ao *= 1.0 - k; shade *= 1.0 - 0.35 * k; }
   #endif // small ridges throw small shadows
   // rock where it is too steep to hold snow
-  float steep = 1.0 - G.y, mask = 0.0; vec3 stone = vec3(0.0), RN = N; float broad = vn3(vPos * vec3(0.013, 0.017, 0.013)), cut = steep - KEEP + (broad - 0.5) * 0.13 + (mix(vn3(vPos * vec3(0.07, 0.11, 0.07)), 0.5, smoothstep(5.0, 13.0, foot)) - 0.5) * 0.13;
+  float steep = 1.0 - G.y, mask = 0.0; vec3 stone = vec3(0.0), RN = N; float broad = 0.5, cut = steep - KEEP;
   #ifdef OUTER
   float r0 = 0.285 + 0.17 * uVale.w, r1 = 0.36 + 0.17 * uVale.w; // cold sea snow sticks to anything
   const float MID = 41.0, WIDE = 290.0, LEDGE = 17.0; const vec2 SMALL = vec2(14.0, 6.0);
@@ -357,6 +360,7 @@ void main() {
   float r0 = 0.405 + uKind.y, r1 = 0.50 + uKind.y;
   const float MID = 23.0, WIDE = 90.0, LEDGE = 3.2; const vec2 SMALL = vec2(3.4, 1.5);
   #endif
+  if (cut > r0 - 0.175) { broad = vn3(vPos * vec3(0.013, 0.017, 0.013)); cut += (broad - 0.5) * 0.13 + (foot < 13.0 ? (mix(vn3(vPos * vec3(0.07, 0.11, 0.07)), 0.5, smoothstep(5.0, 13.0, foot)) - 0.5) * 0.13 : 0.0); } else cut = -1.0;
   if (cut > r0 - 0.045) {
     float along = abs(G.x) > abs(G.z) ? vPos.z : vPos.x; float kS = smoothstep(0.45, 0.12, foot / SMALL.y); vec4 S = vec4(0.5, 0.0, 0.5, 0.5);
     #ifdef LOW
@@ -385,6 +389,7 @@ void main() {
   // snow: light spreads inside it, so the edge of a shadow is soft and slightly warm
   float low1 = smoothstep(0.75, 0.15, uSunDir.y) * (1.0 - uSoft); vec3 wrap = clamp((vec3(raw) + mix(vec3(0.110, 0.090, 0.070), vec3(0.132, 0.096, 0.062), low1)) / vec3(1.11, 1.09, 1.07), 0.0, 1.0), sky = skylight(normalize(N + G * 0.8)) * ao, glow = mix(LAMP, vec3(0.50, 0.66, 0.86), uLocal) * (vLight.z * uLamp);
   vec3 sunS = mix(uSunCol, vec3(dot(uSunCol, vec3(0.3, 0.5, 0.2))) * vec3(1.04, 1.0, 0.95), 0.24); float day = smoothstep(0.7, 1.6, uSunCol.g) * (1.0 - uSoft) * (1.0 - uLocal); sky *= mix(vec3(1.0), vec3(0.96, 1.0, 1.05), 0.8 * (1.0 - uSoft)) * mix(vec3(1.0), vec3(0.96, 1.02, 1.02), day); // the eye sees sunlit snow white, warm only at its edges, and its shadows blue
+  { float dark1 = (1.0 - smoothstep(0.0, 0.42, sun)) * (1.0 - uSoft), away = dot(b, normalize(uSunDir.xz)); sky *= mix(vec3(1.0), vec3(1.05, 1.10, 1.17) * clamp(1.0 + 1.0 * away + 0.55 * (open - 0.5), 0.60, 1.4), dark1); } // out of the sun a ridge still has a side toward the bright half of the sky and one away from it: shade with shapes in it, and a clearer blue
   vec3 c = vec3(0.90, 0.925, 0.95) * (1.0 + 0.10 * grain) * (sky * (0.90 + 0.25 * b.y) * (1.0 + uSoft * 0.70 * (max(raw, -0.05) - 0.25)) + mix(uSunCol, sunS, smoothstep(0.10, 0.42, wrap.g)) * wrap * (lit * mix(1.0, 0.83, day)) + glow * (1.0 + b.x * 0.6));
   c = mix(c, c * vec3(0.60, 0.71, 0.90) / (1.0 + c * 0.50), uLocal) * mix(1.0, 0.95, day); // under floodlights the snow is what is lit: held back, or its own grooves burn out
   vec3 Hv = normalize(V + uSunDir); float graze = pow(1.0 - max(dot(N, V), 0.0), 4.0);
@@ -409,7 +414,7 @@ void main() {
   #endif
   if (mask > 0.001) { float rl = max(dot(RN, uSunDir), 0.0); stone = max(stone, vec3(0.030)); vec3 bounce = (uSunCol * sun * 0.16 + skylight(vec3(0.0, 1.0, 0.0)) * 0.30) * clamp(0.6 - RN.y * 0.6, 0.0, 1.0); vec3 s = stone * ((skylight(RN) * 1.15 + bounce) * ao * (1.0 + uSoft * 0.6 * (rl - 0.3)) + uSunCol * rl * lit + glow) + vec3(0.03) * uSunCol * lit * pow(max(dot(RN, Hv), 0.0), 18.0); c = mix(c, s, mask); }
   #if defined(OUTER) && !defined(LOW)
-  { // old forest on the lower slopes: single conifers against the snow, thinning toward the tree line and along slide paths
+  if (vPos.y < uVale.z + 330.0 && dist > 260.0) { // old forest on the lower slopes: single conifers against the snow, thinning toward the tree line and along slide paths
     float line = uVale.z + 260.0 * (vn(vPos.xz * 0.0013 + 5.0) - 0.4) + 110.0 * (vn(vPos.xz * 0.009) - 0.5), wood = smoothstep(line + 110.0, line - 170.0, vPos.y) * (abs(uVale.x - 2.0) < 0.5 ? glade() : max(smoothstep(0.015, 0.07, steep), step(4.5, uVale.x)) * smoothstep(3.0, 12.0, vPos.y - uVale.y)) * smoothstep(260.0, 520.0, dist);
     if (wood > 0.01) {
       wood *= smoothstep(-0.22, 0.74, wood * 0.60 + vn(vPos.xz * 0.012) * 0.30 + vn(vPos.xz * 0.0042 + 3.0) * 0.40 + vnf(vPos.xz * 0.05, foot * 0.12) * 0.10 - (uVale.x > 4.5 ? -0.12 : 0.24)) * (1.0 - 0.8 * mask); vec2 s2 = normalize(uSunDir.xz); vec4 tree = vec4(0.0); float tall = 19.0, cellM = 9.5, fine = smoothstep(0.42, 0.14, foot / cellM);
@@ -429,9 +434,9 @@ void main() {
   #endif
   #if !defined(OUTER) && !defined(LOW)
   if (uRush.x > 0.01 && dist < 42.0) { vec2 e = vPos.xz - uWho.xz, q = vec2(dot(e, uRush.yz), dot(e, vec2(uRush.z, -uRush.y))), g = vPos.xz + uRush.yz * uRush.w; vec2 s = vec2(dot(g, uRush.yz), dot(g, vec2(uRush.z, -uRush.y))); s.y += 0.7 * vn(s * vec2(0.09, 0.25)); // long low threads of loose snow, dragged along by the wind of his passing
-    float d = vn(vec2(s.x * 0.16, s.y * 1.7)) * 0.55 + vn(vec2(s.x * 0.42, s.y * 4.6)) * 0.45, near1 = smoothstep(42.0, 18.0, dist) * smoothstep(1.2, 4.0, dist) * smoothstep(0.35, 1.3, abs(q.y)) * exp(-q.y * q.y * 0.006), th = smoothstep(0.40, 0.76, d * 1.02) * near1 * uRush.x; { float u = vn(vec2(s.x * 0.55, s.y * 7.5)) * 0.6 + vn(vec2(s.x * 1.3, s.y * 17.0)) * 0.4, side1 = smoothstep(26.0, 8.0, dist) * smoothstep(0.3, 1.6, abs(q.y)) * uRush.x; c *= 1.0 + (u - 0.5) * (0.62 - 0.32 * groom) * side1; } /* the grain of the snow, drawn out the way he goes */ c = mix(c, max(c, (sky * 1.16 + uSunCol * (0.16 + 0.50 * lit)) * mix(1.0, 0.36, uLocal)) * mix(1.06, 1.0, uLocal), th * mix(0.92, 0.55, uLocal)); }
+    float near1 = smoothstep(42.0, 18.0, dist) * smoothstep(1.2, 4.0, dist) * smoothstep(0.35, 1.3, abs(q.y)) * exp(-q.y * q.y * 0.006), th = 0.0; if (near1 > 0.01) th = smoothstep(0.40, 0.76, (vn(vec2(s.x * 0.16, s.y * 1.7)) * 0.55 + vn(vec2(s.x * 0.42, s.y * 4.6)) * 0.45) * 1.02) * near1 * uRush.x; if (dist < 26.0) { float u = vn(vec2(s.x * 0.55, s.y * 7.5)) * 0.6 + vn(vec2(s.x * 1.3, s.y * 17.0)) * 0.4, side1 = smoothstep(26.0, 8.0, dist) * smoothstep(0.3, 1.6, abs(q.y)) * uRush.x; c *= 1.0 + (u - 0.5) * (0.62 - 0.32 * groom) * side1; } /* the grain of the snow, drawn out the way he goes */ c = mix(c, max(c, (sky * 1.16 + uSunCol * (0.16 + 0.50 * lit)) * mix(1.0, 0.36, uLocal)) * mix(1.06, 1.0, uLocal), th * mix(0.92, 0.55, uLocal)); }
   #endif
-  if (uDrift > 0.0) { vec2 q = vec2(dot(vPos.xz, vec2(0.94, 0.34)), dot(vPos.xz, vec2(-0.34, 0.94))); float d = vn(vec2(q.x * 0.10 - uTime * 1.7, q.y * 0.55 + 2.0 * vn(q * 0.05))) * vn(vec2(q.x * 0.031 - uTime * 0.55, q.y * 0.09)); c = mix(c, sky * 1.05, uDrift * smoothstep(0.22, 0.60, d) * 0.45 * smoothstep(2.0, 9.0, dist)); } // snow running along the ground
+  if (uDrift > 0.0 && foot < 2.5) { vec2 q = vec2(dot(vPos.xz, vec2(0.94, 0.34)), dot(vPos.xz, vec2(-0.34, 0.94))); float d = vn(vec2(q.x * 0.10 - uTime * 1.7, q.y * 0.55 + 2.0 * vn(q * 0.05))) * vn(vec2(q.x * 0.031 - uTime * 0.55, q.y * 0.09)); c = mix(c, sky * 1.05, uDrift * smoothstep(0.22, 0.60, d) * 0.45 * smoothstep(2.0, 9.0, dist) * smoothstep(2.5, 0.9, foot)); } // snow running along the ground
   #endif
   #ifdef TREE
   gl_FragColor = vec4(clamp(air(c, vPos, cameraPosition), 0.0, 40.0), clamp(px.a, 0.0, 1.0));

@@ -3,6 +3,11 @@
 import { HEIR } from './terrain.js';
 const KEEP = 'video-part-board', NAME = 'video-part-board-name', PATH = '/api/scores', MOST = 50;
 export const cleanName = (s) => [...String(s ?? '').normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/[^\p{L}\p{M}\p{N} .'&!?_-]/gu, '').replace(/\s+/g, ' ').trimStart()].slice(0, 12).join('');
+// The same list as server/table.js, which puts Rider in the place of such a name: here it is asked again
+const RUDE = /f+u+c+k|s+h+i+t(?!a|o)|(?<!s)c+u+n+t|b+i+t+c+h|n+i+g+(e+r|g*a(?!m))|f+a+g+(o+t)?\b|n+a+z+i(?!r|m|a)|h+i+t+l+e+r|w+h+o+r+e|s+l+u+t|p+e+n+i+s|v+a+g+i+n+a|p+o+r+n|a+s+s+h+o+l+e|d+i+c+k+h+e+a+d|(?<!s)w+a+n+k|t+w+a+t(?!t)|r+a+p+i+s+t/;
+const plain = (s) => s.normalize('NFKD').toLowerCase().replace(/[013457@$!]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, '');
+// Word by word, so two honest names side by side do not make a third; letters spelled out one at a time are read as one word
+export const isRude = (n) => { const w = n.split(/\s+/); return w.some((q) => RUDE.test(plain(q))) || (w.length > 2 && w.every((q) => plain(q).length <= 2) && RUDE.test(plain(n))); };
 const words = (s) => String(s ?? '').replace(/[^\p{L}\p{M}\p{N} .,'°+-]/gu, '').slice(0, 48), num = (v, top = 9999999) => Math.max(0, Math.min(top, Math.round(+v) || 0));
 const twin = (a, b) => a.points === b.points && a.name.toLowerCase() === b.name.toLowerCase();
 const row = (q) => ({ name: cleanName(q?.name).trim() || 'Nobody', points: num(q?.points), trick: words(q?.trick), at: q?.at || 0 }), best = (l) => l.sort((a, b) => b.points - a.points).slice(0, MOST), one = (l) => best(l.filter((q, i) => l.findIndex((o) => twin(o, q)) === i)); // one: the same name with the same points stands there once

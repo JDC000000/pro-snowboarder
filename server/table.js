@@ -7,7 +7,7 @@ export const HEIR = { 'second-shift': 'x-games', 'last-light': 'seymour', grouse
 export const MOST = 50, EACH = 3, A_DAY = 500, A_SEC = 1700; // rows kept, rows for one name, saves a day on one board, more points a second than anyone can make
 export const TOP = 200000, topOf = () => TOP; // more than anyone can make on any hill
 export const LIMITS = { asks: 120, saves: 2000, reads: 6000, writes: 2500, groups: 8, names: 30 }; // for one sender: questions a minute, scores a day, private groups a day, new names a day on everybody's week; ten friends in one house are one sender. For one copy of the server: trips to the store a day, so a flood costs cents, not dollars
-const RUDE = /f+u+c+k|s+h+i+t(?!a|o)|(?<!s)c+u+n+t|b+i+t+c+h|n+i+g+(e+r|g*a(?!m))|f+a+g+(o+t)?\b|n+a+z+i(?!r|m|a)|h+i+t+l+e+r|w+h+o+r+e|s+l+u+t|p+e+n+i+s|v+a+g+i+n+a|p+o+r+n/;
+const RUDE = /f+u+c+k|s+h+i+t(?!a|o)|(?<!s)c+u+n+t|b+i+t+c+h|n+i+g+(e+r|g*a(?!m))|f+a+g+(o+t)?\b|n+a+z+i(?!r|m|a)|h+i+t+l+e+r|w+h+o+r+e|s+l+u+t|p+e+n+i+s|v+a+g+i+n+a|p+o+r+n|a+s+s+h+o+l+e|d+i+c+k+h+e+a+d|(?<!s)w+a+n+k|t+w+a+t(?!t)|r+a+p+i+s+t/;
 const plain = (s) => s.normalize('NFKD').toLowerCase().replace(/[013457@$!]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, '');
 // Word by word, so two honest names side by side do not make a third; letters spelled out one at a time are read as one word
 const rude = (n) => { const w = n.split(/\s+/); return w.some((q) => RUDE.test(plain(q))) || (w.length > 2 && w.every((q) => plain(q).length <= 2) && RUDE.test(plain(n))); };
