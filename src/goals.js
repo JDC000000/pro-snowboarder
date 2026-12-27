@@ -6,7 +6,7 @@ import { HEIR } from './terrain.js';
 let root = ''; export const tame = (on) => { root = on ? 'root ' : ''; }, isTame = () => !!root; // the family switch: what the goals call a beer
 export const MEDALS = [['gold', 25000], ['silver', 12000], ['bronze', 5000]]; // the old table, for a mountain nobody has measured
 // What each zone is good for, measured with riders of four kinds: platinum, gold, silver, bronze
-const PAR = { 'x-games': [58000, 38000, 22000, 8000], seymour: [55000, 36000, 20500, 8000], callahan: [54000, 34000, 21000, 8000], 'peak-chair': [60000, 40000, 23000, 8000], backcountry: [72000, 50000, 24000, 8000] }; // raised in version 10: pints pay more, and giant mushrooms 10,000 a patch
+const PAR = { 'x-games': [50000, 28000, 20000, 8000], seymour: [46000, 28500, 20500, 8000], callahan: [46000, 28500, 20000, 8000], 'peak-chair': [50000, 33000, 22000, 8000], backcountry: [56000, 32000, 21000, 8000] }; // version 11: giant mushrooms pay 1,000, so the third star came down again; a masher still stays under the second
 // what the first two stars and the third cost before round 1 of version 5: a save from then keeps what it won
 const WAS = { 'last-light': [20000, 12000, 5000], 'broken-stairs': [18000, 11000, 5000], 'the-far-teeth': [26000, 15000, 6000], 'second-shift': [14000, 8000, 2500], 'needle-and-thread': [17000, 11000, 3000] };
 const wonThen = (k, best) => 3 - (WAS[k].findIndex((n) => best >= n) + 4) % 4;

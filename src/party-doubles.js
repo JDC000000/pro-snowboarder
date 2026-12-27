@@ -1,0 +1,17 @@
+// The characters with a costume, played by the same people as everybody else. The old figure's numbers say how they move; one of the crowd takes up that pose, and what the costume adds is hung on the new bones instead of the old.
+import * as THREE from 'three'; import { makePerson, st } from './people.js';
+const PELVIS = 0, CHEST = 1, HEAD = 2, LEG = [9, 12], NAMES = [[PELVIS, 'pelvis'], [CHEST, 'chest'], [HEAD, 'head'], [LEG[0], 'thighL'], [LEG[0] + 1, 'shinL'], [LEG[0] + 2, 'footL'], [LEG[1], 'thighR'], [LEG[1] + 1, 'shinR'], [LEG[1] + 2, 'footR']], K = 1.70 / 1.76, TAU = Math.PI * 2;
+// who plays whom; bare: he keeps his chest free, unless the family is watching
+export const PLAYS = { flexer: ['gunnar', 1], liftie: ['rocco'], patrol: ['duke'], techbro: ['ginger'], legend: ['gramps'], dj: ['mika'], hippie: ['noodle'], parkrat: ['kenji'], queen: ['jada'], local: ['rocco'], tourist: ['ginger'], moose: ['duke'], banana: ['kenji'], hotdog: ['duke'], waxer: ['rocco'], sledneck: ['gunnar'] };
+export function makeDouble(q, family) {
+  const [who, bare] = PLAYS[q.id], p = makePerson(who, { light: true, family: !bare || family }), few = [], raw = []; const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; for (const m of p.meshes) if (m.material.onBeforeCompile && !m.material.userData.dyed) { m.material.userData.dyed = 1; s.uniforms = {}; m.material.onBeforeCompile(s); const F = s.uniforms.uF; if (F && !bare) { const L = q.look, t = new THREE.Color(L.top), l = new THREE.Color(L.legs), a = new THREE.Color(L.tee ?? L.hatHue ?? 0xfff6e2); F.value = [t, l, a, t.clone().multiplyScalar(0.7)]; } }
+  return { p, q, bare, few, raw, tall: p.height };
+}
+const nums = (v) => v, O = [];
+// P: the numbers of the old figure, just worked out. data, o: where its bones are written. names: which bone of the new one comes where in what it writes
+export function poseDouble(d, P, data, o, t, names) {
+  const { p } = d, S = P.s * 1.76 / p.height, v = (a, k = K) => [a[0] * k, a[1] * k, a[2] * k], half = [(P.cP - P.hP) / 2, (P.cY - P.hY) / 2, (P.cR - P.hR) / 2], nod = [P.nP - P.cP, P.nY - P.cY, P.nR - P.cR], blink = Math.max(0, 1 - Math.abs(((t * 0.31 + d.q.k * 7) % 1) - 0.5) * 60), arm = (h, e, i) => ({ at: v(h), pole: [e[0], e[1], e[2]], shape: P.item === i + 1 || P.item === 3 ? 'grip' : 'open', clav: Math.max(0.04, Math.min(0.4, (h[1] - 1.4) * 0.8)) }), leg = (f, e) => ({ at: [f[0] * K, f[1] * K, f[2] * K], yaw: f[3], pitch: f[4], pole: [Math.sin(f[3]) * 0.9 + e * 0.12, 0.05, Math.cos(f[3])] });
+  p.pose(() => st({ pel: [P.hx * K, (P.hy - 0.94) * K, P.hz * K], pelR: [P.hP, P.hY, P.hR], spine: half, chest: half, neck: nod.map((x) => x * 0.35), head: nod.map((x) => x * 0.65), face: [0.8, 0.25 + 0.2 * Math.sin(t * 2.1 + d.q.k * 9), blink, 0.6], arms: [arm(P.lh, P.le, 0), arm(P.rh, P.re, 1)], legs: [leg(P.lf, 1), leg(P.rf, -1)] }), t);
+  const base = p.root.userData.k ||= p.root.scale.x; p.root.scale.setScalar(base * S); p.root.position.set(P.x, P.y, P.z); p.root.rotation.set(0, P.yaw, 0); const s = base * S, c = Math.cos(P.yaw) * s, n = Math.sin(P.yaw) * s, w = p.height / base / 1.76; p.write(O, 0, nums);
+  for (const [b, name] of NAMES) { const i = names.indexOf(name) * 12, k = o + b * 12; if (i < 0) continue; for (let j = 0; j < 4; j++) { const u = j < 3 ? w : 1, x = O[i + j] * u, y = O[i + 4 + j] * u, z = O[i + 8 + j] * u; data[k + j] = c * x + n * z + (j === 3 ? P.x : 0); data[k + 4 + j] = s * y + (j === 3 ? P.y : 0); data[k + 8 + j] = c * z - n * x + (j === 3 ? P.z : 0); } }
+}

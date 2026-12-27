@@ -10,7 +10,7 @@ export function moments(rec) {
   const out = [], D = rec.duration;
   for (const e of rec.events) {
     const t = e.data?.trick;
-    if (e.type === 'land' && t && t.score > 0) out.push({ type: 'trick', t0: t.t0, t1: t.t1, a: t.t0 - 1.2, b: t.t1 + 0.8, worth: t.score, trick: t });
+    if (e.type === 'land' && t && t.score > 0 && rec.duration - t.t1 >= 0.25) /* a tape that stops as he touches down has nothing left to show of it */ out.push({ type: 'trick', t0: t.t0, t1: t.t1, a: t.t0 - 1.2, b: t.t1 + 0.8, worth: t.score, trick: t });
     else if (e.type === 'slash') out.push({ type: 'slash', at: e.t, a: e.t - 0.6, b: e.t + 0.8, worth: Math.min(60, 30 + 4 * Math.max(0, e.data.speed - 5)) });
     else if (e.type === 'bonus' && /tree|near/.test(e.data?.kind || '')) out.push({ type: 'near', at: e.t, a: e.t - 0.9, b: e.t + 0.4, worth: 45 });
     else if (e.type === 'bail') out.push({ type: 'bail', at: e.t, a: e.t - 0.8, b: e.t + 1.2, worth: 0, trick: t });

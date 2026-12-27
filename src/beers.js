@@ -1,6 +1,6 @@
 // What can be picked up on the way down, the giant mushrooms, where the glory beer stands, and whose jump that was. Plain sums: no three.js, no page.
 import { hash01 } from './rng.js';
-export const PAY = { beer: 200, joint: 300, bikini: 500, glory: 500, named: 150, mushroom: 10000 }, NEAR = 2.4; // NEAR: metres from the middle of the rider that count as taking it
+export const PAY = { beer: 200, joint: 300, bikini: 500, glory: 500, named: 150, mushroom: 1000 }, NEAR = 2.4; // NEAR: metres from the middle of the rider that count as taking it
 const cache = new WeakMap();
 export const drinksOf = (t) => { let q = cache.get(t); if (!q) cache.set(t, (q = [...(t.pickups || [])].sort((a, b) => a.z - b.z))); return q; };
 const wild = (t) => !!t.mountain?.quick && !t.mountain.park; // the four fast mountains: flights of eighty to a hundred metres

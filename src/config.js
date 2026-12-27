@@ -30,6 +30,7 @@ export const DEFAULTS = Object.freeze({
   popRail: 4.0,          // full pop with a rail to land on right ahead
   popCharge: 0.55,       // seconds of crouch for full pop
   popLate: 0.25,         // grace after riding off a lip
+  popOver: 0.7,          // share of a full charge a jump gives that was held right through the lip
   windWait: 0.15,        // a turn shorter than this while crouched is a correction, not a wind-up (s)
   windTime: 0.5,         // seconds of held turn for a full wind-up
   spinMax: 7.0,          // spin from a full wind-up (rad/s)
@@ -71,6 +72,7 @@ export const DEFAULTS = Object.freeze({
   bailTime: 1.6,
   bailSlow: 8,
   bailSpeed: 3,
+  upSpeed: 5.9,          // back on the feet after a fall, already sliding this fast (m/s)
   minAir: 0.35,          // shorter airs are not tricks
   // rails
   railCatch: 0.75,       // how far beside a rail the board still finds it (m)

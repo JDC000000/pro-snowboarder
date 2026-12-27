@@ -18,17 +18,21 @@ const WAIT = 75; // whoever is still above the slide after this long is met by i
 const HOPS = 5; // most pops off flat snow that are held against the next trick; one is forgotten every six seconds
 const HUNTED = 3.2; // with the crew or the yeti behind it goes back at least this far
 const GAP = 1.4; // a rewind goes to the last calm moment at least this long before the trouble
+// The last take-off before the line, as the banners count them.
+export const lastJump = (terrain) => terrain.features?.filter((q) => !q.side && /lip|cliff|hip|table|kick|jump|step|gap|quarter|crevasse|creek/.test(q.type)).at(-1) || null;
+const LAST = 250; // for setting the last one down clean
 export function makeRun(terrain, { goofy = false, slab = false, snow, found = [], kind = 0, tryNo = 0, chaser = slab, family = false } = {}) { // chaser: whether the crew and the yeti may come too. family: every joint is a root beer worth the same // kind 1: the first slide of a player's life. tryNo: how many times this mountain has been ridden, so the slide is not the same twice
   const s = newRider(terrain, snow), rec = makeRecorder(), watch = makeTrickWatch(), tricks = [];
   const stats = { ground: 0, fast: 0, slow: 0, stops: 0, slashes: 0, bails: 0, down: 0, turned: 0 };
   const quickEnough = terrain.mountain?.kind === 'park' ? 8 : 12; // a park is ridden slower
   let k = 0, top = 0, topAt = 0, stopped = false, doneAt = 0;
-  rec.push(s); rec.event('dropin', 0); const hype = makeHype((type, t, info) => rec.event(type, t, info)), saves = []; let saveAt = 0, slide = null, slid = false, buriedAt = 0, trouble = 0, fell = false, near = null, nearAt = 0, gone = [], quick = 0, quickAt = 0, over = false, medal = '', work = 0, still = null, wide = null, pit = 0, edgeT = 0, fellZ = null, fellAt = -99, idle = 0, hops = 0, atSlab = null, chased = 99, pack = null, plans = null, hunts = 0, atHunt = null; const tryOf = terrain.mountain?.daily || /^daily/.test(terrain.mountain?.id || '') ? 0 : tryNo | 0, dice = Math.round((terrain.mountain?.seed || 0) % 9973) * 31 + tryOf + 1; // near: a tree just missed, paid for once it is safely behind
+  rec.push(s); rec.event('dropin', 0); const hype = makeHype((type, t, info) => rec.event(type, t, info)), saves = []; let saveAt = 0, slide = null, slid = false, buriedAt = 0, trouble = 0, fell = false, near = null, nearAt = 0, gone = [], quick = 0, quickAt = 0, over = false, medal = '', work = 0, tapOn = false, tapAt = -9, tapGap = 9, still = null, wide = null, pit = 0, edgeT = 0, fellZ = null, fellAt = -99, idle = 0, hops = 0, atSlab = null, chased = 99, pack = null, plans = null, hunts = 0, atHunt = null; const tryOf = terrain.mountain?.daily || /^daily/.test(terrain.mountain?.id || '') ? 0 : tryNo | 0, dice = Math.round((terrain.mountain?.seed || 0) % 9973) * 31 + tryOf + 1; // near: a tree just missed, paid for once it is safely behind
   const run = {
     s, snow: s.snow, rec, tricks, stats, terrain, goofy, hype, family: !!family, beers: 0, joints: 0, bikinis: 0, mushrooms: 0, glories: 0, glory: null, taken: new Set(), over: false, end: '', lost: 0, kept: 0, tryNo, finished: false, escaped: false, chase: null, chaser: null, rewinds: 0, danger: 0, linger: 2, get sinceLine() { return run.finished ? s.t - doneAt : -1; }, picks: placePicks(terrain), found: [...found], get got() { return rec.events.filter((e) => e.type === 'pick').map((e) => e.data.id); }, get worked() { return work; }, last: null, // last: newest event name, for sound and spray
     step(inp) {
       if (run.over) return;
       const was = s.mode, fire = inp.special && hype.ready && s.mode === 'air' && !s.sig, asked = inp.special; if (!fire) inp.special = 0; // the signature needs a full meter
+      { const on = !!(inp.pump || inp.tweak); if (on && !tapOn) { tapGap = s.t - tapAt; tapAt = s.t; } tapOn = on; } // how long since the button before this one, on the snow or in the air
       const keys = inp.brake || inp.crouch || inp.tuck || inp.grab || inp.spin || inp.flip; idle = inp.own ?? (keys || Math.abs(inp.steer) > 0.01) ? 0 : idle + STEP; if (s.mode !== 'bail' && (inp.own ?? (keys || Math.abs(inp.steer) > 0.41))) work += STEP; // the game's own nudge toward the line is not riding. own: the game may say so itself
       if (inp.pump && inp.own === undefined && s.mode !== 'bail') { idle = 0; work += STEP; } // RIDING: pumping is riding
       let ev = step(s, inp, terrain, STEP); inp.special = asked; if (fire && s.sig) { hype.spend(); rec.event('signature', s.t); }
@@ -52,7 +56,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
       else if (ev === EV.RESET) back(s.resetWhy);
       else if (ev === EV.BRUSH) { rec.event('brush', s.t, { speed: s.speed }); if (was === 'air') watch.begin(s); near = null; }
       else if (ev === EV.TAKEOFF) { up = [s.p[0], s.p[2]]; watch.begin(s); rec.event('takeoff', s.t, { popped: s.popped }); }
-      else if (ev === EV.LAND) { const t = watch.end(s, s.land.result, goofy); if (s.popped && (t ? sizeOf(t) < 0.3 && !t.rail : s.airT < 0.9)) hops = Math.min(HOPS, hops + 1); if (t) { tricks.push(t); score(t); praise(t); } named(s.land.result); over = false; if (slide) { const clean = s.land.result === 'clean'; if (s.airT > 0.6 || !clean) slide.note(clean ? 'clean' : 'sketchy'); if (slide.landed(s.airT, clean)) out('jump'); } if (hunting()) tricked(t); rec.event('land', s.t, { impact: s.land.impact, result: s.land.result, trick: t }); }
+      else if (ev === EV.LAND) { const t = watch.end(s, s.land.result, goofy); if (s.popped && (t ? sizeOf(t) < 0.3 && !t.rail : s.airT < 0.9)) hops = Math.min(HOPS, hops + 1); if (t) { tricks.push(t); score(t); praise(t); } lastCall(t); named(s.land.result); over = false; if (slide) { const clean = s.land.result === 'clean'; if (s.airT > 0.6 || !clean) slide.note(clean ? 'clean' : 'sketchy'); if (slide.landed(s.airT, clean)) out('jump'); } if (hunting()) tricked(t); rec.event('land', s.t, { impact: s.land.impact, result: s.land.result, trick: t }); }
       else if (ev === EV.BAIL) { if (was === 'rail' && watch.railed) watch.off(s, goofy); slide?.note('bail'); pack?.note('bail'); const t = was === 'air' || was === 'rail' ? watch.end(s, 'bail', goofy) : null; near = null; over = false; if (t) tricks.push(t); stats.bails++; fellAt = s.t; fellZ = s.bailWhy === 'crevasse' ? (terrain.hole(s.p[0], s.p[2])?.z ?? s.p[2]) : null; const lose = hype.fall(); trouble = was === 'air' ? (watch.railed ? watch.start : s.t - s.airT) : was === 'rail' ? watch.start : s.t; rec.event('bail', s.t, { why: s.bailWhy, trick: t, ...lose }); }
       else if (ev === EV.SLASH) { stats.slashes++; slide?.note('slash'); hype.slash(s.t); if (hunting()) { pack.note('slash'); if (pack.kind === 'crew') off(pack.scare(1 + (s.slash.speed > 17 ? 1 : 0), 7, s.p[0], s.p[2], 'slash'), 'slash'); } rec.event('slash', s.slash.t, { speed: s.slash.speed }); }
       else if (ev === EV.FINISH) { doneAt = s.t; run.finished = true; hype.bank(s.t); rec.event('finish', s.t); }
@@ -76,7 +80,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     rewind() {
       if (!run.canRewind) return null; const from = s.t, hot = !!pack && (hunting() || pack.state === 'caught') && from - fellAt < 5, before = Math.min(s.t - 1, hot ? fellAt - HUNTED : 1e9, s.mode === 'bail' || s.t - trouble < 5 && trouble ? trouble - GAP : s.t - 3); while (saves.length > 1 && (saves[saves.length - 1].s.t > before || hot && saves[saves.length - 1].hot)) saves.pop();
       if (fellZ !== null && from - fellAt < 5) while (saves.length > 1 && saves[saves.length - 1].s.p[2] > fellZ - 48) saves.pop(); // a hole needs a run-up
-      const q = saves[saves.length - 1]; Object.assign(s, structuredClone(q.s)); if (fellZ !== null && from - fellAt < 5 && s.speed < 17) { const k = 17 / Math.max(1, s.speed); s.v[0] *= k; s.v[1] *= k; s.v[2] *= k; s.speed = 17; } fellZ = null; fellAt = -99; still = null; wide = null; pit = 0; edgeT = 0; rec.count = q.count; rec.events.length = q.events; tricks.length = q.tricks; Object.assign(stats, q.stats); idle = 0; chased = 99; ({ hops, k, top, topAt, stopped, slid, work, medal, atSlab } = q); if (slide && q.slide) slide.load(q.slide); pack = q.pack; if (pack) { pack.load(q.packed); if (hunting()) pack.ease(); } hunts = q.hunts; atHunt = q.atHunt; run.chaser = null; run.escaped = q.escaped; sober(q); run.danger = 0; trouble = 0; near = null; over = false; quick = 0; hype.load(q.hype); saveAt = s.t + 0.25; run.rewinds++; return { from, to: s.t };
+      const q = saves[saves.length - 1]; Object.assign(s, structuredClone(q.s)); if (fellZ !== null && from - fellAt < 5 && s.speed < 17) { const k = 17 / Math.max(1, s.speed); s.v[0] *= k; s.v[1] *= k; s.v[2] *= k; s.speed = 17; } fellZ = null; fellAt = -99; still = null; wide = null; pit = 0; edgeT = 0; rec.count = q.count; rec.events.length = q.events; tricks.length = q.tricks; Object.assign(stats, q.stats); idle = 0; chased = 99; tapAt = -9; tapGap = 9; ({ hops, k, top, topAt, stopped, slid, work, medal, atSlab } = q); if (slide && q.slide) slide.load(q.slide); pack = q.pack; if (pack) { pack.load(q.packed); if (hunting()) pack.ease(); } hunts = q.hunts; atHunt = q.atHunt; run.chaser = null; run.escaped = q.escaped; sober(q); run.danger = 0; trouble = 0; near = null; over = false; quick = 0; hype.load(q.hype); saveAt = s.t + 0.25; run.rewinds++; return { from, to: s.t };
     },
     finish() {
       if (run.over) return; run.over = true; run.end ||= run.finished ? 'finish' : 'stop'; run.chase = run.chaser = null; if (pack && pack.data.end === undefined) pack.data.end = pack.age + 0.3; if (slide && slide.data.end === undefined) slide.data.end = slide.age + 0.3; if (buriedAt) return; hype.bank(s.t);
@@ -131,6 +135,7 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   }
   const knock = () => { s.mode = 'bail'; s.bailT = 0; s.bailWhy = 'slab'; s.flip = 0; s.cork = 0; s.sig = null; s.grab = 0; s.wind = 0; s.hold = 0; s.slide = 0; if (small) s.bailWhy = 'sluff'; else { const h = Math.hypot(s.v[0], s.v[2]), go = Math.max(9, slide.v * 0.8, h), k = h > 2 ? go / h : 0; s.v[0] = k ? s.v[0] * k : 0; s.v[2] = k ? s.v[2] * k : go; s.v[1] += 2.4; s.p[1] += 0.12; } }; // the front throws him downhill, whatever he was doing
   const snowy = () => { // RIDING: what the board did on the snow this step
+    if (s.pumpDid && s.landAgo < 0.22 && tapGap > 0.6) stomp(); // one press, on time: hammering never is
     if (s.pumpDid) { rec.event('pump', s.t, { k: s.pumpDid }); hype.pump(s.pumpDid, s.t); s.pumpDid = 0; } const d = s.did; s.did = null; if (!d) return;
     if (d.kind === 'revert') { const e = rec.events.findLast((q) => q.type === 'land'), t = e && s.t - e.t < 1.5 ? e.data.trick : null, real = t && t.score > 0 && (t.grab || t.spin || t.flips); if (real) t.revert = true; rec.event('revert', s.t, { points: hype.revert(real ? t : null, s.t), dir: d.dir }); return; }
     const t = snowTrick(s, d); tricks.push(t); const was = hype.points; score(t); rec.event(d.kind, s.t, { name: t.snow.name, points: hype.points - was, did: t }); };
@@ -139,10 +144,10 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
   const back = (why) => { rec.event('reset', s.t, { x: s.p[0], z: s.p[2], why }); near = null; still = null; wide = null; pit = 0; edgeT = 0; saveAt = s.t + 0.5; };
   function collect() { if (work < 0.3) return; const got = reach(run.picks, s.p); if (got && !rec.events.some((e) => e.type === 'pick' && e.data.id === got.id)) { rec.event('pick', s.t, { id: got.id, of: run.picks.length }); if (!run.found.includes(got.id)) hype.bonus(earn(300, 0.5), s.t, 'reel'); } }
   // ---- beers, joints, bikinis, the giant mushrooms, the glory beer and the jumps with a name ----
-  const drinks = drinksOf(terrain), arm = reachOf(terrain), pay = (n) => { hype.points += n; return n; }; let caps = new Set(); let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
+  const last = lastJump(terrain), drinks = drinksOf(terrain), arm = reachOf(terrain), pay = (n) => { hype.points += n; return n; }; let caps = new Set(); let from = 0, round = 0, owed = 0, up = null; // from: the first one still ahead. round: thousands passed. owed: how many are still to come. up: where the last take-off was
   function drink() {
     while (from < drinks.length && drinks[from].z < s.p[2] - 6) from++;
-    for (let i = from; i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p, NEAR * arm)) continue; run.taken.add(q); const type = family && q.type === 'joint' ? 'beer' : q.type; run[`${type}s`]++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 1e-6)) }); }
+    for (let i = from; work > 0 && i < drinks.length && drinks[i].z < s.p[2] + 3; i++) { const q = drinks[i]; if (run.taken.has(q) || !takes(q, s.p, NEAR * arm)) continue; run.taken.add(q); const type = family && q.type === 'joint' ? 'beer' : q.type; run[`${type}s`]++; rec.event(type, s.t, { id: q.id, points: pay(earn(PAY[q.type], 1e-6)) }); }
     const g = run.glory; if (g && !g.taken && takes(g, s.p, 3.2 * arm)) { g.taken = true; g.t1 = s.t; run.beers++; run.glories++; rec.event('gloryBeer', s.t, { n: g.id, points: pay(earn(PAY.glory, 1e-6)) }); }
     const m = capsAt(terrain, s.p); if (m >= 0 && !caps.has(m) && work > 1) { caps.add(m); run.mushrooms++; rec.event('mushroom', s.t, { id: m, points: pay(PAY.mushroom) }); } // once for each patch
   }
@@ -173,7 +178,15 @@ export function makeRun(terrain, { goofy = false, slab = false, snow, found = []
     if (over && t.landing !== 'bail') hype.bonus(earn(300, 0.3), s.t, 'gap'); if (!clean || !kept) return;
     if (!t.rail && sizeOf(t) < 0.25) return; // RIDING: a jump off flat snow is not stomped, however high
     if (t.airTime > 2.3 && !t.rail && did && (t.fidget || 0) < 2 && !(t.hops > 2.5)) hype.bonus(Math.round((150 + (t.airTime - 2.3) * 300) / 50) * 50, s.t, 'air');
-    t.stomped = !!did && t.popped !== false && t.headErr < 7 && t.impact < 6.5 * s.snow.clean && (t.airTime > 1 || !!t.rail) && !t.late; if (t.stomped) hype.bonus(100, s.t, 'stomped');
+  }
+  // the legs pushed out just as the board touches down: a fresh press of the pump, never one held through the landing
+  function stomp() {
+    const t = tricks.at(-1); if (!t || t.stomped || t.snow || t.rail || t.landing !== 'clean' || s.t - t.t1 > 0.5 || !(t.grab || t.spin || t.flips) || t.popped === false || t.overdue || t.late || t.airTime <= 1 || t.fidget >= 3 || sizeOf(t) < 0.25) return;
+    t.stomped = true; hype.bonus(Math.max(100, Math.round((hype.lastBase || 0) * 0.025) * 10), s.t, 'stomped');
+  }
+  function lastCall(t) { // the last jump of the hill, jumped or with something in it, and set down clean: once a ride
+    if (!t || t.rail || t.landing !== 'clean' || !(t.airTime > 0.8) || t.popped === false && !(t.grab || t.spin || t.flips) || !up || !last || up[1] < last.z - 14 || up[1] > last.z + 20 || Math.abs(up[0] - (last.lipX ?? last.x)) > (last.wide || 8) + 3 || rec.events.some((e) => e.type === 'bonus' && e.data.kind === 'last')) return;
+    hype.bonus(earn(Math.max(LAST, t.grab || t.spin || t.flips ? Math.round((hype.lastBase || 0) / 10) * 10 : 0), 4), s.t, 'last'); // what is done on it counts twice
   }
   function thrills() {
     const on = s.mode === 'ground', air = s.mode === 'air'; if (air && !over && terrain.hole?.(s.p[0], s.p[2])) over = true; // over a crevasse: counts when it is landed

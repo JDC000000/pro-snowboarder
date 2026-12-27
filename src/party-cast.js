@@ -110,9 +110,9 @@ const WHO = {
   backcountry: { a: 'patrol', b: 'hippie', c: 'hotdog', d: 'moose', e: 'tourist', l1: 'liftie', r1: 'dog', l2: 'waxer', r2: 'local', l3: 'flexer', r3: 'raccoon', s: 'sledneck' },
 };
 const ROOM = { dj: 2.5, parkrat: 2.2, hotdog: 1.9, raccoon: 2.0, patrol: 2.0, liftie: 2.1, dog: 2.4, waxer: 1.7, sledneck: 4.0 };
-export function castFor(id, wide, middle, low, past = 0) { // past: how much further down the two at the line stand, where the finish itself is deep
+export function castFor(id, wide, middle, low, past = 0, plan = null) { // past: how much further down the two at the line stand, where the finish itself is deep
   // [{id, x, z, yaw, room, ...the character}]
-  const L = WHO[id] || WHO['x-games'], out = []; for (const [k, who] of Object.entries(L)) { if (low && (k === 's' || k === 'e' || k === 'l3')) continue; const x0 = AT[k][0], z = AT[k][1] + (k === 'a' || k === 'b' ? past : 0), big = who === 'dj' ? 1.0 : who === 'parkrat' ? 0.9 : who === 'raccoon' || who === 'hotdog' || who === 'patrol' ? 0.5 : who === 'dog' ? 0.1 : who === 'sledneck' ? 0 : 0, x = middle(Math.min(0, z)) + x0 + Math.sign(x0) * (wide + big), c = CHARACTERS[who], m = middle(Math.min(0, z)); // the rider, or past the line the camera at the end, is looked at
+  const L = WHO[id] || WHO['x-games'], out = []; for (const [k, who] of Object.entries(L)) { if (low && (k === 's' || k === 'e' || k === 'l3')) continue; const x0 = AT[k][0], z = k === 'e' && plan ? plan.ring[1] + 7.7 : k === 'd' && plan && plan.tub[1] < 30 ? plan.tub[1] + 5.2 : AT[k][1] + (k === 'a' || k === 'b' ? past : 0), big = who === 'dj' ? 1.0 : who === 'parkrat' ? 0.9 : who === 'raccoon' || who === 'hotdog' || who === 'patrol' ? 0.5 : who === 'dog' ? 0.1 : who === 'sledneck' ? 0 : 0, x = middle(Math.min(0, z)) + x0 + Math.sign(x0) * (wide + big), c = CHARACTERS[who], m = middle(Math.min(0, z)); // the rider, or past the line the camera at the end, is looked at
     out.push({ id: who, x, z, room: ROOM[who] || 1.75, yaw: who === 'sledneck' ? 0 : who === 'dog' ? 0 : z < 0 ? Math.atan2(m - x, -5.5) : Math.atan2(-1.5 - x, -7 - z), ...c }); }
   return out;
 }

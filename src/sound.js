@@ -190,7 +190,7 @@ export function makeSound({ ctx: given = null } = {}) {
     unlock() {
       session(); api.start(); if (!ctx || still) return !!ctx; if (!opened) { try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start(0); } catch { /* next press */ } if (ctx.state === 'running') opened = true; } return ctx.state === 'running';
     }, get running() { return !!ctx && ctx.state === 'running'; },
-    get ctx() { return ctx; }, get out() { return film; }, get muted() { return muted; }, get ready() { return warm; },
+    get ctx() { return ctx; }, get fx() { return fx; }, get out() { return film; }, get muted() { return muted; }, get ready() { return warm; },
     start() {
       if (dead) return; session();
       if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); hearHer(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }

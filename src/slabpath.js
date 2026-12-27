@@ -55,6 +55,7 @@ export function paceOf(terrain, snow, C, z0) { // a rider who points it down the
   return (z) => out[Math.max(Math.floor(z0), Math.min(top, Math.floor(z)))];
 }
 const HABIT = { steady: { base: 14, wave: 2.5, lunges: 3, tongues: 1 }, lunger: { base: 16.5, wave: 2.5, lunges: 3, tongues: 1 }, sweeper: { base: 15, wave: 2.5, lunges: 3, tongues: 3 } }; // steady sits close, a lunger hangs back and leaps, a sweeper sends fingers down the sides
+const HEELS = 6.5; // metres behind a slow rider it keeps in the last stretch
 const LUNGE = 3.6, bump = (a) => smooth(0, 1.3, a) * (1 - smooth(2.1, LUNGE, a)); // how long a leap lasts
 // seed: the mountain and the number of the try, so a retry meets another slide and the same try the same one. kind 1: the first slide of a player's life, gentler.
 export function makeSlide(terrain, s, C, { kind = 0, small = false, seed = 0 } = {}) {
@@ -62,12 +63,12 @@ export function makeSlide(terrain, s, C, { kind = 0, small = false, seed = 0 } =
   const habit = small || kind > 0.5 ? 'steady' : Object.keys(HABIT)[Math.min(2, Math.floor(r(1) * 3))], H = HABIT[habit], wild = !!terrain.mountain?.quick && !terrain.mountain.park && !small, base = H.base + 2.5 * kind + (small ? 3 : 0) - (wild ? 3 * (1 - kind) : 0), leaps = small ? [] : kind > 0.5 ? [11.5] : Array.from({ length: H.lunges }, (_, i) => 6.2 + (14.5 / H.lunges) * (i + 0.15 + 0.6 * r(10 + i))); // when it leaps
   const data = { x: mid(z0), z: z0, sx: (mid(z0 + 4) - mid(z0)) / 4, k: 1, size: small ? 0.5 : 1, small, habit, life, tape: [], fingers: [] };
   const plan = small ? [] : kind > 0.5 ? [15.5] : H.tongues > 1 ? [6 + 1.5 * r(20), 11.5 + 1.5 * r(21), 16 + 1.2 * r(22)] : [12 + 3.5 * r(20)]; // when a finger breaks out
-  const w = { data, life, age: 0, z: z0, v: 0, gap: back, near: 0, lat: 0, half: 20, angry: 0, ease: 0, idle: 0, rider: Math.max(6, s.v[2]), push: 0, wasV: s.v[2], aim: base, surf: 0, risk: 0, close: 99, level: 0, levelAt: -9, planned: 0, state: 'on', grabbed: 0, inFinger: false, closing: 0, side: 0 };
+  const w = { data, life, age: 0, z: z0, v: 0, gap: back, near: 0, lat: 0, half: 20, angry: 0, ease: 0, idle: 0, rider: Math.max(6, s.v[2]), push: 0, wasV: s.v[2], aim: base, surf: 0, risk: 0, close: 99, level: 0, levelAt: -9, planned: 0, state: 'on', grabbed: 0, inFinger: false, closing: 0, side: 0, mercy: false, fell: 0, wasDown: false };
   w.note = (what) => { if (what === 'clean') w.ease = Math.min(1, w.ease + 0.5); else w.angry = Math.min(1, w.angry + ({ slash: 0.2, sketchy: 1, bail: 1 }[what] || 0)); };
   w.edge = () => { const u = Math.max(-1, Math.min(1, w.lat / w.half)); return w.z + tongue(u, w.age, w.half * 2); };
   w.step = (dt, s, inp, emit, idle = 0) => { // idle: seconds since the rider last did anything. Returns 'caught', 'out', 'side' or ''
     w.age += dt; w.idle = idle; const a = w.age, going = w.state === 'on', pz = s.p[2], down = s.mode === 'bail'; w.half = widthAt(data, a) / 2; w.lat = s.p[0] - mid(pz); w.gap = pz - w.edge(); w.rider += (s.v[2] - w.rider) * Math.min(1, dt / 0.35); w.push += ((s.v[2] - w.wasV) / dt - w.push) * Math.min(1, dt / 0.4); w.wasV = s.v[2];
-    let want; const P = pace(pz) * (small ? 0.9 : 1), g = w.gap, sky = s.mode === 'air' || s.mode === 'rail', doze = c01((idle - 3.5) / 2.5), asleep = doze >= 1; // hands off for six seconds: no more mercy
+    let want, home = false; const P = pace(pz) * (small ? 0.9 : 1), g = w.gap, sky = s.mode === 'air' || s.mode === 'rail', doze = c01((idle - 3.5) / 2.5), asleep = doze >= 1; // hands off for six seconds: no more mercy
     if (going) {
       let leap = 0; for (const t of leaps) leap = Math.max(leap, bump(a - t));
       const brakes = s.mode === 'ground' && (inp.brake || s.skid > 0.5), par = Math.min(P * 1.03, Math.pow(P, 0.25) * Math.pow(17.2, 0.75)), share = w.rider / par, calm = 0.70 + 0.13 * c01(18.4 - P) - 0.05 * kind + 0.04 * leap * (1 - kind), lost = Math.max(0, calm - share) * (w.push > 1 && !brakes ? 0.4 : 1); // getting going again counts for something
@@ -77,16 +78,17 @@ export function makeSlide(terrain, s, C, { kind = 0, small = false, seed = 0 } =
       const riding = !down && !asleep && w.angry < 0.55 && lost < 0.2; if (riding && g < 8) want = Math.min(want, w.rider + (g - 3 - 1.6 * kind) * 0.9); // never swallows someone who is riding it well
       if (sky && g < 6 && !asleep) want = Math.min(want, w.rider); // nor anyone it cannot reach
       want = a < 1.1 ? 0 : Math.min(want, 18 * (a - 1.1)); if (a < 4.6) want = Math.min(want, Math.max(0, w.rider + (g - 11) * 1.5));
+      if (down && !w.wasDown && pz > terrain.finishZ * 0.78) w.fell++; w.wasDown = down; const near = small || asleep || w.fell > 1 || brakes && s.speed < 5 ? 0 : smooth(0.78, 0.82, pz / terrain.finishZ); w.mercy = near > 0 && !riding; home = near > 0.5; if (near) want = Math.min(want, want + (Math.max(0, w.rider + (g - HEELS) * 1.2) - want) * near); // the last stretch: it stays at the heels of whoever is slow or down, and lets them reach the party. One fall there is forgiven, a second is not, nor standing still, nor letting go of the keys
     } else want = 0;
-    w.v += Math.max(-(going ? 11 : w.state === 'caught' ? 8 : 6.5) * dt, Math.min((a < 4 ? 18 : 12) * dt, want - w.v)); if (w.v < 0) w.v = 0; w.z += w.v * dt; if (w.z > terrain.finishZ + 5) w.v *= 0.9;
+    w.v += Math.max(-(home && g < HEELS ? 38 : going ? 11 : w.state === 'caught' ? 8 : 6.5) * dt, Math.min((a < 4 ? 18 : 12) * dt, want - w.v)); if (w.v < 0) w.v = 0; w.z += w.v * dt; if (w.z > terrain.finishZ + 5) w.v *= 0.9;
     const n = Math.floor(a / TAPE + 1e-6) + 1; while (data.tape.length < n * 3) data.tape.push(w.z, mid(w.z), w.v); if (!going) { if (w.v <= 0 && data.end === undefined) data.end = a; return ''; }
     // the fingers: told a second ahead, always on the side away from the line
     if (w.planned < plan.length && a > plan[w.planned] && a < life - 5 && g < 45 && !down) { const drift = s.v[0] - (mid(pz + 4) - mid(pz)) / 4 * s.v[2], at = w.lat + drift * 3.2, from = Math.abs(at) > 4 ? Math.sign(at) : terrain.height(mid(pz + 25) + 17, pz + 25) < terrain.height(mid(pz + 25) - 17, pz + 25) ? 1 : -1, half = 9, lat = from * (Math.max(6.5, Math.min(28, Math.max(at * from, w.lat * from) + 5.5)) + half); data.fingers.push({ t: a + 1.2, lat, half, far: Math.max(24, g) + 30 }); w.planned++; emit('tongue', { side: from, lat, in: 1.2 }); }
     const f = fingers(data, a, w.lat), g1 = data.fingers.at(-1), sunk = f > 1 && Math.abs(w.lat - g1.lat) < g1.half * 0.85 && g < f - 2 && g > -4 && s.p[1] - terrain.height(s.p[0], pz) < 1.2; if (sunk && !w.inFinger) { emit('grabbed', { side: Math.sign(w.lat) }); w.angry = 1; } w.inFinger = sunk; if (sunk && s.mode === 'ground') { const k = Math.exp(-0.75 * dt); s.v[0] *= k; s.v[1] *= k; s.v[2] *= k; }
-    if (a > 3) w.close = Math.min(w.close, Math.max(0, g)); w.near = c01(1 - (g - 4) / 30) * smooth(1, 4, a); if (g < SURF && g > -3 && a > 4 && !down && !asleep && Math.abs(w.lat) < w.half + 4) { w.surf += dt; w.risk += dt * (60 + 440 * c01((SURF - g) / (SURF - 3))); } if (down) { w.surf = 0; w.risk = 0; } // risk: what those seconds are worth, more the closer
+    if (a > 3) w.close = Math.min(w.close, Math.max(0, g)); w.near = c01(1 - (g - 4) / 30) * smooth(1, 4, a); if (g < SURF && g > -3 && a > 4 && !down && !asleep && !w.mercy && Math.abs(w.lat) < w.half + 4) { w.surf += dt; w.risk += dt * (60 + 440 * c01((SURF - g) / (SURF - 3))); } if (down) { w.surf = 0; w.risk = 0; } // risk: what those seconds are worth, more the closer
     const lv = down ? 0 : g < 8 ? 3 : g < 15 ? 2 : g < 33 ? 1 : 0; if (lv > w.level && a > 3) { w.level = lv; w.levelAt = a; emit('chase', { level: lv }); } else if (lv < w.level && a > w.levelAt + 3) w.level = lv;
     const out = !asleep && Math.abs(w.lat) > w.half + 3; if (out && g < -8) { w.state = 'side'; return 'side'; } // it goes past
-    if (g <= 0 && !out && a > 4 && (s.p[1] - terrain.height(s.p[0], pz) < 2.4 || g < -14)) { w.closing += dt; if (w.closing > 0.12) { w.state = 'caught'; w.v = Math.max(w.v, 14); return 'caught'; } } else w.closing = 0;
+    if (g <= 0 && !out && a > 4 && (s.p[1] - terrain.height(s.p[0], pz) < 2.4 || g < -14)) { w.closing += dt; if (w.closing > (home ? 1.5 : 0.12)) { w.state = 'caught'; w.v = Math.max(w.v, 14); return 'caught'; } } else w.closing = 0;
     if (g > 0 && s.mode !== 'bail' && (a >= life || pz > terrain.finishZ - 40)) { w.state = 'out'; return 'line'; }
     return '';
   };

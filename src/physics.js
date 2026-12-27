@@ -18,7 +18,7 @@ export function newRider(terrain, snow) {
     yaw: 0, edge: 0, crouch: 0, switch: false, slide: 0, slideSide: 1,
     hold: 0, wind: 0, windDir: 0, popLate: 0, stun: 0, align: 0, bailT: 0,
     spinRate: 0, spunTotal: 0, cork: 0, corkT: 0, flip: 0, flipRate: 0, flipLock: 0, sig: null, keyed: 0, goal: null, grab: 0, grabKey: 0, reach: 0, tweak: 0, grabT: 0, airT: 0, ttl: 9, lastSteer: 0, far: 9, late: 0, held: 0, lipY: terrain.height(x, z), bite: 0, biteDir: 0, flipDir: 0, flipEnd: 0,
-    popped: false, lip: [0, 1, 0], windT: 0, spinLock: 0, keep: 0, skid: 0, speed: go, slashT: 0, slashPeak: 0, slashAt: 0, brakeAgo: 99, rest: 0,
+    popped: false, overdue: 0, lip: [0, 1, 0], windT: 0, spinLock: 0, keep: 0, skid: 0, speed: go, slashT: 0, slashPeak: 0, slashAt: 0, brakeAgo: 99, rest: 0,
     snow: snowAt(terrain, snow),
     // on a rail: which one, metres along, speed along it, board angle to it, how that angle is changing, where it rests with no key held (in quarter turns)
     railId: null, railType: '', railU: 0, railV: 0, railT: 0, turn: 0, turnV: 0, stay: 0, press: 0, pressOk: 0, keyWas: 0, mute: 0, offLat: 0, offLatV: 0, offY: 0, offYV: 0, wall: 0, wallV: 0, kink: 0, railOn: 0, railFlips: 0, railFlipDir: 0, railSide: 0, railHit: 0, railOffT: -9, onDir: 0, offT: 0, fromRail: null, fromLat: 0, out: 0, outGoal: 0,
@@ -67,7 +67,7 @@ function takeoff(s) {
   const on = s.butter && s.butT > 0.12 && !s.butRev, v = s.butV, nose = s.press >= 0 ? 1 : -1, turned = s.but, rest = unbutter(s); s.outOf = on ? { nose, spin: Math.round(Math.abs(turned) / PI) * 180 } : null; s.press = 0; s.revBuf = 0; s.drag = 0; if (s.pumpT < 0.4) s.pumpT = 0.4;
   s.mode = 'air'; s.airT = 0; s.spunTotal = 0; s.spinRate = -s.windDir * CFG.spinMax * s.wind;
   s.grab = 0; s.grabKey = 0; s.reach = 0; s.tweak = 0; s.grabT = 0; s.ttl = 9; s.slide = 0; s.skid = 0; s.wind = 0; s.windT = 0; s.spinLock = 0; s.corkT = 0; s.keyed = 0; s.goal = null;
-  s.tapKey = 0; s.twin = 0; s.shift = 0; s.spinHeld = 0; s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.flipLock = 1; s.sig = null; s.far = 9; s.late = 0; s.held = 0; s.lipY = s.p[1]; s.bite = 0; s.biteDir = 0; s.out = 0; s.fromRail = null; s.fromLat = 0; s.airHold = 0; s.buf = 0; s.magnet = false; s.load = 0;
+  s.tapKey = 0; s.twin = 0; s.shift = 0; s.spinHeld = 0; s.flip = 0; s.flipRate = 0; s.flipDir = 0; s.flipLock = 1; s.sig = null; s.far = 9; s.late = 0; s.held = 0; s.lipY = s.p[1]; s.bite = 0; s.biteDir = 0; s.out = 0; s.fromRail = null; s.fromLat = 0; s.airHold = 0; s.buf = 0; s.magnet = false; s.load = 0; s.overdue = 0;
   if (on && Math.abs(v) > 1) { if (Math.abs(v) > Math.abs(s.spinRate)) s.spinRate = v; s.keyed = Math.sign(v); s.spunTotal = rest - Math.round(rest / PI) * PI; } // the turn goes on in the air
 }
 
@@ -318,7 +318,8 @@ function air(s, inp, terrain, dt) {
   if (s.popLate > 0) {
     s.popLate -= dt;
     if (s.hold > 0 && !inp.crouch) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, Math.min(1, s.hold / C.popCharge), 1); s.spinRate = -s.windDir * C.spinMax * s.wind; s.hold = 0; s.wind = 0; s.popLate = 0; }
-    else if (s.hold > 0) { s.hold += dt; windUp(s, inp.steer, dt, inp.spin); }
+    else if (s.hold > 0) { s.hold += dt; windUp(s, inp.steer, dt, inp.spin);
+      if (s.popLate <= 0) { n[0] = s.lip[0]; n[1] = s.lip[1]; n[2] = s.lip[2]; pop(s, CFG.popOver * Math.min(1, s.hold / C.popCharge), 1); s.spinRate = -s.windDir * C.spinMax * s.wind; s.hold = 0; s.wind = 0; s.popLate = 0; s.overdue = 1; } } // held right through: the legs go by themselves, late and weaker
     else if (inp.crouch && s.airT <= 0.15 && !s.popped) { s.hold = dt; s.popLate = 0.25; } // pressed just after the lip still jumps
   } else if (s.hold > 0) { s.hold = 0; s.wind = 0; }
   if (s.popLate <= 0) { if (inp.crouch) s.airHold += dt; else if (s.airHold > 0) { if (s.airHold < 0.4 && s.airT > 0.3) { s.buf = 0.2; s.bufHold = s.airHold; } s.airHold = 0; } } if (s.buf > 0) s.buf -= dt;
@@ -386,7 +387,7 @@ function air(s, inp, terrain, dt) {
     s.reach += dt; if (s.reach >= C.grabReach) s.grab = hand;
   } else { s.grabKey = hand; s.reach = 0; s.grab = 0; }
   if (s.grab) s.grabT += dt;
-  if (!sig && s.ttl < 0.2) { if (inp.spin && !s.revBuf || inp.flip) s.late += dt; else if (inp.grab) s.held += dt; } // still busy with the snow coming up
+  if (!sig && s.ttl < 0.2) { if (inp.spin && !s.revBuf || inp.flip && s.flipDir) s.late += dt; else if (inp.grab) s.held += dt; } // still busy with the snow coming up. W held for speed through a plain jump, or S pressed to brake as he lands, is no flip
   s.tweak = clamp(s.tweak + (s.grab && (sig || inp.tweak) ? 1 : -1) * dt / C.tweakTime, 0, 1);
 
   // nose follows the flight path; close to the snow it matches the landing
@@ -466,7 +467,7 @@ function put(s, terrain, x, z, speed) { // standing at (x, z), already sliding t
 // After a fall: the nearest clear place between here and the line. True when that is more than a step away.
 function stand(s, terrain) {
   const { p } = s, x = p[0], z = p[2], l = terrain.lineX ? terrain.lineX(z) : x, dx = Math.abs(l - x) < 60 ? l - x : Math.sign(l - x) * 60, k = Math.ceil(Math.abs(dx) / 1.5); s.resetWhy = 'fall';
-  for (let i = 0; i <= k; i++) for (const d of [0, 2, 5]) { const X = x + (k ? dx * i / k : 0); if (open(terrain, X, z + d, terrain.inTrees(X, z) ? 22 : 16)) return put(s, terrain, X, z + d, 4); }
+  for (let i = 0; i <= k; i++) for (const d of [0, 2, 5]) { const X = x + (k ? dx * i / k : 0); if (open(terrain, X, z + d, terrain.inTrees(X, z) ? 22 : 16)) return put(s, terrain, X, z + d, CFG.upSpeed); }
   return setBack(s, terrain, 'fall', z);
 }
 // Set down on the line at or below z, moving. For holes, dead ends and the edge of the map.

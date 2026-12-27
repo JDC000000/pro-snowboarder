@@ -4,18 +4,19 @@ import { scoreTrick } from './score.js';
 
 const GN = GRABS.length, zeros = () => new Array(GN).fill(0);
 export function makeTrickWatch() {
-  let on = null, fidget = 0, lastGrab = 0, lastSpin = 0, lastFlip = 0; // on: the rail this trick has been on; fidget: how often the hands changed their mind
+  let letT = -9, turning = false, on = null, fidget = 0, lastGrab = 0, lastSpin = 0, lastFlip = 0; // on: the rail this trick has been on; fidget: how often the hands changed their mind
   let t0 = 0, y0 = 0, from = false, grabs = zeros(), grabAt = zeros(), reversals = 0, last = 0, calm = 0, tweakSum = zeros(), slowed, high = 0, seq = [], spunAt = -1, out = null; const up = [0, 1, 0];
   return {
     begin(s) {
       t0 = s.t; y0 = s.p[1]; from = s.switch; grabs = zeros(); grabAt = zeros(); on = null; out = s.outOf || null; s.outOf = null; fidget = 0; lastGrab = 0; lastSpin = 0; lastFlip = 0; reversals = 0; last = 0; calm = 0;
-      high = 0; tweakSum = zeros(); seq = []; spunAt = -1; slowed = s.brakeAgo < 1.5;
+      letT = -9; turning = false; high = 0; tweakSum = zeros(); seq = []; spunAt = -1; slowed = s.brakeAgo < 1.5;
     },
     step(s, inp, dt, terrain) {
       if (terrain) { terrain.normal(s.p[0], s.p[2], up); high = Math.max(high, (s.p[1] - (terrain.rim || terrain.height)(s.p[0], s.p[2])) * up[1]); } // how far off the snow, square to it: a pop on flat snow makes about a metre
       if (spunAt < 0 && Math.abs(s.spunTotal) > 0.35) spunAt = s.airT;
       if (s.grab) { if (!grabs[s.grab]) { grabAt[s.grab] = s.airT; seq.push(s.grab); } grabs[s.grab] += dt; tweakSum[s.grab] += s.tweak * dt; }
       if (inp.grab && inp.grab !== lastGrab) { if (lastGrab) fidget++; lastGrab = inp.grab; } const q = Math.sign(inp.spin || 0), f = Math.sign(inp.flip || 0); if (q) { if (lastSpin && q !== lastSpin) fidget++; lastSpin = q; } if (f) { if (lastFlip && f !== lastFlip) fidget++; lastFlip = f; }
+      { const on1 = !!(inp.spin || inp.flip); if (turning && !on1) letT = s.t; turning = on1; }
       const d = Math.sign(inp.steer); if (d) { if (last && d !== last) reversals++; last = d; }
       calm = Math.abs(s.spinRate) < 1 ? calm + dt : 0;
     },
@@ -35,11 +36,12 @@ export function makeTrickWatch() {
       const left = s.spunTotal > 0; // nose turning left: frontside for a regular rider going forward, backside for a goofy one
       const tr = {
         t0, t1: s.t, airTime, drop: Math.max(0, y0 - s.p[1]), spin, flips: s.land.flips, flipDir: s.land.flipDir, sig: s.land.sig, late: s.land.late, dir: spin ? (left !== from !== goofy ? 'fs' : 'bs') : null,
-        popped: s.popped, own: s.popped ? s.own : 0, ...(out && !on && { butter: out }), high, grab: g, grabHold: g ? grabs[g] : 0, grabStart: g ? grabAt[g] : 0, tweakAvg: g ? tweakSum[g] / grabs[g] : 0,
+        popped: s.popped, ...(s.overdue && { overdue: true }), own: s.popped ? s.own : 0, ...(out && !on && { butter: out }), high, grab: g, grabHold: g ? grabs[g] : 0, grabStart: g ? grabAt[g] : 0, tweakAvg: g ? tweakSum[g] / grabs[g] : 0,
         landing: result, headErr: s.land.headErr, impact: s.land.impact, finishedEarly: s.land.sig || spin === 0 || calm >= 0.15, reversals,
         slowedBefore: slowed, switchIn: from, switchOut: result === 'bail' ? from : s.switch, speedOut: result === 'bail' ? 0 : Math.hypot(...s.v),
         ...(on && { rail: { type: on.type, name: on.name, len: on.len, time: on.time, on: on.on, onDir: on.onDir, out: turned >= 180 ? turned : 0, gap: on.air, swaps: on.swaps, flips: on.flips, flipDir: on.flipDir, grab: on.grab, air: s.airT } }),
         cork: s.corkT > 0.2 && spin >= 360, fidget: Math.max(0, fidget - (combo?.length === 3 ? 1 : 0)), holds: Object.fromEntries(seq.map((i) => [i, grabs[i]])), ...(combo && { combo, comboHold: combo.reduce((n, i) => n + grabs[i], 0), grabStart: grabAt[combo[0]] }),
+        spot: !on && !turning && s.popped && (spin >= 180 || !!s.land.flips) && s.t - letT >= 0.2 && s.t - letT <= 0.75, // let go just in time: seen coming and set down
         lateTurn: !on && !s.land.sig && s.popped && spin >= 180 && airTime > 1.1 && spunAt > airTime * 0.45, score: 0, parts: null,
       };
       return scoreTrick(tr);

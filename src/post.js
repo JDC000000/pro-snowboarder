@@ -4,14 +4,14 @@ import { SUN, LOOK } from './shade.js';
 
 // How each mood is exposed and graded. dark and light tint the two ends of the picture; bend is contrast; ray, flare and streak are what a bright light does to the lens.
 const GRADE = {
-  sunset: { exp: 0.50, sat: 1.10, dark: [0.94, 1.0, 1.07], light: [1.01, 1.0, 0.985], bend: 0.28, edge: 0.32, ray: [1.0, 0.74, 0.50], flare: 0.55, streak: 0.8 },
-  bluebird: { exp: 0.375, sat: 1.12, dark: [0.94, 1.0, 1.07], light: [1.0, 1.0, 1.0], bend: 0.34, edge: 0.36, ray: [1.0, 0.95, 0.85], flare: 0.55, streak: 0.6 },
+  sunset: { exp: 0.485, sat: 1.12, dark: [0.93, 1.0, 1.08], light: [1.018, 0.994, 0.992], bend: 0.40, edge: 0.32, ray: [1.0, 0.74, 0.50], flare: 0.55, streak: 0.8 },
+  bluebird: { exp: 0.382, sat: 1.18, dark: [0.92, 1.0, 1.09], light: [1.012, 1.0, 0.985], bend: 0.46, edge: 0.36, ray: [1.0, 0.95, 0.85], flare: 0.55, streak: 0.6 },
   storm: { exp: 0.62, sat: 1.04, dark: [0.92, 1.0, 1.08], light: [0.99, 1.0, 1.015], bend: 0.50, edge: 0.34, ray: [0.9, 0.95, 1.0], flare: 0, streak: 0.3 },
   night: { exp: 0.62, sat: 0.96, dark: [0.86, 1.0, 1.16], light: [1.03, 1.0, 0.96], bend: 0.30, edge: 0.50, ray: [0.60, 0.75, 1.0], flare: 0.45, streak: 1.2 },
   dawn: { exp: 0.60, sat: 1.06, dark: [0.90, 1.0, 1.12], light: [1.01, 1.0, 0.985], bend: 0.26, edge: 0.44, ray: [1.0, 0.60, 0.46], flare: 0.8, streak: 0.8 },
   dusk: { exp: 0.76, sat: 1.06, dark: [0.94, 1.0, 1.08], light: [1.02, 1.0, 0.985], bend: 0.26, edge: 0.34, ray: [1.0, 0.55, 0.35], flare: 0, streak: 0.7 },
   floodlit: { exp: 0.60, sat: 1.05, dark: [0.92, 1.0, 1.08], light: [1.0, 1.0, 1.01], bend: 0.32, edge: 0.34, ray: [0.70, 0.85, 1.0], flare: 0, streak: 1.3 },
-  clearing: { exp: 0.50, sat: 1.06, dark: [0.90, 1.0, 1.12], light: [1.01, 1.0, 0.985], bend: 0.32, edge: 0.34, ray: [1.0, 0.72, 0.40], flare: 1, streak: 0.9 },
+  clearing: { exp: 0.53, sat: 1.14, dark: [0.88, 1.0, 1.14], light: [1.025, 1.0, 0.965], bend: 0.36, edge: 0.34, ray: [1.0, 0.72, 0.40], flare: 1, streak: 0.9 },
 };
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -28,7 +28,7 @@ export function makePost(renderer, { samples = 4, low = false } = {}) {
   const blur = pass({ tC: { value: null }, tD: { value: null }, uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uWho: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uShut: { value: 0 }, uPeri: { value: 0 }, uN: { value: 9 } }, /* glsl */`
     varying vec2 vUv; uniform sampler2D tC, tD; uniform mat4 uInv, uPrev; uniform vec3 uWho, uMove; uniform float uShut, uPeri, uN;
     float r1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-    vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); vec2 e = (uv - 0.5) * vec2(1.25, 1.0); float far = uPeri * smoothstep(0.24, 0.62, length(e)); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut * (1.0 + 2.2 * far), -0.045 - 0.03 * far, 0.045 + 0.03 * far); } // at speed the edges of the picture run
+    vec2 vel(vec2 uv) { vec4 w = uInv * vec4(vec3(uv, texture2D(tD, uv).x) * 2.0 - 1.0, 1.0); w /= w.w; float mine = smoothstep(1.7, 1.3, length((w.xyz - uWho) * vec3(1.0, 0.9, 1.0))); vec4 p = uPrev * vec4(w.xyz - uMove * mine, 1.0); vec2 e = (uv - 0.5) * vec2(1.25, 1.0); float far = uPeri * smoothstep(0.24, 0.62, length(e)) * smoothstep(0.62, 0.34, uv.y); float still = mix(1.0, 0.45, uPeri * smoothstep(0.40, 0.62, uv.y)) * mix(1.0, 0.52, uPeri); return clamp((uv - (p.xy / p.w * 0.5 + 0.5)) * uShut * still * (1.0 + 3.0 * far), -0.032 - 0.036 * far, 0.032 + 0.036 * far); } // at speed the edges of the picture run
     bool bad(vec3 c) { return any(isnan(c)) || any(isinf(c)) || min(c.r, min(c.g, c.b)) < -0.02; } float top(vec3 c) { return max(c.r, max(c.g, c.b)); } vec3 got(vec2 uv) { vec3 c = texture2D(tC, uv).rgb; bool b = bad(c); if (!b && top(c) < 20.0) return c; vec3 d = texture2D(tC, uv + vec2(0.0025, 0.004)).rgb; if (bad(d)) return b ? vec3(0.5) : c; return !b && top(d) > top(c) * 0.1 ? c : d; }
     void main() { vec2 v = vel(vUv); vec3 c = got(vUv); float n = 1.0; if (dot(v, v) > 1e-7) { float j = r1(gl_FragCoord.xy) - 0.5; for (float i = 0.0; i < 16.0; i++) { if (i >= uN) break; vec2 q = vUv + v * ((i + 0.5 + j) / uN - 0.5); vec2 o = vel(q); float k = 0.01 + smoothstep(0.05, 0.9, dot(o, o) / (dot(v, v) + 1e-8)); c += min(got(q), 5.0) * k; n += k; } } gl_FragColor = vec4(c / n, 1.0); }`);
   const dof = pass({ tC: { value: null }, tD: { value: null }, uNear: { value: 1 }, uFar: { value: 2 }, uFocus: { value: 10 }, uAper: { value: 0 }, uAsp: { value: 1 } }, /* glsl */`
