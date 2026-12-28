@@ -7,6 +7,6 @@ const store = {
   async read(id) { const now = await readFile(path(id)); return now.file || !WAS[id] ? now : { file: (await readFile(path(WAS[id]))).file, tag: null }; },
   write: (id, file, tag) => writeFile(path(id), file, tag),
 };
-const door = makeDoor(makeTable(store));
+const door = makeDoor(makeTable(store), { log: console.log });
 export async function GET(req) { return door.GET(req); }
 export async function POST(req) { return door.POST(req); }

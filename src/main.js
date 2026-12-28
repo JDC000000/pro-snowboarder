@@ -41,7 +41,7 @@ import { loadPlace, placeReady } from './places.js';
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 13';
+const VERSION = 'Washed 14';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });

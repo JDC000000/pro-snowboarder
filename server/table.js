@@ -140,7 +140,10 @@ export function ridersIn(header) { // the cookie as it came in, made safe
 export const withRider = (l, k, name) => [{ k, name }, ...l.filter((q) => q.k !== k)].slice(0, HELD);
 export const cookieOf = (l) => `${COOKIE}=${l.map((q) => `${q.k}.${encodeURIComponent(q.name)}`).join('~')}; Max-Age=${YEARISH}; Path=/api/scores; HttpOnly; Secure; SameSite=Lax`;
 // The two doors to all this: what comes in as a Request goes out as a Response. api/scores.js brings the table and the store.
-export function makeDoor(table) {
+// One line in the private log for each visit, each name and each score, so that somebody can see that it works: the kind of device, and what the board shows to everybody anyway. No address, no key.
+const familyOf = (ua = '') => { ua = ua || ''; return `${/iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'other'} ${/Edg/.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'other'}`; };
+export function makeDoor(table, { log: tell = () => {} } = {}) {
+  const log = (o) => { try { tell(JSON.stringify({ washed: 'board', ...o })); } catch { /* never in the way */ } };
   const say = ([status, body, keep], riders) => Response.json(body, { status, headers: { 'cache-control': keep && !riders ? `public, max-age=0, s-maxage=${keep}, stale-while-revalidate=${keep < 20 ? 5 : 60}` : 'private, no-store', ...(riders?.length && { 'set-cookie': cookieOf(riders), vary: 'cookie' }) } });
   const who = (req) => (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim(); // set by Vercel, not by the sender; used only to count, never kept
   const down = (e) => { console.error('scores', e?.name, e?.message); return Response.json({ error: 'try later' }, { status: 503, headers: { 'cache-control': 'no-store' } }); }, LATER = [429, { error: 'too many, try later' }, 0];
@@ -148,7 +151,7 @@ export function makeDoor(table) {
     async GET(req) {
       try {
         const q = new URL(req.url).searchParams; if ([...q.keys()].some((k, i, all) => !['m', 'day', 'c', 'who'].includes(k) || all.indexOf(k) !== i)) return say([400, { error: 'no such board' }, 3600]);
-        if (q.has('who')) { const site = req.headers.get('sec-fetch-site'); if (q.size > 1 || req.headers.get('x-washed') !== '1' || (site && site !== 'same-origin')) return say([400, { error: 'only from the game' }, 0]); if (table.knock(who(req))) return say(LATER); const l = ridersIn(req.headers.get('cookie')); return say([200, { riders: l }, 0], l); } // another page cannot set x-washed, nor read the answer
+        if (q.has('who')) { const site = req.headers.get('sec-fetch-site'); if (q.size > 1 || req.headers.get('x-washed') !== '1' || (site && site !== 'same-origin')) return say([400, { error: 'only from the game' }, 0]); if (table.knock(who(req))) return say(LATER); const l = ridersIn(req.headers.get('cookie')); log({ visit: familyOf(req.headers.get('user-agent')), back: l.length ? 1 : 0 }); return say([200, { riders: l }, 0], l); } // another page cannot set x-washed, nor read the answer
         if (q.has('c')) return say(q.size === 1 ? await table.week(q.get('c'), who(req)) : [400, { error: 'no such group' }, 3600]); return say(await table.get(q.get('m'), q.get('day') || '', who(req)));
       } catch (e) { return down(e); }
     },
@@ -157,7 +160,7 @@ export function makeDoor(table) {
         const from = req.headers.get('origin'), host = req.headers.get('host'); if (!from || !URL.canParse(from) || new URL(from).host !== host) return say([400, { error: 'only from the game' }, 0]); // keeps other pages out; it does not stop someone determined
         const text = await req.text(); if (text.length > 600) return say([400, { error: 'too long' }, 0]); let b; try { b = JSON.parse(text); } catch { return say([400, { error: 'not a score' }, 0]); } const had = ridersIn(req.headers.get('cookie'));
         if (b?.who === 1) { const name = cleanName(b.name); if (table.knock(who(req))) return say(LATER); if (!isKey(b.k) || !name) return say([400, { error: 'not a rider' }, 0]); const l = withRider(had, b.k, name); return say([200, { ok: true, riders: l }, 0], l); }
-        const r = await table.post(b, who(req)), g = r[1]?.group || r[1]; return say(r, g?.name && isKey(b.k) ? withRider(had, b.k, g.name) : undefined); // the board took the name with this key: that is who is riding here
+        const t0 = Date.now(), r = await table.post(b, who(req)), g = r[1]?.group || r[1]; log({ [b?.join === 1 ? 'join' : 'save']: cleanName(b?.name), board: String(b?.c || '').slice(0, 24), ...(b?.join !== 1 && { zone: String(b?.m || '').slice(0, 16), points: +b?.points || 0 }), said: r[0], ...(g?.no && { no: g.no }), riders: g?.week?.riders?.length, ms: Date.now() - t0 }); return say(r, g?.name && isKey(b.k) ? withRider(had, b.k, g.name) : undefined); // the board took the name with this key: that is who is riding here
       } catch (e) { return down(e); }
     },
   };
