@@ -41,7 +41,7 @@ import { loadPlace, placeReady } from './places.js';
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 12';
+const VERSION = 'Washed 13';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });
@@ -89,7 +89,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
     terrain = own || makeTerrain((mountain === MOUNTAINS[0] && seed ? seed : mountain.seed) >>> 0, mountain);
     props?.dispose?.(); props = null; strip(); world = makeWorld(scene, terrain, kit, { low: LOW }); if (PROPS) props = PROPS.makeProps(scene, terrain, kit, { low: LOW, sunAt: world.sunAt }); spray = makeSpray(scene, terrain, { max: LOW ? 1800 : 5200 }); track = makeTrack(scene, terrain); slab = makeSlab(scene, terrain, { max: LOW ? 1100 : 2600, low: LOW }); flakes = makeSnowfall(scene, terrain); cam = makePlayCam(camera, terrain); cam.calm = calm; spray.still = calm;
     guide = terrain.lineX ? makeGuide(scene, terrain) : null; if (guide) guide.mesh.visible = false; jumps = terrain.features.filter((q) => !q.side && /lip|cliff|hip|table|kick|jump|step|gap|quarter|crevasse|creek/.test(q.type)).map((q) => (!q.title && (terrain.scenes || []).some((o) => o.type === 'champagne' && o.z > q.z - 4 && o.z < q.z + 45) ? { ...q, title: 'Champagne Falls' } : q));
-    if (old) { old.dispose(); for (const o of before) if (o !== rider.root && scene.children.includes(o)) { scene.remove(o); o.traverse((m) => { m.geometry?.dispose(); if (m.material) for (const q of [m.material].flat()) q.dispose(); }); } }
+    if (old) { old.dispose(); for (const o of before) if (o !== rider.root && !o.userData.stays && scene.children.includes(o)) { scene.remove(o); o.traverse((m) => { m.geometry?.dispose(); if (m.material) for (const q of [m.material].flat()) q.dispose(); }); } }
     try { ghost = ghosts?.makeGhost?.(scene, terrain) || null; if (ghost?.mesh && !ghost.mesh.parent) scene.add(ghost.mesh); ghost?.hide?.(); } catch (e) { ghost = null; console.warn('no ghost', e.message); }
     attractRun = rideBot(terrain, makeBot(terrain.heroLine ? 'hero' : 'fallLine')); run = attractRun; shot = null; ri = 0; lineColour(); planReel(); setMood(); if (dressing) furnish();
   }
