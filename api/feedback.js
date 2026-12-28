@@ -1,13 +1,9 @@
 // "Tell us" and what broke: POST one note. The rules are in server/notes.js; each is a line in the log and an entry in feedback/notes.json, in the same private Vercel Blob store as the leaderboard.
-import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
+import { readFile, writeFile } from '../server/blob.js';
 import { makeNotes } from '../server/notes.js';
 
 const FILE = 'feedback/notes.json', store = {
-  async read() { const r = await get(FILE, { access: 'private', useCache: false }); return !r || r.statusCode !== 200 ? { file: null, tag: null } : { file: JSON.parse(await new Response(r.stream).text()), tag: r.blob.etag }; },
-  async write(file, tag) {
-    try { await put(FILE, JSON.stringify(file), { access: 'private', contentType: 'application/json', addRandomSuffix: false, cacheControlMaxAge: 60, ...(tag ? { ifMatch: tag, allowOverwrite: true } : { allowOverwrite: false }) }); return true; }
-    catch (e) { if (e instanceof BlobPreconditionFailedError || (!tag && /already exists/i.test(e.message))) return false; throw e; }
-  },
+  read: () => readFile(FILE), write: (file, tag) => writeFile(FILE, file, tag),
 };
 const notes = makeNotes(store), say = (status, body) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const who = (req) => (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim(); // used only to count, never kept
