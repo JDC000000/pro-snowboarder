@@ -79,7 +79,7 @@ export const standing = (w, f, now) => ({ code: w.code, day: w.day, opens: w.ope
 
 // The answers. store: { read(id) -> { file, tag } , write(id, file, tag) -> true, or false when someone else was first }. Returns [status, body, seconds it may be kept by the network].
 export function makeTable(store, clock = Date.now) {
-  const near = new Map(), full = new Map(), KEEP = 10000, OURS = 20000; // what this copy of the server read a moment ago, and the boards that have had their day
+  const near = new Map(), full = new Map(), KEEP = 10000, OURS = 20000, PATIENCE = 12000; // what this copy of the server read a moment ago, and the boards that have had their day
   let day0 = '', day = {}, minute = 0, asks = new Map(), saves = new Map(), groups = new Map(), line = new Map(), names = new Map(), old = new Map(); // counted in memory only: who asked is never written down
   const more = (l, k) => { if (l.size > 5000) l.clear(); l.set(k, (l.get(k) || 0) + 1); return l.get(k); };
   const busy = (who) => { const t = clock(), d = dayOf(t); if (d !== day0) { day0 = d; day = { reads: 0, writes: 0 }; saves.clear(); full.clear(); near.clear(); groups.clear(); names.clear(); old.clear(); } if (Math.floor(t / 60000) !== minute) { minute = Math.floor(t / 60000); asks.clear(); } return more(asks, who) > LIMITS.asks; };
@@ -91,11 +91,19 @@ export function makeTable(store, clock = Date.now) {
   async function birth(w) {
     if (w.state === 'soon') return null; const had = old.get(w.id); if (had) return had; for (let i = 1; i <= OPEN.weeks; i++) { const day = dayOf(noonOf(w.day) - i * 7 * DAY); if (day < OPEN.first) break; const { file } = await read(openId(day)); if (file?.riders?.length) { const f = after(file, day, clock()); if (clock() - w.opens > 60000) old.set(w.id, f); return f; } } return null;
   }
-  // One file, changed by whoever comes: read, change, write only if nobody was in between, else again. Those on this copy of the server wait for each other, so only strangers can collide.
-  async function change(id, tries, how, first) {
-    const before = line.get(id), me = (async () => { await before?.catch(() => {}); for (let k = 0; k < tries; k++) {
-      if (day.reads >= LIMITS.reads || day.writes >= LIMITS.writes) return null; let { file, tag } = await read(id); if (!file && first) file = await first(); const r = how(file); if (r.changed) day.writes++; if (!r.changed || await store.write(id, r.file, tag)) { keep(id, r.file); return r; } await nap(k); } return undefined; })();
-    line.set(id, me); try { return await me; } finally { if (line.get(id) === me) line.delete(id); } // null: enough for today. undefined: too busy
+  // One file, changed by whoever comes: read, change, write only if nobody was in between, else again. Everybody who arrives on this copy of the server while a write is under way goes into the next one together,
+  // so twenty people saving in the same second take two or three writes and not twenty. Only another copy of the server can collide.
+  function change(id, tries, how, first) {
+    return new Promise((ok, no) => { const job = { how, ok, no }, q = line.get(id); if (q) q.push(job); else { const mine = [job]; line.set(id, mine); empty(id, mine, tries, first); } });
+  }
+  async function empty(id, q, tries, first) { while (q.length) { const jobs = q.splice(0); try { await together(id, jobs, tries, first); } catch (e) { for (const j of jobs) j.no(e); } } line.delete(id); }
+  async function together(id, jobs, tries, first) { // null: enough for today. undefined: too busy
+    const from = Date.now(), all = (r) => { for (const j of jobs) j.ok(r); };
+    for (let k = 0; k < tries && Date.now() - from < PATIENCE; k++) {
+      if (day.reads >= LIMITS.reads || day.writes >= LIMITS.writes) return all(null); let { file, tag } = await read(id); if (!file && first) file = await first();
+      let changed = false; const out = jobs.map((j) => { const r = j.how(file); if (r.changed) { file = r.file; changed = true; } return r; }); if (changed) day.writes++;
+      if (!changed || await store.write(id, file, tag)) { keep(id, file); jobs.forEach((j, i) => j.ok({ ...out[i], file })); return; } await nap(k);
+    } all(undefined);
   }
   async function group(b, row, who) { // the week's part of a save: { week } or { no }
     const w = weekFor(b.c, clock()); if (!w) return { no: 'group' }; if (w.state === 'over') return { no: 'over', now: clock() }; if (w.state === 'soon' && (row || (w.open && !w.first))) return { no: 'soon', now: clock() };
@@ -115,7 +123,7 @@ export function makeTable(store, clock = Date.now) {
     async post(b, who = '') {
       if (busy(who)) return LATER; if (b?.join === 1) { if (more(saves, who) > LIMITS.saves) return LATER; const g = await group(b, null, who); return g.no === 'later' ? LATER : [g.no ? 409 : 200, { ok: !g.no, ...g }, 0]; }
       const now = clock(), id = boardFor(b?.m, b?.day, now), row = cleanRow(b, now); if (!id || !row) return [400, { error: 'not a score' }, 0];
-      if (more(saves, who) > LIMITS.saves) return LATER; const [g, r] = await Promise.all([b.c !== undefined && !b.day ? group(b, row, who) : null, b.only === 1 ? 0 : full.has(id) ? { full: 1 } : change(id, 5, (f) => enter(f, row, now))]), also = g ? { group: g } : {}; // both at once; the group's counts even on a day when the open board is full. only: this score is on the open board already
+      if (more(saves, who) > LIMITS.saves) return LATER; const [g, r] = await Promise.all([b.c !== undefined && !b.day ? group(b, row, who) : null, b.only === 1 ? 0 : full.has(id) ? { full: 1 } : change(id, 8, (f) => enter(f, row, now))]), also = g ? { group: g } : {}; // both at once; the group's counts even on a day when the open board is full. only: this score is on the open board already
       if (b.only === 1) return g ? [g.no === 'later' ? 429 : g.no ? 409 : 200, { ok: !g.no, ...also }, 0] : [400, { error: 'not a score' }, 0]; if (r === null) return [429, { ...LATER[1], ...also }, 0]; if (!r) return [503, { error: 'busy', ...also }, 0];
       if (r.full) { full.set(id, 1); return [429, { error: 'this board is full for today', ...also }, 0]; } return [200, { ok: true, rank: r.rank, scores: shown(r.file), ...also }, 0];
     },
