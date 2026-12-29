@@ -42,7 +42,7 @@ import { WATCH, follow, watchPage } from './watch.js'; import { makeFair } from 
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 16';
+const VERSION = 'Washed 17';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });
@@ -60,7 +60,7 @@ const HERE = !HAND ? 'computer' : Math.min(screen.width, screen.height) > 700 ? 
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // The first look: a bar that fills while the mountain is made. In between the page gets a moment to draw it.
-const loading = async (k, words) => { $('loadbar').firstChild.style.transform = `scaleX(${k})`; if (words) $('loading').textContent = words; if (!TEST) await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); };
+const loading = async (k, words) => { const bar = $('loadbar')?.firstChild, say = $('loading'); if (bar) bar.style.transform = `scaleX(${k})`; if (words && say) say.textContent = words; if (!TEST) await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); };
 let toastTo = 0; const toast = (t, ms = 3200) => { clearTimeout(toastTo); $('toast').textContent = t; show('toast', !!t); if (ms) toastTo = setTimeout(() => show('toast', false), ms); };
 
 async function boot() {

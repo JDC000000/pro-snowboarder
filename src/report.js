@@ -27,7 +27,7 @@ export function makeReport({ version = '', info = () => ({}), send = (...a) => f
     open() { build(); back = document.activeElement; el.parts.said.textContent = ''; el.hidden = false; el.parts.picks.firstChild.focus({ preventScroll: true }); },
     close() { if (!el || el.hidden) return; el.hidden = true; back?.isConnected && back.focus?.({ preventScroll: true }); },
     // Never throws, never waits, and the same fault goes once.
-    crash(err) { try { const t = tidy(err).slice(0, 600); if (!t || QUIET.test(t) || n >= MOST) return; const id = t.split('\n')[0].slice(0, 120); if (seen.has(id)) return; seen.add(id); n++; post({ kind: 'crash', text: t }); } catch { /* a report must not break anything */ } },
+    crash(err) { try { const t = tidy(err).slice(0, 600); if (!t || QUIET.test(t) || n >= MOST || globalThis.window?.vpTheirs?.(err)) return; const id = t.split('\n')[0].slice(0, 120); if (seen.has(id)) return; seen.add(id); n++; post({ kind: 'crash', text: t }); } catch { /* a report must not break anything */ } },
   };
   if (globalThis.window?.addEventListener) { window.addEventListener('error', (e) => { if (e.error || e.message) api.crash(e.error || e.message); }); window.addEventListener('unhandledrejection', (e) => api.crash(e.reason)); document.addEventListener('webglcontextlost', () => api.crash('webglcontextlost'), true); }
   return api;
