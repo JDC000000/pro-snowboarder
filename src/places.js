@@ -1,7 +1,7 @@
 // Where each mountain stands: the real or made range round the ridden face.
 import { mulberry32 } from './rng.js';
 import { SUN } from './shade.js';
-import { bytes, isLean, picture } from './files.js';
+import { address, bytes, isLean, picture } from './files.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 // ---- the five zones: each from the true heights of the true place (tools/dem7.py), looking the true way. ----
@@ -33,6 +33,8 @@ export function loadPlace(id, kit = null) {
     .then(([[near, far], nearMap, farMap]) => { q.data = { near, far, nearMap, farMap }; for (const r of q.shown || []) fill(r, id, q.data, kit); return q.data; }).catch((e) => { held.delete(id); throw e; });
   held.set(id, q); if (held.size > most()) { const old = held.keys().next().value, was = held.get(old); if (old !== id) { held.delete(old); was.data?.nearMap.dispose(); was.data?.farMap.dispose(); } } return q.wait;
 }
+// The files of every other place, asked for quietly while somebody looks at the menu, so that changing zone finds them already here. One at a time, and nothing is kept in memory.
+export async function warmPlaces(ids, busy = () => false) { for (const id of ids) { if (!REAL[id] || held.has(id)) continue; for (const f of [`place-${id}.bin`, `place-${id}-near.webp`, `place-${id}-far.webp`]) { while (busy()) await new Promise((r) => setTimeout(r, 1500)); try { await (await fetch(address(f), { priority: 'low' })).arrayBuffer(); } catch { return; } } } }
 export const placeReady = (id) => !REAL[id] || !!held.get(id)?.data;
 const fill = (r, id, d, kit) => Object.assign(r, { S: { own: true, vale: 0, ...REAL[id] }, near: d.near, far: d.far, nearMap: d.nearMap, farMap: d.farMap, map: [1, 0, 0, 1, 0, 0], own: true, waiting: false });
 // ---- the mountain of the day: one survey, but every day looks at another part of it, turned or mirrored, with its own walls, summits and valley. ----

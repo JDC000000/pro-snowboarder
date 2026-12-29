@@ -13,14 +13,14 @@ for (const [T, L] of [[TUBS, Object.keys(TUBS)], [BIKES, ['go', 'mount', 'sat', 
 export const LINGER = 15.5; // how long the ride's own picture stays up after the line, before the score
 
 // ---- which ending: it is written on the tape as he crosses the line, so a replay, a film and a ghost sent to a friend all end the same. A tape from before that lets the zone and the ride decide ----
-export const ENDINGS = ['tub', 'bike'];
+export const ENDINGS = ['tub', 'bike'], TURNS = ['bike', 'tub'], KNOWN = [...ENDINGS, 'surf', 'rock', 'jet']; // ENDINGS: what a tape from before may mean, TURNS: the order they come in for whoever plays here
 export function pickOf(rec, zone = '') { // { ending, way: the second choice inside it, turn: which dance comes first }
   let h = 2166136261, said = null; const eat = (n) => { h ^= n & 255; h = Math.imul(h, 16777619); h ^= (n >> 8) & 255; h = Math.imul(h, 16777619); }; for (const c of String(zone)) eat(c.charCodeAt(0)); for (const e of rec?.events || []) { eat(Math.round(e.t * 1000)); eat(Math.round(e.t * 1000) >> 16); eat(String(e.type).length * 31 + String(e.type).charCodeAt(0)); if (e.type === 'finish') { said = e.data?.ending; break; } }
-  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h = (h ^ h >>> 16) >>> 0; return { ending: ENDINGS.includes(said) ? said : ENDINGS[h & 1], way: (h >>> 1) & 1, turn: (h >>> 3) % 12 };
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h = (h ^ h >>> 16) >>> 0; return { ending: KNOWN.includes(said) ? said : ENDINGS[h & 1], way: (h >>> 1) & 1, turn: (h >>> 3) % 12 };
 }
 
-// The endings take turns for whoever plays here, the bike first. n: how many he has been shown.
-export const endingFor = (n) => ENDINGS[(Math.max(0, Math.floor(n) || 0) + 1) % 2];
+// The endings take turns for whoever plays here, the bike first: none comes back before all five were seen. n: how many he has been shown.
+export const endingFor = (n) => TURNS[Math.max(0, Math.floor(n) || 0) % TURNS.length];
 // The key for the score. down: is it held now; t: seconds; ready: when the words for it come up. Only a new press counts, 0.4 s after the words at the earliest, and not one out of a row of taps: whoever is still hammering the jump key has to let go of it first, or keep at it for two seconds.
 export const KEY = { wait: 0.4, rest: 0.45, sure: 2.4 };
 export function scoreKey() { let held = true, upAt = Infinity; return { reset() { held = true; upAt = Infinity; }, press(down, t, ready) { const fresh = down && !held, rested = t - upAt; if (!down && held) upAt = t; held = !!down; return fresh && t >= ready + KEY.wait && (rested >= KEY.rest || t >= ready + KEY.sure); } }; }
