@@ -19,7 +19,7 @@ export function report({ week, fair, people, mail, notes, now, off = false }) {
   return {
     tops, off, now, since: P.since, checked: R.since, week: week ? { code: week.w.c || week.w.code, opens: week.w.opens, closes: week.w.closes } : null,
     totals: { opened: all.length, named: riders.length, today: rode.filter((q) => day0(q.b) === today).length, sessions: sum(all, 's'), rides: sum(all, 'r'), finished: sum(all, 'f'), secs: sum(all, 't'), middle: middle(rode.map((q) => q.t)), rode: rode.length, finishers: all.filter((q) => q.f > 0).length, back: all.filter((q) => q.n > 1).length, phone, computer: all.length - phone, invited: all.filter((q) => q.v).length, mails: Object.keys(mail || {}).length },
-    riders, zones: BOARDS.map((z) => [z, P.zones[z] || 0]).sort((a, b) => b[1] - a[1]), days: Object.entries(P.days).sort().slice(-30).map(([d, q]) => ({ d, o: q.o, s: q.s, r: q.r, t: q.t, h: q.h })), rides: R.rides.filter((r) => r.st === 'held' || r.st === 'out' || r.v !== 'proven').slice(0, 300).map(look), proven: R.rides.filter((r) => r.v === 'proven' && r.st === 'on').length,
+    riders, zones: BOARDS.map((z) => [z, P.zones[z] || 0]).sort((a, b) => b[1] - a[1]), days: Object.entries(P.days).sort().slice(-30).map(([d, q]) => ({ d, o: q.o, s: q.s, r: q.r, t: q.t, h: q.h })), rides: [...R.rides].sort((a, b) => (b.st === 'held') - (a.st === 'held')).slice(0, 300).map(look), proven: R.rides.filter((r) => r.v === 'proven' && r.st === 'on').length,
     notes: (notes?.notes || []).slice(-120).reverse(),
   };
 }

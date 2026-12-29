@@ -49,7 +49,7 @@ export function makeFair(store, table, { clock = Date.now, log = () => {} } = {}
   const group = (q, w) => (o) => o.h === q.h && o.z === q.z && o.c === q.c && (w?.open || low(o.n) === low(q.n));
   function left(f, q, w) { const all = f.rides.filter(group(q, w)), gone = new Set(all.filter((o) => o.st === 'held' || o.st === 'out' || o.i === q.i).map((o) => o.p)), l = all.filter((o) => o.i !== q.i && (o.st === 'on' || o.st === 'let') && o.in).map((o) => [o.p, o.tr, o.at]); for (const o of all) if (o.was && !gone.has(o.was[0])) l.push(o.was); const pre = f.preC === q.c && f.pre?.[q.h]?.[q.z]; if (pre) l.push(pre); return l.sort((a, b) => b[0] - a[0] || a[2] - b[2])[0] || null; }
   const slotOf = (f, sort) => { const n = f.ring[sort] = ((f.ring[sort] ?? -1) + 1) % TAPES, slot = `${sort}${n}`; for (const o of f.rides) if (o.rc === slot) delete o.rc; return slot; };
-  const api = {
+  const api = { table,
     async ticket(who = '', { z, k } = {}) { const h = Math.floor(clock() / 36e5); if (h !== hour) { hour = h; tickets.clear(); } if (more(tickets, who) > LIMITS.tickets) return null; return makeTicket(await word(), clock(), z === 'daily' ? z : typeof z === 'string' && boardFor(z, '', clock()) || '', typeof k === 'string' && k.length < 60 ? hashOf(k) : ''); },
     // Looks at one score as it came in. Answers { hold, row } and has written it down, or { later } when there is no time for it now. row: what goes on the board.
     async look(b, who = '') {
