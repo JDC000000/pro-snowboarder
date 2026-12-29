@@ -8,8 +8,8 @@ export const ACT = { hop: 0.58, land: 0.86, kick: 0.94, plant: 1.40, grab: 1.50,
 // The act's own clock: with the clothes in the air time runs slower for a moment, let in and let out softly. It never stands still.
 const SLOW = { at: ACT.rip + 0.10, long: 0.62, most: 0.58 }, LOST = SLOW.long * SLOW.most / 2, lostAt = (u) => { const x = clamp((u - SLOW.at) / SLOW.long); return LOST * (x - sin(TAU * x) / TAU); };
 export const warp = (u) => u - lostAt(u), unwarp = (w) => { if (w <= SLOW.at) return w; if (w >= SLOW.at + SLOW.long - LOST) return w + LOST; let a = w, b = w + LOST; for (let i = 0; i < 36; i++) { const m = (a + b) / 2; if (warp(m) < w) a = m; else b = m; } return (a + b) / 2; };
-export const TUBS = { go: ACT.cut, jump: 4.38, splash: 5.22, up: 6.02, wade: 7.40, lean: 7.95, pint: 8.10, cheers: 8.45, pop: 8.55, drink: 8.95, rise: 9.60, dance: 10.15 };
-export const BIKES = { go: ACT.cut, mount: 3.90, sat: 4.36, kick: 4.44, fire: 4.60, launch: 4.72, spin: 5.54, run: 6.62, lip: 0, land: 0, stop: 0, still: 0, stand: 0, dance: 0 }; // spin: the doughnuts begin, run: they are over and he goes for the ramp
+export const TUBS = { go: ACT.cut, jump: 4.38, splash: 5.22, up: 6.02, wade: 7.40, lean: 7.95, pint: 8.10, cheers: 8.45, pop: 8.55, drink: 8.95, rise: 9.60, dance: 10.15, duck: 10.40, under: 15.0 };
+export const BIKES = { go: ACT.cut, mount: 3.90, sat: 4.36, kick: 4.44, fire: 4.60, launch: 4.72, spin: 5.54, run: 6.40, lip: 0, land: 0, stop: 0, still: 0, stand: 0, dance: 0, bang: 0 }; // spin: the doughnuts begin, run: they are over and he goes for the ramp
 export const LINGER = 15.5; // how long the ride's own picture stays up after the line, before the score
 
 // ---- which ending: it is written on the tape as he crosses the line, so a replay, a film and a ghost sent to a friend all end the same. A tape from before that lets the zone and the ride decide ----
@@ -106,6 +106,11 @@ const FROM = [8.25, -3.4], REST = 0.05, BENCH = 0.40; // he dances on the bench 
 // EYE: from which side of the tub it is filmed; he ends across from there with his face to it. Every sixteen beats of the dance he goes in like a bomb once more: BOMB says at which beat what happens.
 export const EYE = 2.45, EYED = [sin(EYE), cos(EYE)], BOMB = { every: 16, crouch: 11.9, off: 12.6, in: 14.0, up: 14.9, on: 15.7 };
 export const bombAt = (b) => { const c = b % BOMB.every; return b < 0 ? null : c >= BOMB.in ? c - BOMB.in : b >= BOMB.every ? c + BOMB.every - BOMB.in : null; }; // beats since he last went in, once he has
+// Out of the water under him comes the biggest rubber duck in the province, and he rides it like a bull. duckAt: how far up it is, with a bounce; DUCK_UP: how high over the foot of the tub his boots stand on it
+export const duckAt = (w) => { const v = w - TUBS.duck; return v <= 0 ? 0 : (1 - Math.exp(-5.2 * v) * cos(v * 8.5)) * ss(TUBS.under + 0.7, TUBS.under, w); }, DUCK_UP = 1.50;
+// How it bucks: nose up, nose down, and round to the left and the right. The duck and the man on it are both turned by this
+export const buckAt = (w, b) => { const k = ss(TUBS.duck + 0.55, TUBS.duck + 1.0, w) * ss(TUBS.under + 0.1, TUBS.under - 0.3, w), s = sin(b * Math.PI); return { k, pitch: 0.05 * s + 0.36 * s * k, yaw: EYE - 1.08 + 0.10 * sin(b * Math.PI / 4) + 0.50 * k * sin(b * Math.PI / 2 + 0.6), lift: 0.20 * k * (1 - s * s) }; };
+const RIDE = (b, f, side) => { const s = sin(b * Math.PI), c = cos(b * Math.PI), a = b * TAU; return st({ pel: [0, 0, 0], pelR: [-0.10 - f * 0.35, 0, 0], spine: [-0.10 - f * 0.5, 0.12 * side, 0.05 * c], chest: [-0.12 - f * 0.5, 0.22 * side, 0.07 * c], neck: [0.05 + f * 0.4, 0.22 * side, 0], head: [-0.04 + f * 0.5, 0.52 * side, 0.08 * c], face: [1, 1, 0, 1], arms: both((e) => (e === side ? arm([e * 0.10, 1.27, 0.40], [e, -0.4, -0.3], [-e * 0.3, 0.2, 1], [0, -1, 0.2], 'grip', 0.08) : arm([e * (0.44 + 0.14 * cos(a)), 1.84, 0.02 + 0.14 * sin(a)], [e, -0.4, -0.2], [e * (0.4 + 0.4 * cos(a)), 1, 0.3 * sin(a)], [0, 0, 1], 'open', 0.30))), legs: both((e) => leg([e * (0.73 + 0.03 * s), 0.42 + 0.06 * c, 0.20 - 0.16 * s], e * 0.35, -0.15, [e, 0.9, 0.5])) }); };
 export function tubAct(w, beat, d0, pick) {
   const L = Math.hypot(...FROM), ux = -FROM[0] / L, uz = -FROM[1] / L, K = TUBS, off = 2.50, run = L - off, o = { x: 0, z: 0, up: 0, dir: [ux, uz], pitch: 0, roll: 0, seen: true, wet: 0, pose: null, under: 0, pint: null };
   const along = (s) => { o.x = FROM[0] + ux * s; o.z = FROM[1] + uz * s; };
@@ -116,6 +121,7 @@ export function tubAct(w, beat, d0, pick) {
   const c = max(0, beat - d0) % BOMB.every, N = BOMB; if (w > K.dance && c > N.crouch) { // hup, knees up, in, and up again
     const v = clamp((c - N.off) / (N.in - N.off)), sink = ss(N.in - 0.02, N.in + 0.5, c), rise = ss(N.up, N.up + 0.45, c), top = 0.02 + BENCH; p = blend(p, POSE.squash(), ss(N.crouch, N.off - 0.1, c)); p = blend(p, POSE.fly(), ss(N.off - 0.05, N.off + 0.25, c)); p = blend(p, POSE.ball(), ss(N.off + 0.30, N.off + 0.75, c)); p = blend(p, POSE.burst(), ss(N.in + 0.4, N.in + 0.8, c)); p = blend(p, danceAt(beat - d0, 'tub', pick.turn), ss(N.on - 0.3, N.on + 0.25, c));
     if (c > N.off) o.up = c < N.in ? mix(top, -0.10, v) + 4 * 0.95 * v * (1 - v) : mix(mix(-0.10, -1.55, sink), top, rise) + 0.14 * sin(Math.PI * clamp((c - N.up) / 0.8)); o.under = sink * (1 - rise); }
+  const dk = duckAt(w); if (dk > 0) { const k = clamp(dk); p = blend(p, POSE.burst(), ss(K.duck, K.duck + 0.10, w) * ss(K.duck + 0.75, K.duck + 0.45, w)); const B = buckAt(w, beat), g = B.k; p = blend(p, RIDE(beat, B.pitch, pick.side || 1), g); o.up += mix(DUCK_UP - 0.02 - BENCH, 0.61 - BENCH - 0.73 * (1 - cos(B.pitch)) + B.lift, g) * dk + 0.5 * g * (1 - g); o.x *= 1 - k; o.z *= 1 - k; const yaw = mix(EYE, B.yaw, g), at = g * (0.73 * sin(B.pitch) - 0.22); o.dir = [sin(yaw), cos(yaw)]; o.x += o.dir[0] * at; o.z += o.dir[1] * at; o.pitch = B.pitch * g; }
   o.pose = p; if (w > K.pint + 0.16) { const g = ss(K.rise - 0.05, K.rise + 0.18, w); o.pint = { hand: 1 - g }; } return o; // the glass is set down on the rim
 }
 
@@ -124,7 +130,7 @@ export function tubAct(w, beat, d0, pick) {
 const U0 = [-0.96, -0.28], U1 = [-0.30, -0.954], FOOT = [0.9, -2.6], RUN = 2.6, WAY1 = 2.9, OX = [0, 0], G = 9.0, V1 = 8.2, ACC = V1 * V1 / 2 / (RUN + RAMP.long), T1 = V1 / ACC, SLOPE = 0.1405 * -U0[1], LIPA = Math.atan(RAMP.tall * RAMP.curve / RAMP.long) + Math.atan(SLOPE), VH = V1 * cos(LIPA), VY = V1 * sin(LIPA), CLIMB = VY - SLOPE * VH, AIRT = (CLIMB + Math.sqrt(CLIMB * CLIMB + 2 * G * RAMP.tall)) / G, FAR = VH * AIRT, STOPS = 2.9, TS = 2 * STOPS / VH;
 const HANG = 0.52, AIR = AIRT + HANG, aloft = (a) => { const q = clamp(a / AIR); return a - HANG * (q - sin(TAU * q) / TAU); }; // up there time runs slower: HANG seconds are lost on the way, let in and let out softly
 const RUN0 = [FOOT[0] - U0[0] * RUN, FOOT[1] - U0[1] * RUN], PIV = [RUN0[0] + U0[0] * BIKE.front, RUN0[1] + U0[1] * BIKE.front], START = [PIV[0] - U1[0] * (WAY1 + BIKE.front), PIV[1] - U1[1] * (WAY1 + BIKE.front)], H0 = Math.atan2(U0[1], U0[0]), H1 = Math.atan2(U1[1], U1[0]), ROUND = H0 - H1 - TAU, HALF = -Math.PI, ONTO = 1.0; // ROUND: how far it turns in the doughnuts, HALF: in the last slide
-{ const B = BIKES; B.lip = B.run + T1; B.land = B.lip + AIR; B.stop = B.land + TS; B.still = B.stop + 0.02; B.stand = B.still + 0.06; B.dance = B.stand + 0.56; }
+{ const B = BIKES; B.lip = B.run + T1; B.land = B.lip + AIR; B.stop = B.land + TS; B.still = B.stop + 0.02; B.stand = B.still + 0.06; B.dance = B.stand + 0.56; B.bang = B.dance + 0.05; }
 export const YARD = { start: [0, 0], dir: U0, foot: [0, 0], home: [0, 0] };
 export const HOMEDIR = [cos(H0 + HALF), sin(H0 + HALF)];
 const LEAP = RUN + RAMP.long + FAR; const road = (s) => ({ x: OX[0] + RUN0[0] + U0[0] * s, z: OX[1] + RUN0[1] + U0[1] * s, dir: U0 }); // s metres from where the run at the ramp begins
