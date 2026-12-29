@@ -7,11 +7,11 @@ export function cleanNote(b, now) {
   return { at: new Date(now).toISOString().slice(0, 16), kind: kind || 'note', text, v: one(b.v, /^[\w.-]{1,16}$/), zone: one(b.zone, /^[a-z-]{1,24}$/), doing: one(b.doing, /^[a-z]{1,12}$/), screen: one(b.screen, /^\d{2,5}x\d{2,5}@\d(\.\d{1,2})?$/), browser: one(b.browser, /^(Chrome|Safari|Firefox|Edge|Samsung|Other) \d{0,3} (iPhone|iPad|Android|Mac|Windows|Linux|Other)$/), fps: num(b.fps, 999), picture: one(b.picture, /^[A-Za-z]{1,10}$/) };
 }
 // store: { read() -> { file, tag }, write(file, tag) -> true, or false when someone else was first }
-export function makeNotes(store, { clock = Date.now, log = console.log } = {}) {
+export function makeNotes(store, { clock = Date.now, log = console.log, tell = null } = {}) {
   let day = '', sent = 0, writes = 0, by = new Map(), last = Promise.resolve();
   return { async post(b, who = '') {
     const now = clock(), d = new Date(now).toISOString().slice(0, 10); if (d !== day) { day = d; sent = writes = 0; by.clear(); } const q = cleanNote(b, now); if (!q) return [400, { error: 'nothing in it' }]; if (by.size > 5000) by.clear(); by.set(who, (by.get(who) || 0) + 1); if (by.get(who) > LIMITS.sender || ++sent > LIMITS.day) return [429, { error: 'too many, try later' }];
     log(JSON.stringify({ washed: 'note', ...q })); // the log has it whatever happens to the file
-    const go = last.then(async () => { for (let k = 0; k < 5 && writes < LIMITS.writes; k++) { const { file, tag } = await store.read(); writes++; if (await store.write({ notes: [...(Array.isArray(file?.notes) ? file.notes : []), q].slice(-MOST) }, tag)) return; await new Promise((ok) => setTimeout(ok, 50 * 2 ** k * (0.5 + Math.random()))); } }).catch((e) => { console.error('notes', e?.name, e?.message); }); last = go; await go; return [200, { ok: true }];
+    const go = last.then(async () => { for (let k = 0; k < 5 && writes < LIMITS.writes; k++) { const { file, tag } = await store.read(); writes++; if (await store.write({ notes: [...(Array.isArray(file?.notes) ? file.notes : []), q].slice(-MOST) }, tag)) return; await new Promise((ok) => setTimeout(ok, 50 * 2 ** k * (0.5 + Math.random()))); } }).catch((e) => { console.error('notes', e?.name, e?.message); }); last = go; await Promise.all([go, tell?.(q)]); return [200, { ok: true }];
   } };
 }
