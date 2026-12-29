@@ -1,5 +1,6 @@
 // Who comes after you: the crew on their boards, and up in the backcountry the yeti, as plain sums. No three.js here, so the ride, the tests and the picture (crew.js, beasts.js) agree.
 // Like the avalanche, each hunt writes its own tape into the event that starts it: everything drawn later is read back from there.
+import { EXACT as Math } from './exact.js';
 import { hash01 } from './rng.js';
 import { c01, smooth, paceOf } from './slabpath.js';
 

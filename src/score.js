@@ -1,4 +1,5 @@
 // Style score. A held, tweaked grab and a clean ride-away count most; spin counts least.
+import { EXACT as Math } from './exact.js';
 import { CFG } from './config.js';
 const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const SPIN = { 0: 0.5, 180: 0.7, 360: 0.9, 540: 1, 720: 0.9, 900: 0.7, 1080: 0.75, 1260: 0.8, 1440: 0.9 };

@@ -286,9 +286,9 @@ const CSS = `
 @media (max-aspect-ratio:1/1){#hud .host{bottom:auto;top:34vh;--w:calc(150*var(--u));--h:calc(172*var(--u))}}
 .calm .cast b,.calm .guest b{animation:none}.calm .cast i,.calm .host p{transition:none}
 @media (prefers-reduced-motion:reduce){.cast b,.guest b{animation:none}.cast i,.host p{transition:none}}`;
-export function makeHost({ sound = null } = {}) {
+export function makeHost({ sound = null, lean = false, mute = false } = {}) { // lean: on a phone only the pictures in use. mute: no voice, the words are there to read
   const el = document.createElement('div'); el.className = 'host never'; el.innerHTML = '<div class="desk" aria-hidden="true"><div class="cast"><i class="G"><b></b></i><i class="H"><b></b></i></div></div><div class="guest" aria-hidden="true"><i><b></b></i></div><p role="status"></p>'; if (!document.getElementById('host-css')) { const s = document.createElement('style'); s.id = 'host-css'; s.textContent = CSS; document.head.append(s); }
-  for (const n of ['host', 'host-family', 'cohost', 'crew', 'crew-family']) new Image().src = `${base}${n}.webp`; sound?.loadVoice?.(`${base}voice-host.mp3`);
+  for (const n of lean ? ['host', 'cohost', 'crew'] : ['host', 'host-family', 'cohost', 'crew', 'crew-family']) new Image().src = `${base}${n}.webp`; if (!mute) sound?.loadVoice?.(`${base}voice-host.mp3`);
   let said = {}; try { said = JSON.parse(localStorage.getItem('video-part-said-3')) || {}; } catch { /* a first visit, or no storage */ }
   const talk = makeTalk({ said }), words = el.lastChild, still = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => still.matches || !!el.closest('.calm');
   const seat = (who, cls, n) => ({ who, box: el.querySelector(cls), pic: el.querySelector(`${cls} b`), n, shown: -1, face: 0, from: 0, till: 0, then: 0 }), C = { G: seat(3, '.cast .G', N), H: seat(11, '.cast .H', N), crew: seat(23, '.guest i', NC) };

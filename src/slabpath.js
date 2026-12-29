@@ -1,4 +1,5 @@
 // Where the avalanche is, as plain sums: no three.js, so the ride, the tests and the picture all agree.
+import { EXACT as Math } from './exact.js';
 import { hash01 } from './rng.js';
 
 export const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), smooth = (a, b, v) => { const t = c01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -7,7 +8,7 @@ export const END = 16, SLOW = 13, REST = 1380, SOFT = 70; // seconds it lives, w
 // ---- the front, as plain sums ----
 export function ran(a) { // metres run after a seconds: 0 to 19 m/s in 3 s, then up to 22, then it tires
   const go = (q) => (q <= 3 ? 19 * (q * q / 3 - q * q * q / 27) : 38 + 22 * (q - 3) - 6 * (1 - Math.exp((3 - q) / 2)));
-  if (a <= SLOW) return go(Math.max(0, a)); const u = Math.min(1, (a - SLOW) / (END - SLOW)); return go(SLOW) + 22 * (1 - (1 - u) ** 3);
+  if (a <= SLOW) return go(Math.max(0, a)); const u = Math.min(1, (a - SLOW) / (END - SLOW)); return go(SLOW) + 22 * (1 - Math.pow((1 - u), 3));
 }
 export function slabEvent(rec, t = Infinity) { const E = rec?.events; if (!E) return null; for (let i = E.length - 1; i >= 0; i--) if (E[i].type === 'slab' && E[i].data) return E[i].t <= t ? E[i] : null; return null; }
 // A slide that hunted a rider carries its own tape in the event: where the front was every twentieth of a second. Without one (tests, the menu) the old even run is used.

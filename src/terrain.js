@@ -2,6 +2,7 @@
 // Downhill is +z, up is +y. Seen by the rider looking downhill, +x is on the left. A heading is radians from straight down, + to the left.
 // Every mountain is one long flowing line: legs that run straight on a heading, joined by wide banked turns. The hill is tilted to the line,
 // so the way down is the way the line goes, and every feature is laid along it.
+import { EXACT as Math } from './exact.js';
 import { mulberry32, makeNoise, hashText } from './rng.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -208,13 +209,13 @@ function along(p, x, z, s0) {
 }
 function straight(f, x, z) { const X = x - (f.lipX ?? f.x), Z = z - f.z; C.u = X * f.sin + Z * f.cos; C.w = X * f.cos - Z * f.sin; return C; }
 const EDGE = 1; // the ramp runs on a metre past the mark, so on a three metre net the edge is never lost between two points
-const ramp = (f, u) => (u <= -f.run ? 0 : u <= EDGE ? f.rise * ((u + f.run) / f.run) ** 2 : f.rise * (1 - clamp((u - EDGE) / 3, 0, 1)));
+const ramp = (f, u) => (u <= -f.run ? 0 : u <= EDGE ? f.rise * Math.pow(((u + f.run) / f.run), 2) : f.rise * (1 - clamp((u - EDGE) / 3, 0, 1)));
 const fell = (u, deep, far, end) => -deep * smooth(0, far, u) * (1 - smooth(far, end, u)); // the snow falls away into a steeper landing
 function add(f, u, w, x, z) { // height a feature adds
   const a = Math.abs(w), W = f.wide, side = 1 - smooth(W * 0.6, W * 1.3, a), soft = 1 - smooth(W * 0.6, W * 1.3 + 9, a);
   if (f.sheer && f.kind !== 'slabs') { const e = u - smooth(3, 10, a) * (1.5 * Math.sin(w * 0.37 + f.z) + 0.9 * Math.sin(w * 0.93 + f.z * 2)) * (f.ragged ?? 1), k = (1 - smooth(f.band * 0.72, f.band * 1.3, Math.abs(w - (f.lay || 0)))) * (1 - 0.30 * smooth(5, 14, a) * (0.5 + 0.5 * Math.sin(w * 0.23 + f.z))); let c = 0; for (let i = 0; i < f.steps; i++) { const s = EDGE + 0.4 + i * (f.tread + smooth(5, 12, a) * 1.6 * Math.sin(w * 0.5 + i * 2.4)); c += smooth(s, s + 2.1, e); } // broken into steps, wandering off the line, as beds of rock do
-    const lip = f.curl ? side * f.rise * (u <= -f.run ? 0 : u <= EDGE ? ((u + f.run) / f.run) ** 2.4 / (1 + 0.1) : 1 - clamp((u - EDGE) / 1.6, 0, 1)) + (f.curl === 2 ? 0 : f.rise * 0.8 * k * (1 - side) * (u <= -f.run ? 0 : u <= EDGE ? ((u + f.run) / f.run) ** 2.4 : 1 - clamp((u - EDGE) / 1.6, 0, 1))) : side * ramp(f, u);
-    const hills = f.domes ? f.domes * smooth(-34, 6, u) * (1 - smooth(20, 64, u)) * Math.sqrt(Math.max(0, 1 - ((a - 21) / 15) ** 2)) : 0; // two round hills, and the way down between them
+    const lip = f.curl ? side * f.rise * (u <= -f.run ? 0 : u <= EDGE ? Math.pow(((u + f.run) / f.run), 2.4) / (1 + 0.1) : 1 - clamp((u - EDGE) / 1.6, 0, 1)) + (f.curl === 2 ? 0 : f.rise * 0.8 * k * (1 - side) * (u <= -f.run ? 0 : u <= EDGE ? Math.pow(((u + f.run) / f.run), 2.4) : 1 - clamp((u - EDGE) / 1.6, 0, 1))) : side * ramp(f, u);
+    const hills = f.domes ? f.domes * smooth(-34, 6, u) * (1 - smooth(20, 64, u)) * Math.sqrt(Math.max(0, 1 - Math.pow(((a - 21) / 15), 2))) : 0; // two round hills, and the way down between them
     let deep = 0; if (f.fat) { // walls of blown snow either side of the run-in, then a field of fat pillows down both sides of the landing and a few under the flight
       deep = f.fat * smooth(-46, -7, u) * (1 - smooth(-1.5, 2.5, u + 1.5 * Math.sin(w * 0.3))) * smooth(12, 19 + 2 * Math.sin(u * 0.17), a) * (1 - smooth(27, 44, a)); let top = 0;
       for (let i = 0; i < 9; i++) for (let j = -4; j <= 4; j++) { const mid = Math.abs(j) < 2, q = Math.sin(i * 12.9898 + j * 78.233 + 3) * 43758.5453, r1 = q - Math.floor(q), r2 = (r1 * 57.31) % 1; if (mid && (i > 2 || j === 0) || r1 < 0.16) continue; const pu = 11 + i * 8.6 + 4 * r2, pw = j * 7.4 + 4 * (r1 - 0.5) + (i % 2 ? 3.2 : 0), R = (mid ? 3.2 : 3.7) + 2.3 * r2, e = Math.hypot((u - pu) / R, (w - pw) / (R * (0.95 + 0.4 * r1))); if (e < 1.15) top = Math.max(top, (mid ? 1.2 : 1.8 + 2.1 * r1) * (e < 1 ? Math.pow(1 - e * e * 0.98, 0.42) : 0) * (1 - 0.6 * smooth(60, 92, u))); }
@@ -224,18 +225,18 @@ function add(f, u, w, x, z) { // height a feature adds
   switch (f.kind) {
     case 'table': case 'booter': { const s = f.crisp ? 1 - smooth(W * 0.88, W * 1.22, a) : 1 - smooth(W * 0.62, W * 1.35, a); if (u <= EDGE) return s * ramp(f, u); const D = f.rise * 0.9; if (u <= f.gap) return s * D; const low = D - f.long * f.steep, v = u - f.gap; return (v <= f.long ? D - v * f.steep : low * (1 - smooth(0, 70, v - f.long))) * (1 - smooth(W * (f.crisp ? 0.88 : 0.62), W * (f.crisp ? 1.22 : 1.35) + 9 * smooth(0, 24, v), a)); }
     case 'hip': { const s = u + w * 0.6 * f.lean; return side * ramp(f, s) + down(s, 5, 44, 112); } // the take-off runs across, so the landing faces the side
-    case 'spine': { const d = u + w * 0.55 * f.lean, up = d <= 0 ? ((d + f.run) / f.run) ** 1.35 : (1 - d / (f.run * 0.8)) ** 1.35; return d < -f.run || d > f.run * 0.8 ? soft * fell(d, 3.6, 50, 110) : side * f.rise * (up || 0) + soft * fell(d, 3.6, 50, 110); } // a rib of snow lying across the way: up one side, down the other
-    case 'windlip': { const d = u + 1.8 * Math.sin(w * 0.22 + f.z); return side * f.rise * (d <= -f.run ? 0 : d <= EDGE ? ((d + f.run) / f.run) ** 2.6 : 1 - clamp((d - EDGE) / 4, 0, 1)) + down(d, 6, 56, 125); } // long, wandering, and steep only at the very end
+    case 'spine': { const d = u + w * 0.55 * f.lean, up = d <= 0 ? Math.pow(((d + f.run) / f.run), 1.35) : Math.pow((1 - d / (f.run * 0.8)), 1.35); return d < -f.run || d > f.run * 0.8 ? soft * fell(d, 3.6, 50, 110) : side * f.rise * (up || 0) + soft * fell(d, 3.6, 50, 110); } // a rib of snow lying across the way: up one side, down the other
+    case 'windlip': { const d = u + 1.8 * Math.sin(w * 0.22 + f.z); return side * f.rise * (d <= -f.run ? 0 : d <= EDGE ? Math.pow(((d + f.run) / f.run), 2.6) : 1 - clamp((d - EDGE) / 4, 0, 1)) + down(d, 6, 56, 125); } // long, wandering, and steep only at the very end
     case 'stepup': return side * (ramp(f, u) - 1.1 * smooth(2, 5, u) * (1 - smooth(8, 12, u))) + soft * (2.2 * smooth(9, 15, u) * (1 - smooth(17, 62, u))) + (f.fall ? soft * fell(u - 16, f.fall, f.land ?? 80, f.ease ?? 165) : 0);
     case 'stepdown': return side * ramp(f, u) + soft * (-4.6 * smooth(1, 5, u) * (1 - smooth(40, 118, u)) - 2.5 * smooth(6, 40, u) * (1 - smooth(40, 118, u))) + (f.fall ? soft * fell(u - 5, f.fall, f.land ?? 80, f.ease ?? 165) : 0);
     case 'roadgap': case 'catdrop': { const deep = f.road, m = f.pitch, hold = 1 - smooth(62, 96, a), cut = u < 3 ? 0 : u < 12 ? -deep + (m - 0.05) * (u - 3) : (-deep + (m - 0.05) * 9) * (1 - smooth(12, 20, u)), below = down(u - 14, 4, 40, 104); return side * ramp(f, u) + hold * cut + (u > 14 ? below : 0); } // a level road cut into the hill
     case 'cliff': case 'waterfall': return side * ramp(f, u) + soft * fell(u, f.kind === 'cliff' ? 5.5 : 7, 62, 140) - side * 1.6 * smooth(1, 4, u) * (1 - smooth(4, 60, u));
-    case 'roof': { const s = 1 - smooth(W - 0.5, W + 2.5, a), up = u < -f.run ? 0 : ((u + f.run) / f.run) ** 1.5; return (u <= EDGE ? s * f.rise * 1.14 * up : s * f.rise * 1.14 * (1 - clamp((u - EDGE) / 2.6, 0, 1))) + soft * fell(u, 4, 40, 100); } // snow drifted up the back of a house, and off the eaves
+    case 'roof': { const s = 1 - smooth(W - 0.5, W + 2.5, a), up = u < -f.run ? 0 : Math.pow(((u + f.run) / f.run), 1.5); return (u <= EDGE ? s * f.rise * 1.14 * up : s * f.rise * 1.14 * (1 - clamp((u - EDGE) / 2.6, 0, 1))) + soft * fell(u, 4, 40, 100); } // snow drifted up the back of a house, and off the eaves
     case 'pillows': { let s = 0; for (let i = 0; i < f.n; i++) s = Math.max(s, f.rise * (1 - smooth(0.25, 1, Math.hypot((w - (i % 2 ? 2.5 : -2.5)) / W, (u - i * 13) / 6.5)))); for (let i = 0; i < f.n; i++) for (const e of [-1, 1]) s = Math.max(s, f.rise * 1.15 * (1 - smooth(0.25, 1, Math.hypot((w - e * (13 + i % 3)) / 5.5, (u - i * 11 - 5) / 5.5)))); return s; }
     case 'rollers': { const L = f.n * f.step; return u < 0 || u > L ? 0 : side * f.rise * (0.5 - 0.5 * Math.cos(u / f.step * 2 * Math.PI)); }
-    case 'pipe': { const L = f.len, on = smooth(-14, 14, u) * (1 - smooth(L - 14, L + 16, u)); if (on <= 0) return 0; const wall = a < 4 ? 0 : a < W ? ((a - 4) / (W - 4)) ** 2 : 1 - 0.18 * smooth(W, W + 6, a); return on * (f.rise * wall * (1 - smooth(W + 5, W + 32, a)) - 1.4 * (1 - smooth(W - 5, W + 1, a)) + (f.groomed ? 0 : 0.9 * Math.sin(u * 0.13 + (w > 0 ? 0 : 2)) * smooth(W - 6, W, a) * (1 - smooth(W, W + 16, a)))); }
+    case 'pipe': { const L = f.len, on = smooth(-14, 14, u) * (1 - smooth(L - 14, L + 16, u)); if (on <= 0) return 0; const wall = a < 4 ? 0 : a < W ? Math.pow(((a - 4) / (W - 4)), 2) : 1 - 0.18 * smooth(W, W + 6, a); return on * (f.rise * wall * (1 - smooth(W + 5, W + 32, a)) - 1.4 * (1 - smooth(W - 5, W + 1, a)) + (f.groomed ? 0 : 0.9 * Math.sin(u * 0.13 + (w > 0 ? 0 : 2)) * smooth(W - 6, W, a) * (1 - smooth(W, W + 16, a)))); }
     case 'bowl': { const L = f.len, r = 1 - smooth(W * 0.35, W * 1.15, a); return r * (-f.rise * smooth(0, L * 0.42, u) * (1 - smooth(L * 0.5, L * 1.25, u))) + 1.1 * (1 - smooth(W * 0.8, W * 1.1, a)) * smooth(-14, 0, u) * (1 - smooth(0, 4, u)); }
-    case 'windlip side': case 'sidehit': { const v = w * f.sideOf - 11, on = smooth(-f.run, -f.run * 0.4, u) * (1 - smooth(f.run * 0.5, f.run, u)); return v <= 0 ? 0 : on * f.rise * (v < 11 ? (v / 11) ** 2 : 1 - smooth(11, 30, v)); } // a wall along the side to go up and come back off
+    case 'windlip side': case 'sidehit': { const v = w * f.sideOf - 11, on = smooth(-f.run, -f.run * 0.4, u) * (1 - smooth(f.run * 0.5, f.run, u)); return v <= 0 ? 0 : on * f.rise * (v < 11 ? Math.pow((v / 11), 2) : 1 - smooth(11, 30, v)); } // a wall along the side to go up and come back off
     case 'creek': { const s = u - 1.5, ditch = -f.deep * smooth(0, 3, s) * (1 - smooth(f.gap - 3, f.gap + 11, s)) * (1 - smooth(60, 95, a)); return ditch + side * ramp(f, u); }
     case 'crevasse': return (1 - smooth(8, 15, a)) * ramp(f, u) - (1 - smooth(13, 26, a)) * 4.2 * smooth(1, 7, u) * (1 - smooth(34, 104, u)); // straight on, the far side lies lower: the kicker throws even a slow rider across
     case 'roll': return side * ramp(f, u) + down(u, 9.5, 40, 128); // nothing to see from above but the edge of the world
@@ -288,7 +289,7 @@ export function makeTerrain(seed = 1, mountain = HILLS[firstHill()]) {
     row(j, (k, x) => { const dx = x - hx, d = Math.abs(dx), q = dx * Math.cos(th) * out; let y = B[k], m = 0;
       for (const f of here) m = Math.max(m, (1 - smooth(14, 32, Math.abs(x - ways[f.way].x(z)))) * smooth(f.z - f.run - 48, f.z - f.run, z) * (1 - smooth(f.z + (f.gap || 0) + 26, f.z + (f.gap || 0) + 70, z))); if (m) y += (mid - y) * m * calm; // take-offs and landings are smoother than the ground round them
       y += fall(z + dx * tilt * (1 - smooth(46, 120, d))); // the hill leans the way the line goes
-      if (bank > 0 && q > 4) y += bank * (q < 19 ? 4.4 * ((q - 4) / 15) ** 2 : 4.4 * (1 - smooth(19, 52, q))); // and stands up on the outside of every turn
+      if (bank > 0 && q > 4) y += bank * (q < 19 ? 4.4 * Math.pow(((q - 4) / 15), 2) : 4.4 * (1 - smooth(19, 52, q))); // and stands up on the outside of every turn
       for (const f of forks) if (z > f.z0 && z < f.z1) { const g = f.path.x(z) - hx, u = Math.abs(g) > 16 ? 1 - Math.abs(dx / g - 0.5) * 2 : 0; if (u > 0) y += 3.4 * smooth(0.15, 0.95, u) * smooth(16, 32, Math.abs(g)); } // a back of snow between the two ways
       if (rock) { const c = rock(x, z); y += c; if (c > 3) stony[k] = 1; }
       h[k] = y; }); }
@@ -370,7 +371,7 @@ function layRails(jibs, ways, h, y0, nx, nz, x0, cell) {
   const wide = { rail: 0.1, box: 0.5, log: 0.42, wall: 0.34 }, cut = {}, out = jibs.map((j) => { const p = ways[j.way], th = p.head(j.z + j.len / 2), s = Math.sin(th), c = Math.cos(th), ax = p.x(j.z) + j.off * c, az = j.z - j.off * s, P = (u) => [ax + s * u, az + c * u], y = (u) => y0(...P(u)), a = y(0), b = y(j.len);
     const n = j.shape === 'kink' ? (j.len > 16 ? [0, 0.36, 0.64, 1] : [0, 0.5, 1]) : [0, 1], full = Math.min(0.75, j.len * 0.085), more = j.shape === 'flat' ? [0, full] : j.shape === 'kink' ? (n.length > 3 ? [0, 0.02, full, full] : [0, 0.02, full]) : [0, 0], F = n.map((u) => 0.4 + (j.len - 0.4) * u), H = n.map((u, i) => a + (b - a) * u + j.high + more[i]); let lift = 0; // ground that bulges under the middle pushes the whole thing up
     for (let i = 1; i < n.length; i++) for (let u = 0; u <= 1; u += 0.1) lift = Math.max(lift, 0.3 - (H[i - 1] + (H[i] - H[i - 1]) * u - y(F[i - 1] + (F[i] - F[i - 1]) * u))); return { j, s, c, ax, az, up: j.high + lift - 0.3, r: { id: `${j.type}-${cut[j.type] = (cut[j.type] || 0) + 1}`, type: j.type, shape: j.shape, pts: F.map((u, i) => { const [x, z] = P(u); return [x, H[i] + lift, z]; }), wide: wide[j.type], high: j.high + lift, hero: !!j.hero, way: j.way, yaw: th, scene: j.scene ?? -1 } }; });
-  for (const { s, c, ax, az, up, r } of out) if (up > 0 && r.type !== 'wall') for (let q = Math.max(0, Math.floor((az - 16) / cell)); q < Math.min(nz, (az + 9) / cell); q++) for (let i = Math.max(0, Math.floor((ax - 14 - x0) / cell)); i < Math.min(nx, (ax + 14 - x0) / cell); i++) { const X = x0 + i * cell - ax, Z = q * cell - az, u = X * s + Z * c, w = Math.abs(X * c - Z * s); if (u < -9 || u > 1.6 || w > 5) continue; h[q * nx + i] += up * Math.min(1, ((u + 9) / 8.4) ** 2) * (1 - smooth(2.4, 5, w)); }
+  for (const { s, c, ax, az, up, r } of out) if (up > 0 && r.type !== 'wall') for (let q = Math.max(0, Math.floor((az - 16) / cell)); q < Math.min(nz, (az + 9) / cell); q++) for (let i = Math.max(0, Math.floor((ax - 14 - x0) / cell)); i < Math.min(nx, (ax + 14 - x0) / cell); i++) { const X = x0 + i * cell - ax, Z = q * cell - az, u = X * s + Z * c, w = Math.abs(X * c - Z * s); if (u < -9 || u > 1.6 || w > 5) continue; h[q * nx + i] += up * Math.min(1, Math.pow(((u + 9) / 8.4), 2)) * (1 - smooth(2.4, 5, w)); }
   return out.map((q) => q.r);
 }
 // Trees by zone: thick where the forest is, a few on the open slopes, none on a glacier or a road.
@@ -421,7 +422,7 @@ const SHAPES = {
       const hx = lineX(z), d = way(x, z), top = smooth(28, 100, z), low = 1 - smooth(760, 1160, z), near = 0.50 + 0.50 * smooth(8, 34, d);
       const p = (x - hx + off(z) + 34 * (N.noise(x / 120 + 3, z / 230) - 0.5) * smooth(10, 90, d) + 15 * (N.noise(x / 50 + 8, z / 95) - 0.5) * smooth(10, 50, d)) / W, id = Math.round(p), c = crest(p);
       const fade = smooth(0, 0.35, c), big = (17 + fade * 15 * (N.noise(id * 3.7 + 0.5, z / 150 + 2) - 0.42)) * top * low * near, flank = 4 * c * (1 - c);
-      const fork = 6.5 * crest(p * 1.9 + 0.7 * N.noise(x / 60 + 40, z / 110) + 0.2) ** 2 * smooth(0.45, 0.7, N.noise(x / 75 + 60, z / 130)) * (1 - c * 0.6) * top * low * near; // smaller ribs that split off the big ones
+      const fork = 6.5 * Math.pow(crest(p * 1.9 + 0.7 * N.noise(x / 60 + 40, z / 110) + 0.2), 2) * smooth(0.45, 0.7, N.noise(x / 75 + 60, z / 130)) * (1 - c * 0.6) * top * low * near; // smaller ribs that split off the big ones
       const flute = crest(x / 11.5 + 0.9 * N.noise(x / 30, z / 60 + 8) + id * 0.37);
       const broad = 46 * (N.ridged(x / 330 + seed, z / 460, 4) - 0.42) * smooth(20, 120, d) * (0.25 + 0.75 * (1 - smooth(850, 1300, z))) * top;
       const wall = Math.max(0, Math.abs(x) - 175 - 40 * N.noise(z / 80, x > 0 ? 3 : 60));
@@ -433,14 +434,14 @@ const SHAPES = {
   couloir(t, N, seed, lineX, way) { // a black amphitheatre: buttresses that run down with the way, hollows between them, and the line in the lowest one
     return (x, z) => { const d = way(x, z), top = smooth(14, 90, z), low = 1 - smooth(1010, 1290, z), hx = lineX(z), side = x > hx ? 0.52 : 1.15, q = (x + 26 * (N.noise(x / 190 + 5, z / 240 + 3) - 0.5) + 18 * (N.noise(x / 60, z / 110 + 30) - 0.5)) / 66 + 0.2, k = crest(q), id = Math.round(q);
       const rib = 62 * Math.pow(k, 1.6) * (0.4 + 0.9 * N.noise(id * 5.3 + 0.5, z / 170 + 9)) + 16 * Math.pow(4 * k * (1 - k), 0.7) * Math.pow(crest((x * (q > id ? 1 : -1) + 0.6 * z) / 23 + N.noise(x / 40, z / 55 + 12)), 1.5) - 10;
-      const flute = 2.6 * crest(x / 10 + 0.9 * N.noise(x / 28, z / 55 + 8)) ** 2 * smooth(10, 30, d) * smooth(0.2, 0.6, k), wall = Math.max(0, Math.abs(x) - 178 - 34 * N.noise(z / 75, x > 0 ? 3 : 60));
+      const flute = 2.6 * Math.pow(crest(x / 10 + 0.9 * N.noise(x / 28, z / 55 + 8)), 2) * smooth(10, 30, d) * smooth(0.2, 0.6, k), wall = Math.max(0, Math.abs(x) - 178 - 34 * N.noise(z / 75, x > 0 ? 3 : 60));
       return top * low * (side * rib * smooth(20, 66, d) + flute) + 2.2 * (N.noise(x / 34, z / 46) - 0.5) * smooth(4, 18, d) * top * low + wall * wall * 0.006 * (1 - 0.9 * smooth(1000, 1340, z)); };
   },
   park(t, N, seed, lineX) { // a groomed trough between soft banks
     return (x, z) => { x -= lineX(z); const a = Math.abs(x) - 46 - 8 * N.noise(z / 90, x > 0 ? 3 : 40), out = Math.max(0, a), end = 1 - 0.8 * smooth(1250, 1420, z); return end * (Math.min(out * out * 0.012, out * (x > 0 ? 0.16 : 0.34)) + 16 * (N.fbm(x / 130 + seed, z / 170, 4) - 0.45) * smooth(4, 60, a)) + 0.9 * (N.noise(x / 60, z / 120) - 0.5) * smooth(0, 60, z); };
   },
   trees(t, N, seed, lineX, way) { // rolling ground that funnels gently to the line, soft lumps under the old trees
-    return (x, z) => { const d = way(x, z), on = smooth(20, 80, z) * (1 - smooth(1270, 1430, z)), off = smooth(7, 34, d); return on * (26 * (N.fbm(x / 170 + seed, z / 230, 4) - 0.48) * (0.3 + 0.7 * off) + 2.2 * (N.fbm(x / 22, z / 24, 2) - 0.45) * off + 1.1 * (N.noise(x / 16, z / 19 + 5) - 0.5) * (1 - off * 0.5) + 0.00045 * Math.min(d, 110) ** 2) + Math.max(0, Math.abs(x) - 200) ** 2 * 0.006 * on; };
+    return (x, z) => { const d = way(x, z), on = smooth(20, 80, z) * (1 - smooth(1270, 1430, z)), off = smooth(7, 34, d); return on * (26 * (N.fbm(x / 170 + seed, z / 230, 4) - 0.48) * (0.3 + 0.7 * off) + 2.2 * (N.fbm(x / 22, z / 24, 2) - 0.45) * off + 1.1 * (N.noise(x / 16, z / 19 + 5) - 0.5) * (1 - off * 0.5) + 0.00045 * Math.pow(Math.min(d, 110), 2)) + Math.pow(Math.max(0, Math.abs(x) - 200), 2) * 0.006 * on; };
   },
 };
 

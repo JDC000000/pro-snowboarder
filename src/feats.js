@@ -2,17 +2,17 @@
 // Models come from tools/things_build.py, surfaces are scans. Everything that moves is a function of the ride time and the recording.
 import * as THREE from 'three';
 import { AIR_GLSL, LOOK, SUN, outdoors } from './shade.js';
-import { hash01, mulberry32 } from './rng.js'; import { PAY } from './beers.js';
+import { hash01, mulberry32 } from './rng.js'; import { PAY } from './beers.js'; import { address, bytes, isLean, picture } from './files.js';
 
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
-const at = (f) => new URL(globalThis.VP_FILES?.[f] || `assets/${f}`, document.baseURI);
+const at = (f) => new URL(address(f), document.baseURI);
 const place = (x = 0, y = 0, z = 0, yaw = 0, s = 1, pitch = 0, roll = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), typeof s === 'number' ? V(s, s, s) : V(...s));
 
 // ---- what is loaded once ----
 let STUFF = null; const LAYERS = 5, SIDE = 512;
 export const loadFeats = (renderer) => (STUFF ||= load(renderer).catch((e) => { STUFF = null; throw e; }));
 async function strip(file, srgb, mean) { // a tall picture into a stack of tiles
-  const m = new Image(); m.src = at(file).href; await m.decode(); const c = document.createElement('canvas'); c.width = SIDE; c.height = SIDE * LAYERS; const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, SIDE, SIDE * LAYERS).data;
+  const m = (await picture(file)).image, c = document.createElement('canvas'); c.width = SIDE; c.height = SIDE * LAYERS; const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, SIDE, SIDE * LAYERS).data;
   if (mean) for (let l = 0; l < LAYERS; l++) { let r = 0, q = 0, b = 0, n = 0; for (let i = l * SIDE * SIDE * 4; i < (l + 1) * SIDE * SIDE * 4; i += 28) { r += (d[i] / 255) ** 2.2; q += (d[i + 1] / 255) ** 2.2; b += (d[i + 2] / 255) ** 2.2; n++; } mean.push(V(r / n, q / n, b / n)); }
   const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer.slice(0)), SIDE, SIDE, LAYERS); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
@@ -24,7 +24,7 @@ function noise3() { // soft lumps in a cube that repeats: r broad, g finer
 }
 async function load(renderer) {
   const mean = [], face = async (name, file, desc) => { const f = new FontFace(name, `url(${at(file).href})`, desc); await f.load(); document.fonts.add(f); };
-  const [buf, col, nor] = await Promise.all([fetch(at('things.bin')).then((r) => { if (!r.ok) throw new Error('things.bin did not load'); return r.arrayBuffer(); }), strip('things_c.webp', true, mean), strip('things_n.webp', false), face('Things Trail', 'national-park-latin.woff2', { weight: '400 800' }).catch(() => 0), face('Things Brush', 'permanent-marker-latin.woff2').catch(() => 0), face('Things Script', 'shrikhand-latin.woff2').catch(() => 0)]);
+  const [buf, col, nor] = await Promise.all([bytes('things.bin'), strip('things_c.webp', true, mean), strip('things_n.webp', false), face('Things Trail', 'national-park-latin.woff2', { weight: '400 800' }).catch(() => 0), face('Things Brush', 'permanent-marker-latin.woff2').catch(() => 0), face('Things Script', 'shrikhand-latin.woff2').catch(() => 0)]);
   const n = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), parts = {}; for (const k in head) { const [count, tris, wide, off, ...box] = head[k], o = 4 + n + off, end = o + count * 32; parts[k] = { count, box, pos: new Uint16Array(buf, o, count * 16), nor: new Int8Array(buf, o, count * 32), byte: new Uint8Array(buf, o, count * 32), index: wide ? new Uint32Array(buf, end, tris * 3) : new Uint16Array(buf, end, tris * 3) }; }
   return { parts, col, nor, mean, puff: noise3(), art: [null, null] };
 }
@@ -32,7 +32,7 @@ async function load(renderer) {
 // ---- printed matter, drawn here: labels, a banner painted by hand, flags. None of it is anybody's brand ----
 const PINK = '#ff2f7e', ORANGE = '#ff8a1f', INK = '#1b1022', CREAM = '#fff3df', TEAL = '#0f8f94', PURPLE = '#5b2a86', GOLD = '#c99a3b';
 function drawArt(family) {
-  const c = document.createElement('canvas'); c.width = c.height = 2048; const g = c.getContext('2d'), r = mulberry32(21); g.fillStyle = CREAM; g.fillRect(0, 0, 2048, 2048); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const c = document.createElement('canvas'); c.width = c.height = isLean() ? 1024 : 2048; const g = c.getContext('2d'), r = mulberry32(21); g.scale(c.width / 2048, c.width / 2048); g.fillStyle = CREAM; g.fillRect(0, 0, 2048, 2048); g.textAlign = 'center'; g.textBaseline = 'middle';
   const area = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); }, say = (t, x, y, size, font, fill, most) => { g.font = `${size}px ${font}`; g.fillStyle = fill; g.fillText(t, x, y, most); }, S = "'Things Script'", T = "'Things Trail'", B = "'Things Brush'";
   const peaks = (x, y, w, h, fill, snow) => { const p = [[0, 1], [0.18, 0.42], [0.27, 0.58], [0.46, 0.04], [0.60, 0.46], [0.72, 0.28], [1, 1]]; g.fillStyle = fill; g.beginPath(); p.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * w, y + b * h)); g.fill(); g.fillStyle = snow; g.beginPath(); for (const [a, b] of [[0.46, 0.04], [0.53, 0.26], [0.49, 0.22], [0.455, 0.32], [0.42, 0.22], [0.375, 0.28]]) g.lineTo(x + a * w, y + b * h); g.fill(); g.beginPath(); for (const [a, b] of [[0.72, 0.28], [0.785, 0.44], [0.74, 0.40], [0.70, 0.47], [0.665, 0.37]]) g.lineTo(x + a * w, y + b * h); g.fill(); };
   const sunset = (w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, PURPLE); q.addColorStop(0.45, PINK); q.addColorStop(0.8, ORANGE); q.addColorStop(1, '#ffc24d'); g.fillStyle = q; g.fillRect(0, 0, w, h); };
@@ -240,11 +240,11 @@ const signColour = (kind) => ({ blue: 0x1c5f9c, black: 0x1b1c20, double: 0x1b1c2
 export function sideOf(n, terrain) { const w = clamp((n.wide || 6) * 0.6 + 2, 4, 11); return n.side || (terrain.lineX && terrain.lineX(n.z) > n.x ? -1 : 1) * w; } // the sign stands on the side away from the line
 
 export function makeFeats(scene, terrain, kit, people = null, { family = false, sunAt = null } = {}) {
-  const group = new THREE.Group(), live = [], bin = [], ground = (x, z) => terrain.height(x, z), seen = new THREE.Vector3(); let gone = false, glory = null, taken = null, A = null; const when = new Map(), tmp = V(); let read = null, readN = -1; /* when: at what second each was taken */ scene.add(group);
+  const group = new THREE.Group(), live = [], bin = [], cast = [], ground = (x, z) => terrain.height(x, z), seen = new THREE.Vector3(); let gone = false, glory = null, taken = null, A = null; const when = new Map(), tmp = V(); let read = null, readN = -1; /* when: at what second each was taken */ scene.add(group);
   const keep = (m) => { bin.push(m); return m; }, hang = (root, geo, mat, o = {}) => { const m = keep(new THREE.Mesh(geo, mat)); Object.assign(m, o); root.add(m); return m; };
   const spot = (q, up = null) => { const c = Math.cos(q.yaw || 0), s = Math.sin(q.yaw || 0), Y = up ? Math.max(...up.map(([x, z]) => ground(q.x + x * c + z * s, q.z - x * s + z * c))) + 0.02 : q.y ?? ground(q.x, q.z), g = new THREE.Group(); g.position.set(q.x, Y, q.z); g.rotation.y = q.yaw || 0; group.add(g); g.updateMatrixWorld(true); return { root: g, sun: sunAt ? sunAt(q.x, q.z) : 1, low: (x, z) => ground(q.x + x * c + z * s, q.z - x * s + z * c) - Y }; };
   const mat = (sun, o) => { const m = solid(A, { tArt: { value: A.art[+family] }, ...o }); m.userData.U.uSunK.value = sun; return m; };
-  const stand = (root, who, at, pose, t0) => { try { const p = people?.makePerson?.(who, { family }); if (!p) return null; p.root.position.set(at.x, at.y, at.z); p.root.rotation.y = at.yaw || 0; root.add(p.root); let w = null; live.push((t, hero, eye) => { w ??= p.root.getWorldPosition(new THREE.Vector3()); const d = eye ? w.distanceTo(eye) : 0; p.root.visible = d < 170; if (!p.root.visible) return; p.light?.(d > 26); p.pose(pose, t + t0, 1); }); return p; } catch (e) { console.warn('people', e); return null; } };
+  const stand = (root, who, at, pose, t0) => { try { const p = people?.makePerson?.(who, { family }); if (!p) return null; cast.push(p); p.root.position.set(at.x, at.y, at.z); p.root.rotation.y = at.yaw || 0; root.add(p.root); let w = null; live.push((t, hero, eye) => { w ??= p.root.getWorldPosition(new THREE.Vector3()); const d = eye ? w.distanceTo(eye) : 0; p.root.visible = d < 170; if (!p.root.visible) return; p.light?.(d > 26); p.pose(pose, t + t0, 1); }); return p; } catch (e) { console.warn('people', e); return null; } };
 
   const make = {
     champagne(q) {
@@ -326,7 +326,7 @@ export function makeFeats(scene, terrain, kit, people = null, { family = false, 
     glory(p, t = 0, scale = 1) { want = p ? { p, t, scale } : null; }, // show the mug at p, born at ride time t; null puts it away
     pickUp(set) { taken = set; }, // a Set of the entries of terrain.pickups that are gone
     update(t, who, eye, o = {}) { if (!A) return; if (o.taken) taken = o.taken; { const E = o.rec?.events; if (E && (E !== read || E.length !== readN)) { read = E; readN = E.length; when.clear(); for (const e of E) if (/^(beer|joint|bikini)$/.test(e.type)) when.set(e.data.id, e.t); } } if (eye) seen.set(eye.x ?? eye[0], eye.y ?? eye[1], eye.z ?? eye[2]); for (const f of live) f(t, who, eye ? seen : null, o); beer?.show(want?.p, want?.t, t, want?.scale); for (const m of made) if (m.q && eye) m.root.visible = m.root.position.distanceToSquared(seen) < 420 * 420 && !(m.past && seen.z > m.q.z + m.past); }, // the caps are not drawn once he is far below them
-    dispose() { gone = true; scene.remove(group); for (const m of bin) { m.geometry?.dispose(); m.material?.dispose(); m.texture?.dispose(); if (m.isInstancedMesh) m.dispose(); } group.clear(); live.length = 0; },
+    dispose() { gone = true; scene.remove(group); for (const p of cast) p.dispose?.(); cast.length = 0; for (const m of bin) { m.geometry?.dispose(); m.material?.dispose(); m.texture?.dispose(); if (m.isInstancedMesh) m.dispose(); } group.clear(); live.length = 0; },
   };
 }
 

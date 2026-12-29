@@ -1,5 +1,6 @@
 // The points game on top of the style score. A landed trick is yours at once; the multiplier's extra on top of it rides in the chain until it is banked.
 // Good riding fills the hype meter. Plain numbers, stepped with the ride, so a replayed ride scores the same.
+import { EXACT as Math } from './exact.js';
 export const CHAIN_TIME = 9, MULT_MAX = 6, HOLD = 6, CASH = 2.4; // HOLD: after this many tricks the chain banks itself and the multiplier carries on. CASH: ride clean and quiet this long and it is banked, for one step of the multiplier
 const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const key = (t) => (t.sig ? 'sig' : t.snow ? t.snow.name.replace('SWITCH ', '') : t.rail ? `${t.rail.name}|${t.rail.on}|${t.rail.out}|${t.grab}|${t.flips}` : `${t.grab}|${t.spin}|${t.flips * t.flipDir}`);

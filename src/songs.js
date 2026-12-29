@@ -32,10 +32,21 @@ export function forget(s) { const u = blobs.get(s.id); if (u?.startsWith('blob:'
 export async function isThere(s) { if (!s.file || globalThis.VP_FILES) return !s.file || !!globalThis.VP_FILES[s.file]; try { return ![404, 410].includes((await fetch(await addressOf(s), { method: 'HEAD' })).status); } catch { return true; } } // a bad connection is not a missing song
 
 const decode = async (s, rate) => { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext; return new C(2, 100, rate).decodeAudioData(await (await fetch(await addressOf(s))).arrayBuffer()); };
+// An mp3 of one steady rate is a row of pieces that each stand (nearly) on their own, so a few seconds can be opened without the rest: three minutes of music, opened, are 70 MB.
+// Answers { rate, at: [where each piece starts, and where the last one ends], secs }, or null for anything else.
+const RATES = [44100, 48000, 32000], KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], LATE = 1105, SPP = 1152; // LATE: what a decoder leaves off the front of a whole file; one that gets a slice does not
+export function mp3Row(buf) {
+  const u = new Uint8Array(buf); let i = u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33 ? 10 + (u[6] << 21 | u[7] << 14 | u[8] << 7 | u[9]) : 0, rate = 0; const at = []; while (i + 4 < u.length && u[i] === 0xff && (u[i + 1] & 0xfe) === 0xfa) { const k = KBPS[u[i + 2] >> 4], r = RATES[u[i + 2] >> 2 & 3]; if (!k || !r || rate && r !== rate) return null; rate = r; at.push(i); i += Math.floor(144000 * k / r) + (u[i + 2] >> 1 & 1); }
+  if (at.length < 9) return null; at.push(Math.min(i, u.length)); { const o = at[0], tag = String.fromCharCode(...u.subarray(o + 4, o + 40)); if (/Xing|Info/.test(tag)) at.shift(); } return { rate, at, secs: ((at.length - 1) * SPP - LATE) / rate };
+}
+export function mp3Slice(buf, row, from, secs) { // { data, skip }: a small mp3, and how far into it `from` lies. A few pieces more in front, because each one leans on those before it
+  const n = row.at.length - 1, s = from * row.rate + LATE, a = Math.max(0, Math.min(n - 1, Math.floor(s / SPP) - 4)), b = Math.max(a + 1, Math.min(n, Math.ceil((s + secs * row.rate) / SPP) + 2)); return { data: buf.slice(row.at[a], row.at[b]), skip: (s - a * SPP) / row.rate };
+}
 // The piece the film is cut to. The whole song is opened for a moment and only this piece is kept, so 200 seconds do not stay in memory.
-export async function filmPiece(s) {
-  const all = await decode(s, 44100), b = 60 / s.bpm, last = all.duration - 60 * b - 1; let from = s.film ?? s.beat ?? 0; while (from > last && from - 4 * b >= (s.beat || 0)) from -= 4 * b; // a song too short past its chorus starts whole bars earlier
-  const lead = Math.min(LEAD, from), a = Math.round((from - lead) * all.sampleRate), n = Math.max(1, Math.min(all.length - a, Math.round(FILM * all.sampleRate))), out = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(2, 1, all.sampleRate).createBuffer(2, n, all.sampleRate);
+export async function filmPiece(s, lean = false) { // lean: on a phone only the piece itself is opened
+  const raw = lean ? await (await fetch(await addressOf(s))).arrayBuffer() : null, row = raw && mp3Row(raw), all = row ? null : await decode(s, 44100), b = 60 / s.bpm, last = (row ? row.secs : all.duration) - 60 * b - 1; let from = s.film ?? s.beat ?? 0; while (from > last && from - 4 * b >= (s.beat || 0)) from -= 4 * b; // a song too short past its chorus starts whole bars earlier
+  const lead = Math.min(LEAD, from); if (row) { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, q = mp3Slice(raw, row, from - lead, FILM); return { buffer: await new C(2, 1, row.rate).decodeAudioData(q.data), lead, from: from - lead, skip: q.skip }; }
+  const a = Math.round((from - lead) * all.sampleRate), n = Math.max(1, Math.min(all.length - a, Math.round(FILM * all.sampleRate))), out = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(2, 1, all.sampleRate).createBuffer(2, n, all.sampleRate);
   for (const k of [0, 1]) out.getChannelData(k).set(all.getChannelData(Math.min(k, all.numberOfChannels - 1)).subarray(a, a + n)); return { buffer: out, lead, from: from - lead };
 }
 

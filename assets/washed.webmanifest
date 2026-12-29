@@ -1,0 +1,16 @@
+{
+  "name": "Washed: Weekends in Whistler",
+  "short_name": "Washed",
+  "description": "A snowboard game in your browser. Five zones, one leaderboard.",
+  "id": "/",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#4B2A7B",
+  "theme_color": "#170B2B",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

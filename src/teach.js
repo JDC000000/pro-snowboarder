@@ -12,12 +12,13 @@ export const LIP = 1.9, NOW = 0.34; // seconds before a take-off: hold the jump,
 export const ALL = (1 << LESSONS.length) - 1, bit = (id) => 1 << LESSONS.findIndex((l) => l[0] === id);
 // known: the lessons already learnt, one bit each. onDone(id, words, known) is called once for each new one.
 export function makeCoach(known = 0, onDone = () => {}) {
-  let turned = 0, held = 0, braked = 0, now = null, wait = 0, pumps = 0, asked = 0, bored = 0, over = 0, tried = false, lastT = 0, tip = '', tips = 0; // asked: how long this ride has been asking for a turn
+  let turned = 0, held = 0, braked = 0, now = null, wait = 0, pumps = 0, asked = 0, bored = 0, over = 0, tried = false, lastT = 0, tip = '', tips = 0, helm = 0, dull = 0, rideT = 0; // helm, dull: seconds of this ride with a hand on the steering, and riding without one. asked: how long this ride has been asking for a turn
   const has = (id) => !!(known & bit(id)), learn = (id) => { if (has(id)) return; known |= bit(id); wait = id === 'pop' ? 0.4 : 1.6; /* the first jump is also the first chance to grab */ onDone(id, LESSONS.find((l) => l[0] === id)[2], known); if (now === id) now = null; };
   return {
     has, learn, get known() { return known; }, get done() { return known === ALL; }, get id() { return now; }, get goal() { return now && !(wait > 0) ? LESSONS.find((l) => l[0] === now)[1] : ''; }, get resting() { return wait > 0; },
     // s: the rider, inp: what the player pressed (not the help), ahead: { jump, rail } what is still to come on this mountain
     step(s, inp, dt, ahead = {}) {
+      if ((s.t ?? 0) < rideT - 5 || (s.t ?? 0) < 0.3) helm = dull = 0; rideT = s.t ?? 0; if (Math.abs(inp.steer) > 0.25) helm += dt; else if (s.mode === 'ground') dull += dt;
       braked = inp.brake ? 1.2 : Math.max(0, braked - dt); wait = Math.max(0, wait - dt); if (s.mode === 'ground' && Math.abs(inp.steer) > 0.4 && s.speed > 3) { turned += dt; if (turned > 0.6) learn('steer'); }
       if (s.mode === 'air' && s.grab && s.grab !== SHIFTY) { held += dt; if (held > 0.3) learn('grab'); } else held = 0;
       if (tip && s.mode === 'ground') { tip = ''; tips++; } // the stomp: told on five landings, then never again
@@ -29,6 +30,8 @@ export function makeCoach(known = 0, onDone = () => {}) {
       if (e.type === 'pump' && e.data?.k > 0.25 && ++pumps > 2) learn('pump'); if (e.type === 'butter' && e.data?.did) learn('butter');
       if (e.type === 'railoff') learn('rail'); if (e.type === 'slash' && braked > 0) learn('slash'); // meant, not a turn that happened to throw snow
     },
+    // A thumb that jumps and a thumb that never came: said early, and again every few seconds until he steers. Nobody gets to the bottom of the steep zones without it.
+    drift(s, touch) { return touch && s.mode === 'ground' && helm < 0.3 && dull > 2.5 && (dull - 2.5) % 8 < 4 ? 'Steer with *your left thumb*. Slide it sideways' : ''; },
     // What to do this second, in the words of the thing in the player's hands; '' when it cannot be done yet. Words between stars are controls.
     // near: { eta: seconds to the next jump, on: in line with it, rail: a rail is close, open: nothing in the way }
     how(s, N, touch, near = {}) {

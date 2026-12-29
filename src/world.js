@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 import { makeRange } from './places.js'; export { makeRange };
-import { ownOf } from './terrain.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
+import { ownOf } from './terrain.js'; import { isLean } from './files.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -184,8 +184,9 @@ export function makeSky() {
 const envs = new Map(); let studio = null;
 function envOf(renderer, name) { // what the rider's jacket and goggles reflect: built the first time a mood is used, then kept
   if (!studio || studio.renderer !== renderer) { envs.clear(); const sky = makeSky(), scene = new THREE.Scene(); sky.material.uniforms.uEnv.value = 1; sky.material.depthTest = false; scene.add(sky); studio = { renderer, scene, gen: new THREE.PMREMGenerator(renderer) }; }
-  if (!envs.has(name)) envs.set(name, studio.gen.fromScene(studio.scene, 0, 1, 40000).texture); return envs.get(name);
+  let e = envs.get(name); envs.delete(name); if (!e) { if (isLean()) for (const [k, q] of envs) if (envs.size > 1) { q.dispose(); envs.delete(k); } e = studio.gen.fromScene(studio.scene, 0, 1, 40000); if (isLean()) studio.gen.dispose(); } envs.set(name, e); return e.texture; // 9 MB each: a phone keeps two
 }
+export const forgetEnvs = () => { envs.clear(); studio = null; }; // the graphics card was taken away and came back empty
 
 // The lights of a city by the sea, each a point no smaller than a pixel and as bright as its size is lost: street lamps in their grids, windows of towers, two bridges, ships waiting in the bay.
 // place: { city: true, water: height of the sea, cityAt: [{ x, z, r, dense }], bridges: [[x0, z0, x1, z1]], ships: [[x, z, heading]] } (bridges and ships are made up when they are not given)

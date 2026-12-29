@@ -1,7 +1,7 @@
 // The end of the ride: he stops, steps off, stands the board up in the snow, tears off everything he has on, and there he is in a Speedo. Then into the hot tub like a cannonball, or away on a dirt bike.
 // All of it is worked out from the recording and the clock: the same moment always looks the same, forwards, backwards and in the film. What he does when is in finale-acts.js, the bike in dirtbike.js, water, snow and paper in finale-fx.js. The body is assets/finale/* (tools/finale_body.py); the clothes that fly are the ones he rode in (rider.js).
 // Places in the first half are metres from where he stopped, as he sees them: x to his own left, z the way he faces, which is toward the camera. Places in the second half are the party's own (party.js).
-import * as THREE from 'three'; import * as PARTY from './party.js'; import { outdoors, mood, LOOK } from './shade.js'; import { BULB, makePerson, peopleReady, folkReady } from './people.js'; import { heroShot, partyPlace, sinceFinish, BPM, FIRST_BEAT, TUB } from './party.js'; import { thing, thingMat } from './party-heroes.js';
+import * as THREE from 'three'; import { address, bytes, picture } from './files.js'; import * as PARTY from './party.js'; import { outdoors, mood, LOOK } from './shade.js'; import { BULB, makePerson, peopleReady, folkReady } from './people.js'; import { heroShot, partyPlace, sinceFinish, BPM, FIRST_BEAT, TUB } from './party.js'; import { thing, thingMat } from './party-heroes.js';
 import { endingFor, scoreKey, ACT, LINGER, MOVES, POSE, TUBS, BIKES, YARD, HOMEDIR, yardAt, aside, warp, unwarp, pickOf, stripAt, danceAt, dancing, letGo, blend, tubAct, bikeAt, onBike, mounting, seated, pillion, hopsOff, soaking } from './finale-acts.js'; import { makeBike, BIKE } from './dirtbike.js'; import { makeFx, makeBeacon } from './finale-fx.js';
 export { endingFor, scoreKey, ACT, LINGER, MOVES, TUBS, BIKES, warp, unwarp, pickOf, stripAt, danceAt, dancing };
 
@@ -24,7 +24,7 @@ const frame = (m, x, y) => { const a = tC.copy(x).normalize(), b = tD.copy(y).ad
 let LOADING = null; const base = new URL('../assets/finale/', import.meta.url).href;
 export function loadBody(renderer, dir = base) {
   return (LOADING ||= (async () => {
-    const [meta, bin, map, hair] = await Promise.all([fetch(`${dir}body.json`).then((r) => { if (!r.ok) throw new Error('no body'); return r.json(); }), fetch(`${dir}body.bin`).then(async (r) => { const b = await r.arrayBuffer(), u = new Uint8Array(b); return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; }), ...['body', 'hair'].map((n) => new THREE.TextureLoader().loadAsync(`${dir}${n}.webp`))]);
+    const [meta, bin, map, hair] = await Promise.all([fetch(`${dir}body.json`).then((r) => { if (!r.ok) throw new Error('no body'); return r.json(); }), bytes('body.bin', `${dir}body.bin`), ...['body', 'hair'].map((n) => picture(`${n}.webp`, dir === base ? address(`finale/${n}.webp`) : `${dir}${n}.webp`))]);
     map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, hair]) { t.anisotropy = Math.min(8, renderer?.capabilities.getMaxAnisotropy() || 1); renderer?.initTexture?.(t); } return { meta, bin, map, hair };
   })().catch((e) => { LOADING = null; throw e; }));
 }

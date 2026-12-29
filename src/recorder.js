@@ -1,4 +1,5 @@
 // The run on tape: 60 snapshots a second in one flat array, plus the events.
+import { EXACT as Math } from './exact.js';
 export const F = 24, RATE = 60, MAXT = 300;
 export const MODES = ['ground', 'air', 'bail', 'done', 'rail'];
 
@@ -14,7 +15,7 @@ export function makeRecorder() {
       if (rec.count >= RATE * MAXT + 4) return;
       const i = rec.count++, o = i * F, a = o - F, e = i * 3, d = data, mode = MODES.indexOf(s.mode); let qx = s.q[0], qy = s.q[1], qz = s.q[2], qw = s.q[3]; off[e] = off[e + 1] = off[e + 2] = 0;
       if (i) {
-        const dt = s.t - d[a], X = s.p[0] - d[a + 1] + off[e - 3], Y = s.p[1] - d[a + 2] + off[e - 2], Z = s.p[2] - d[a + 3] + off[e - 1], went = Math.sqrt(X * X + Y * Y + Z * Z), v = Math.sqrt(s.v[0] ** 2 + s.v[1] ** 2 + s.v[2] ** 2);
+        const dt = s.t - d[a], X = s.p[0] - d[a + 1] + off[e - 3], Y = s.p[1] - d[a + 2] + off[e - 2], Z = s.p[2] - d[a + 3] + off[e - 1], went = Math.sqrt(X * X + Y * Y + Z * Z), v = Math.sqrt(Math.pow(s.v[0], 2) + Math.pow(s.v[1], 2) + Math.pow(s.v[2], 2));
         if (dt > 0 && dt < 0.03 && went < v * dt + 1) { // not a cut
           for (let k = 0; k < 3; k++) off[e + k] = off[e + k - 3] * EASE;
           if (mode === 1 && d[a + 11] !== 1 && v > 3 && went < v * dt * 0.8) { const lost = v * dt - went, k = lost / v; off[e] += s.v[0] * k; off[e + 1] += s.v[1] * k; off[e + 2] += s.v[2] * k; }

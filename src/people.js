@@ -1,6 +1,6 @@
 // The people: grown women and men, all invented. A parametric CC0 body (tools/people_build.py), real hands, hair in strands, posed by maths from a name and a time.
 // await loadPeople(renderer); const p = makePerson('host', { family, board, goggles, hat, light }); scene.add(p.root); p.pose('host', t, k);
-import * as THREE from 'three'; import { outdoors, SUN } from './shade.js';
+import * as THREE from 'three'; import { address, bytes, picture } from './files.js'; import { outdoors, SUN } from './shade.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, TAU = Math.PI * 2;
 const hex = (h) => new THREE.Color().setHex(h); // sRGB in, linear light out
@@ -30,22 +30,22 @@ const FOLKS = {
 export const FOLK = Object.keys(FOLKS), PEOPLE = Object.keys(LOOKS), POSES = ['stand', 'wave', 'point', 'laugh', 'cheer', 'host', 'shred', 'sit', 'sitCheer'];
 let KIT = null, LOADING = null;
 const base = new URL('../assets/', import.meta.url).href;
-export function loadPeople(renderer, dir = base) { // everything once; later calls wait for the first
+export function loadPeople(renderer, dir = base, club = true) { // club: the dancers too // everything once; later calls wait for the first
   return (LOADING ||= (async () => {
-    const [meta, bin] = await Promise.all([fetch(`${dir}people.json`).then((r) => r.json()), fetch(`${dir}people.bin`).then(async (r) => { const b = await r.arrayBuffer(), u = new Uint8Array(b); return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; })]);
-    const T = new THREE.TextureLoader(), an = Math.min(8, renderer?.capabilities.getMaxAnisotropy() || 1), tex = (n, col, flip = true) => T.loadAsync(`${dir}people/${n}.webp`).then((t) => { t.colorSpace = col ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = an; t.flipY = flip; return t; }), M = {};
+    const [meta, bin] = await Promise.all([fetch(`${dir}people.json`).then((r) => r.json()), bytes('people.bin', `${dir}people.bin`)]);
+    const an = Math.min(8, renderer?.capabilities.getMaxAnisotropy() || 1), tex = (n, col, flip = true) => picture(`${n}.webp`, dir === base ? address(`people/${n}.webp`) : `${dir}people/${n}.webp`).then((t) => { t.colorSpace = col ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = an; t.flipY = flip; return t; }), M = {};
     const names = Object.keys(meta.people), want = [['strand', 0, false], ['teeth', 1], ['lash', 1], ...[...new Set(names.flatMap((n) => meta.people[n].parts.map((p) => p.mat)))].filter((m) => /^hair:(?!strand)/.test(m)).map((m) => [m.replace(':', '_'), 0, m !== 'hair:lock']), ...new Set(names.flatMap((n) => [`${n}_head`, `${n}_body`, `eyes_${meta.people[n].eyes}`, meta.people[n].brow]))].map((q) => (Array.isArray(q) ? q : [q, 1])); await Promise.all(want.map(async ([n, c, f]) => { M[n] = await tex(n, c, f); }));
-    loadFolk(renderer, dir).catch((e) => console.warn('folk', e.message)); // after the others, and nobody waits for them
+    if (club) loadFolk(renderer, dir).catch((e) => console.warn('folk', e.message)); // after the others, and nobody waits for them
     return (KIT = { meta, bin, tex: M, pores: pores(an), geo: new Map() });
-  })());
+  })().catch((e) => { LOADING = null; throw e; }));
 }
 let CLUB = null, CLUBBING = null;
 export function loadFolk(renderer, dir = base) { // 15 dancers: one file of shapes and sixteen pictures, put on the card one after another
   return (CLUBBING ||= (async () => {
-    const D = `${dir}party/`, [meta, bin] = await Promise.all([fetch(`${D}folk.json`).then((r) => r.json()), fetch(`${D}folk.bin`).then(async (r) => { const b = await r.arrayBuffer(), u = new Uint8Array(b); return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; })]), T = new THREE.TextureLoader(), an = Math.min(8, renderer?.capabilities.getMaxAnisotropy() || 1), tex = {};
-    await Promise.all([...Object.keys(meta.people), 'hair'].map(async (n) => { const t = await T.loadAsync(`${D}${n}.webp`); t.colorSpace = n === 'hair' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = an; tex[n] = t; }));
+    const D = `${dir}party/`, [meta, bin] = await Promise.all([fetch(`${D}folk.json`).then((r) => r.json()), bytes('folk.bin', `${D}folk.bin`)]), an = Math.min(8, renderer?.capabilities.getMaxAnisotropy() || 1), tex = {};
+    await Promise.all([...Object.keys(meta.people), 'hair'].map(async (n) => { const t = await picture(`${n}.webp`, dir === base ? address(`party/${n}.webp`) : `${D}${n}.webp`); t.colorSpace = n === 'hair' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = an; tex[n] = t; }));
     for (const t of Object.values(tex)) { renderer?.initTexture?.(t); await new Promise((r) => setTimeout(r, 8)); } return (CLUB = { meta, bin, tex, folk: 1, geo: new Map() });
-  })());
+  })().catch((e) => { CLUBBING = null; throw e; }));
 }
 export const folkReady = () => !!(CLUB && KIT);
 export const BULB = { value: new THREE.Vector4(0, -999, 0, 0) }; // the string of bulbs over the finish: where, and how bright
@@ -209,7 +209,7 @@ export function makePerson(look = 'host', opts = {}) {
       const p = (typeof name === 'function' ? name : POSE[name] || POSE.stand)(t, k, { seed: (club ? 11 + FOLK.indexOf(look) : PEOPLE.indexOf(look)) * 1.7, her, ...more }); set(p); const sw = p.sway || [0, 0, 0]; sway.value.set(sw[0], sw[1], sw[2]);
       const pom = name === 'cheer'; for (const i of [0, 1]) { const o = show(`pom${i}`, pom, () => pomGeo(i, L)); if (pom) inHand(o, i, 1); } const mic = show('mic', name === 'host', micMesh); if (name === 'host') inHand(mic, 1, 1, 0.02);
       const b = show('board', name === 'shred' && opts.board !== false, () => boardMesh(opts.board, L)); if (b && b.visible) { b.position.set(...p.board.at).multiplyScalar(S); b.rotation.set(...p.board.rot, 'YXZ'); } return me; },
-    dispose() { for (const m of Object.values(M)) m?.dispose(); skeleton.dispose(); root.removeFromParent(); } };
+    dispose() { for (const m of Object.values(M)) m?.dispose(); skeleton.dispose(); for (const o of Object.values(things)) o.traverse((q) => { q.geometry?.dispose(); if (q.material && q.material !== opts.board) q.material.dispose(); }); /* what was in the hands goes too */ root.removeFromParent(); } };
   me.pose('stand', 0); return me;
 }
 // ---- things they hold ----

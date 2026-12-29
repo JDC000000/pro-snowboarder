@@ -1,5 +1,6 @@
 // The five film reels hidden on every mountain. Each asks for a choice: down the harder way at a fork, off the side of a take-off, on top of a rail, between trees, or out wide.
 // Worked out from the ground alone, the same every time. No three.js, no page.
+import { EXACT as Math } from './exact.js';
 import { shape, pointAt } from './rails.js';
 import { hash01 } from './rng.js';
 import { newRider, step } from './physics.js';

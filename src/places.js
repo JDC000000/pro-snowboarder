@@ -1,7 +1,7 @@
 // Where each mountain stands: the real or made range round the ridden face.
 import { mulberry32 } from './rng.js';
 import { SUN } from './shade.js';
-import * as THREE from 'three';
+import { bytes, isLean, picture } from './files.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 // ---- the five zones: each from the true heights of the true place (tools/dem7.py), looking the true way. ----
@@ -17,7 +17,7 @@ const REAL = {
   'peak-chair': { sea: 0.25, wood: -90, stone: [0.62, 0.62, 0.66], tusk: ['Black Tusk', -1199, 11033], sees: 'Black Tusk a little to the right of straight down' },
   backcountry: { sea: 0, wood: -260, stone: [0.60, 0.56, 0.55], sees: 'Castle Towers and the Cheakamus glacier ahead' },
 };
-const at = (f) => new URL(globalThis.VP_FILES?.[f] || `assets/${f}`, document.baseURI), held = new Map(), LAST = 3; // LAST: how many places stay in memory
+const held = new Map(), most = () => (isLean() ? 2 : 3); // most: how many places stay in memory
 export const isReal = (id) => !!REAL[id];
 export async function unpack(buf) { // two squares of heights, near and far, told as steps from what their neighbours lead you to expect, and squeezed
   const heads = [0, 4].map((k) => new Float32Array(buf.slice(k * 4, k * 4 + 16))), raw = new Uint8Array(await new Response(new Blob([buf.slice(32)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); let o = 0;
@@ -28,10 +28,10 @@ export async function unpack(buf) { // two squares of heights, near and far, tol
 // Fetches one place, once. Give it the kit so that its pictures get the same sharpness as the rest. Resolves to what makeRange hands to the world; null when the mountain has no true place (the day's own).
 export function loadPlace(id, kit = null) {
   if (!REAL[id]) return Promise.resolve(null); if (held.has(id)) { const q = held.get(id); held.delete(id); held.set(id, q); return q.wait; }
-  const q = { data: null, wait: null }, tex = async (f) => { const t = await new THREE.TextureLoader().loadAsync(at(f).href); t.flipY = false; t.anisotropy = kit?.nearMap?.anisotropy || 4; t.needsUpdate = true; return t; };
-  q.wait = Promise.all([fetch(at(`place-${id}.bin`)).then((r) => { if (!r.ok) throw new Error(`place-${id} did not load`); return r.arrayBuffer(); }).then(unpack), tex(`place-${id}-near.webp`), tex(`place-${id}-far.webp`)])
+  const q = { data: null, wait: null }, tex = async (f) => { const t = await picture(f); t.flipY = false; t.anisotropy = kit?.nearMap?.anisotropy || 4; t.needsUpdate = true; return t; };
+  q.wait = Promise.all([bytes(`place-${id}.bin`).then(unpack), tex(`place-${id}-near.webp`), tex(`place-${id}-far.webp`)])
     .then(([[near, far], nearMap, farMap]) => { q.data = { near, far, nearMap, farMap }; for (const r of q.shown || []) fill(r, id, q.data, kit); return q.data; }).catch((e) => { held.delete(id); throw e; });
-  held.set(id, q); if (held.size > LAST) { const old = held.keys().next().value, was = held.get(old); if (old !== id) { held.delete(old); was.data?.nearMap.dispose(); was.data?.farMap.dispose(); } } return q.wait;
+  held.set(id, q); if (held.size > most()) { const old = held.keys().next().value, was = held.get(old); if (old !== id) { held.delete(old); was.data?.nearMap.dispose(); was.data?.farMap.dispose(); } } return q.wait;
 }
 export const placeReady = (id) => !REAL[id] || !!held.get(id)?.data;
 const fill = (r, id, d, kit) => Object.assign(r, { S: { own: true, vale: 0, ...REAL[id] }, near: d.near, far: d.far, nearMap: d.nearMap, farMap: d.farMap, map: [1, 0, 0, 1, 0, 0], own: true, waiting: false });

@@ -1,0 +1,99 @@
+// Fair play: every score that comes in is ridden again here, and only what the ride really made goes on the board. The rest is kept, told to the player in plain words, and shown to the owner on /kpi.html with Release and Remove.
+// One private file, fair/rides.json: { since, rides: [newest first], used: [[ticket, when]], floor }. And fair/secret.json, the word the tickets are signed with, made the first time it is needed.
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { MOUNTAINS, FIRST_RIDE, makeTerrain, dailyMountain } from '../src/terrain.js'; import { today } from '../src/progress.js'; import { makeRun } from '../src/run.js'; import { trickName } from '../src/tricks.js'; import { RULES, readTape, optionsFrom, rideAgain } from '../src/proof.js';
+import { makeWatch, measure, judge, firstPresses, playedBack } from './signs.js'; import { boardFor, weekFor, cleanName, hashOf, dayOf } from './table.js';
+export const FILE = 'fair/rides.json', SECRET = 'fair/secret.json', KEPT = 400, HELD = 400, BARE = 150, USED = 6000, OLDEST = 8 * 864e5, SLACK = 10; // rides kept that are on the board, rides that may wait for the owner, how many of those may have no recording that can be ridden, tickets remembered, how old a ticket may be, and how many seconds sooner than the ride a score may come
+export const LIMITS = { replays: 20, tickets: 150, held: 15, writes: 4000 }; // for one sender: rides looked at a minute, tickets an hour, rides a day that end up waiting. For one copy of the server: writes a day
+// Pages opened before the checks came send no recording. For this long after the first score that was checked, one of those counts when its rider was on the board before and it is not far above what he had.
+export const OLD = { ms: 48 * 36e5, times: 1.25 }, TAPES = 150; // recordings kept to be watched, of each of two sorts
+// If the checks are ever wrong: OFF = true here, or the button at the foot of /kpi.html, which writes { off: 1 } to fair/off.json and works within half a minute. Then every score counts, and what would have been held is only marked.
+// Do that and do not go back to Washed 14: its server believes any number, and it answers "not a score" to a page that sends a recording, so the page throws that score away for good.
+export const LINGER = 15.5; // how long a ride goes on past the line, as in src/finale-acts.js (which needs a screen); 2 in the tests
+export const OFF = false, SWITCH = 'fair/off.json';
+const low = (n) => String(n).toLowerCase(), num = (v, top) => (Number.isFinite(v) && v >= 0 ? Math.min(top, Math.round(v)) : 0), said = (q) => (q && typeof q === 'object' && !Array.isArray(q) ? { wd: +!!q.wd, au: +!!q.au, un: num(q.un, 1e5), tr: num(q.tr, 1e5), mv: num(q.mv, 1e6), dev: /^(keys|touch|pad)$/.test(q.dev) ? q.dev : '', hid: num(q.hid, 1e5), pz: num(q.pz, 999), wall: num(q.wall, 1e5) } : {});
+
+// ---- Riding it again. Two hills are kept ready: making one takes longer than riding down it.
+const hills = new Map();
+export function hillOf(m, day, draw = 0) { // the hill a board is about
+  const id = m === 'daily' ? `${day}/${draw}` : m, had = hills.get(id); if (had) { hills.delete(id); hills.set(id, had); return had; } const M = m === 'daily' ? today(day, (d) => dailyMountain(d, draw), MOUNTAINS) : MOUNTAINS.find((q) => q.id === m); if (!M) return null;
+  const T = makeTerrain(M.seed >>> 0, M); hills.set(id, T); while (hills.size > 5) hills.delete(hills.keys().next().value); return T;
+}
+// { points, secs, trick, finished, numbers, first } or { no: why } when this is no ride of ours.
+export function replay(proof, m, day) {
+  let tape; try { tape = readTape(proof?.r); } catch { return { no: 'The recording is broken or was changed' }; } if (tape.rules !== RULES) return { no: 'Recorded by another version of the game, so it cannot be ridden again here' }; const o = optionsFrom(proof.o); if (!o) return { no: 'The recording is broken or was changed' }; const T = hillOf(m, day, o.draw); if (!T) return { no: 'No such zone' }; if (![2, LINGER].includes(o.linger) || (o.kind && m !== FIRST_RIDE) || o.tryNo > 9999 || new Set(o.found).size !== o.found.length || o.found.some((v) => v > 9)) return { no: 'Ridden with settings the game does not have' };
+  try {
+    const run = makeRun(T, o); run.linger = o.linger; const w = makeWatch(T); rideAgain(run, tape, w.see); if (!run.over) return { no: 'The recording stops in the middle of the ride' };
+    const best = [...run.tricks].filter((t) => t.landing !== 'bail').sort((a, b) => b.score - a.score)[0]; return { points: Math.round(run.hype.points), secs: run.s.t, trick: best && (best.grab || best.spin || best.flips || best.rail) ? trickName(best) : '', finished: run.finished, end: run.end, numbers: measure(tape, w), list: tape.list, marks: tape.marks, first: firstPresses(tape) };
+  } catch (e) { return { no: `The recording does not make a ride (${String(e.message).slice(0, 40)})` }; }
+}
+
+// ---- Tickets: <when, in 36>.<random>.<zone>.<who, the first letters of the rider's hash>.<signature>. The server gives one at the start of a ride; it is good for one score, and not before the ride can be over. Zone and who may be empty: a spare one, or a rider without a name.
+const sign = (secret, t) => createHmac('sha256', secret).update(t).digest('base64url').slice(0, 27);
+export const makeTicket = (secret, now, z = '', h = '') => { const t = `${Math.round(now).toString(36)}.${randomBytes(9).toString('base64url')}.${z}.${h.slice(0, 8)}`; return `${t}.${sign(secret, t)}`; };
+export function readTicket(secret, text) { // { at, id, z, h }, or null when it is not one of ours
+  const m = typeof text === 'string' && text.length < 110 && /^(([0-9a-z]{6,10})\.([\w-]{12})\.([a-z-]{0,14})\.([0-9a-f]{0,8}))\.([\w-]{27})$/.exec(text); if (!m) return null; const a = Buffer.from(m[6]), b = Buffer.from(sign(secret, m[1])); return a.length === b.length && timingSafeEqual(a, b) ? { at: parseInt(m[2], 36), id: m[3], z: m[4], h: m[5] } : null;
+}
+
+// store: { read(path) -> { file, tag }, write(path, file, tag) -> true, or false when someone else was first }. table: makeTable's, for putting a released score up and taking one down.
+export function makeFair(store, table, { clock = Date.now, log = () => {} } = {}) {
+  let secret = '', off = OFF, asked = -1e12, day = '', writes = 0, hour = 0, minute = 0, seq = 0, last = Promise.resolve(); let begun = false; const tickets = new Map(), looks = new Map(), waits = new Map(), more = (l, k) => { if (l.size > 5000) l.clear(); l.set(k, (l.get(k) || 0) + 1); return l.get(k); };
+  const word = async () => { for (let i = 0; i < 4 && !secret; i++) { const { file } = await store.read(SECRET); if (typeof file?.k === 'string') secret = file.k; else { const k = randomBytes(32).toString('base64url'); if (await store.write(SECRET, { k, made: clock() }, null)) secret = k; } } if (!secret) throw new Error('no secret'); return secret; };
+  const fresh = () => ({ since: clock(), rides: [], used: [], floor: 0, seen: [], hist: {}, ring: {} });
+  const roll = () => { const d = dayOf(clock()); if (d !== day) { day = d; writes = 0; waits.clear(); } }, isOff = async () => { if (clock() - asked > 3e4) { asked = clock(); try { off = OFF || (await store.read(SWITCH)).file?.off === 1; } catch { /* as it was */ } } return off; };
+  const change = (how) => { const go = last.then(async () => { roll(); for (let k = 0; k < 8 && writes < LIMITS.writes; k++) { const { file, tag } = await store.read(FILE), f = file || fresh(), r = how(f); if (!r?.write) return r; writes++; if (await store.write(FILE, f, tag)) return r; await new Promise((ok) => setTimeout(ok, 40 * 2 ** Math.min(k, 4) * (0.5 + Math.random()))); } return null; }); last = go.catch(() => {}); return go; }; // one at a time here; another copy of the server is met by the stamp
+  function keep(f, r, now) { // puts a ride in, and lets the oldest go that nobody has to decide about
+    const same = r.st === 'held' && f.rides.find((q) => q.st === 'held' && q.h && q.h === r.h && q.z === r.z && q.c === r.c && q.p <= r.p); if (same && !(same.w && r.w)) f.rides.splice(f.rides.indexOf(same), 1); /* the better of two that wait is enough: only the best counts */ f.rides.unshift(r); let on = 0; f.rides = f.rides.filter((q) => q.st === 'held' || q.st === 'out' || q.rc || on++ < KEPT); if (r.tk) f.used.unshift([r.tk, now]); while (f.used.length > USED || f.used.length && now - f.used.at(-1)[1] > OLDEST) { const old = f.used.pop(); f.floor = Math.max(f.floor, old[1] - 864e5); }
+  }
+  // Everything that counts for one rider in one zone of one week, but for this ride: what comes back when it is taken off. From the list as it is now, never from what was true when it came.
+  const group = (q, w) => (o) => o.h === q.h && o.z === q.z && o.c === q.c && (w?.open || low(o.n) === low(q.n));
+  function left(f, q, w) { const all = f.rides.filter(group(q, w)), gone = new Set(all.filter((o) => o.st === 'held' || o.st === 'out' || o.i === q.i).map((o) => o.p)), l = all.filter((o) => o.i !== q.i && (o.st === 'on' || o.st === 'let') && o.in).map((o) => [o.p, o.tr, o.at]); for (const o of all) if (o.was && !gone.has(o.was[0])) l.push(o.was); const pre = f.preC === q.c && f.pre?.[q.h]?.[q.z]; if (pre) l.push(pre); return l.sort((a, b) => b[0] - a[0] || a[2] - b[2])[0] || null; }
+  const slotOf = (f, sort) => { const n = f.ring[sort] = ((f.ring[sort] ?? -1) + 1) % TAPES, slot = `${sort}${n}`; for (const o of f.rides) if (o.rc === slot) delete o.rc; return slot; };
+  const api = {
+    async ticket(who = '', { z, k } = {}) { const h = Math.floor(clock() / 36e5); if (h !== hour) { hour = h; tickets.clear(); } if (more(tickets, who) > LIMITS.tickets) return null; return makeTicket(await word(), clock(), z === 'daily' ? z : typeof z === 'string' && boardFor(z, '', clock()) || '', typeof k === 'string' && k.length < 60 ? hashOf(k) : ''); },
+    // Looks at one score as it came in. Answers { hold, row } and has written it down, or { later } when there is no time for it now. row: what goes on the board.
+    async look(b, who = '') {
+      const now = clock(), mi = Math.floor(now / 6e4); if (mi !== minute) { minute = mi; looks.clear(); } if (more(looks, who) > LIMITS.replays) return { later: true };
+      const id = boardFor(b.m, b.day, now), z = id?.startsWith('daily') ? 'daily' : id, w = b.c === undefined || b.day ? null : weekFor(b.c, now), h = typeof b.k === 'string' ? hashOf(b.k) : '', q = said(b.g), why = [], odd = [], free = await isOff(); let hold = false, auto = false; const stop = (text) => { hold = true; why.push(text); };
+      const R = b.p ? replay(b.p, z, b.day) : null, row = { points: b.points, secs: b.secs, trick: b.trick }; let tk = null, lg = '';
+      if (!R) row.secs = Math.round(b.secs * 100) / 100; else if (R.no) stop(R.no);
+      else {
+        lg = createHash('sha256').update(JSON.stringify([R.list.filter((q, i, l) => !i || q[1] !== l[i - 1][1] || q[2] !== l[i - 1][2]), R.marks.filter((q) => q[1] === 1)])).digest('base64url').slice(0, 16); row.secs = Math.round(R.secs * 100) / 100; row.trick = R.trick; if (R.points < b.points) stop(`Says ${b.points}, but the ride itself makes ${R.points}`); else if (R.points > b.points) odd.push(`Says ${b.points}, and the ride itself makes ${R.points}`);
+        const j = judge(R.numbers, { ...q, secs: R.secs }); if (j.strong.length) { auto = true; for (const t of j.strong) stop(t); } odd.push(...j.odd);
+        if (b.t) { tk = readTicket(await word(), b.t); if (!tk) stop('Its start ticket is not one of ours'); else if ((now - tk.at) / 1000 < R.secs - SLACK) stop(`Came ${Math.round((now - tk.at) / 1000)} seconds after the start of a ride of ${Math.round(R.secs)} seconds`); else if (tk.z && tk.z !== z) stop('Its start ticket was given for another zone'); else if (now - tk.at > OLDEST) { odd.push('Its start ticket is more than a week old'); tk = null; } else { if (tk.h && h && !h.startsWith(tk.h)) odd.push('Its start ticket was given to another rider'); if (now - tk.at > (R.secs + 1200) * 1000) odd.push(`Came ${Math.round((now - tk.at) / 6e4)} minutes after its start. A phone without a connection does that too`); } } else odd.push('No start ticket, so nobody knows when it was ridden. A bad connection does that too');
+      }
+      const S = w && z ? await table.stands(w, h, z, cleanName(b.name)) : null, was = S?.mine || null, pre = begun ? null : await table.before(now); const r = await change((f) => {
+        begun = true; f.seen ||= []; f.hist ||= {}; f.ring ||= {}; if (!f.pre && !f.rides.length && pre) { f.pre = pre.riders; f.preC = pre.c; }
+        const all = lg ? f.rides.filter((o) => o.lg === lg && o.z === (id || '')) : [], his = all.filter((o) => o.h === h), twin = lg ? his.find((o) => o.c === (w ? b.c : '')) || his[0] || all.find((o) => o.st === 'on') || all[0] : f.rides.find((o) => !o.lg && o.t === null && h && o.h === h && o.p === b.points && o.secs === row.secs && o.z === (id || '')), c = w ? b.c : '', name = cleanName(b.name), again = twin && (twin.h === h && (twin.c === c || !twin.in) && (h || low(twin.n) === low(name)) || twin.st === 'on' && !twin.in); let held = hold; const w2 = [...why], o2 = [...odd];
+        // the same recording once more, whatever points it says now: the same answer, and it may have another name because the first was taken
+        if (again) { const ans = { ride: twin, held: twin.st === 'held' || twin.st === 'out', again: true }; if ((name && twin.n !== name) || twin.h !== h || twin.c !== c || (twin.st === 'on' && !twin.in)) { twin.n = name || twin.n; twin.h = h; twin.c = c; if (twin.st === 'on') twin.in = 1; ans.write = true; } return ans; }
+        if (!R) { const mine = f.preC === c && f.pre?.[h], own = mine ? mine[z]?.[0] || Math.max(0, ...Object.values(mine).map((v) => v[0])) : was && was[2] < f.since ? was[0] : 0; if (own && now - f.since < OLD.ms && b.points <= own * OLD.times) o2.push('No recording: saved from a page opened before the checks began, by a rider who was on the board already, and not far above what he had'); else { held = true; w2.push('No recording came with it: saved from a page opened before the checks began, or sent by hand'); } }
+        const no = (t) => { held = true; w2.push(t); }; if (twin) no(`The same recording ${twin.h === h ? 'was sent before, for another week' : `${twin.n} sent before`}`); else if (lg && f.seen.includes(lg.slice(0, 12))) no('The same recording was sent before'); if (tk && f.used.some((u) => u[0] === tk.id)) no('Its start ticket was used before'); else if (tk && tk.at < f.floor) o2.push('Its start ticket is too old to look up');
+        if (R?.first) { const like = f.rides.find((o) => o.z === (id || '') && o.sg && o.lg !== lg && playedBack(o.sg, R.first)); if (like) { auto = true; no(`Pressed at the same moments as ${like.h === h ? 'an earlier ride of the same rider' : `a ride of ${like.n}`}: a ride played back`); } }
+        const mine = f.rides.filter((o) => o.h && o.h === h && o.z === id && o.t), top = Math.max(0, ...mine.map((o) => o.t)); if (R?.points && mine.length > 3 && R.points > 12000 && R.points > top * 2.2) o2.push(`More than twice the best of this rider's ${mine.length} earlier rides here`);
+        if (tk && h) { const o = f.rides.find((q) => q.h === h && q.ta && q.secs > 20 && tk.at > q.ta && tk.at - q.ta < (q.secs - SLACK) * 1000 && now - q.at < 36e5); if (o) o2.push('Two rides of this rider at the same time'); }
+        { const e = f.hist[h] && h ? Object.values(f.hist[h]).flat().length : 0, n = Math.max(e, h ? f.rides.filter((o) => o.h === h).length : 0); if (w?.open && n < 3 && !f.pre?.[h] && S.others.length > 2 && b.points >= 0.95 * Math.max(...S.others)) o2.push('First rides already near the top'); }
+        if (held && free) { held = false; o2.unshift('The checks are switched off, so it counts'); }
+        if (held) { const l = f.rides.filter((o) => o.st === 'held'); if (l.length >= HELD || (!lg && l.filter((o) => !o.lg).length >= BARE) || (who && (waits.get(who) || 0) >= LIMITS.held)) return { later: true }; }
+        const ride = { i: `${Math.round(now).toString(36)}${(seq++ % 1296).toString(36)}${randomBytes(2).toString('hex')}`, at: now, z: id || '', day: b.day || '', c: w ? b.c : '', n: cleanName(b.name) || '?', h, p: b.points, t: R?.points ?? null, secs: row.secs, tr: String(row.trick || '').slice(0, 48), v: auto ? 'auto' : held || o2.length ? 'check' : 'proven', st: held ? 'held' : 'on', in: held ? 0 : 1, why: (held ? [...w2, ...o2] : [...o2, ...w2]).slice(0, 8), dev: q.dev || '', ...(lg && { lg }), ...(tk && { tk: tk.id, ta: tk.at }), ...(R?.first && { sg: R.first }), ...(was && { was }), end: R?.end || '' };
+        const third = !held && w?.open && b.points > (was?.[0] || 0) && S.others.filter((v) => v > b.points).length < 3; if (lg && (third || ride.v !== 'proven')) ride.rc = slotOf(f, third ? 't' : 'l');
+        if (lg) { f.seen.unshift(lg.slice(0, 12)); f.seen.length = Math.min(f.seen.length, USED); } if (h && !held && ride.z === z) { const l = (f.hist[h] ||= {})[z] ||= []; if (b.points > (l.at(-1)?.[1] || 0)) l.push([now, b.points]); if (l.length > 10) l.splice(1, 1); const ks = Object.keys(f.hist); if (ks.length > 400) delete f.hist[ks[0]]; }
+        keep(f, ride, now); return { write: true, ride, held };
+      });
+      if (!r || r.later) return { later: true }; if (!r.again) { if (r.held && who) more(waits, who); if (r.ride.rc) try { const to = `fair/tapes/${r.ride.rc}.json`, { tag } = await store.read(to); writes++; await store.write(to, { i: r.ride.i, m: z, day: b.day || '', p: { r: b.p.r, o: b.p.o } }, tag); } catch (e) { console.error('tape', e?.name, e?.message); } } else Object.assign(row, { points: r.ride.p, secs: r.ride.secs, trick: r.ride.tr }); log({ fair: r.ride.v, held: +r.held, says: r.ride.p, makes: r.ride.t }); return { hold: r.held, row, verdict: r.ride.v, out: r.ride.st === 'out', id: r.ride.i };
+    },
+    // The board did not take the name: this ride is on nobody's row, so it may come again under another.
+    async loose(id) { await change((f) => { const q = f.rides.find((o) => o.i === id); if (!q || !q.in) return null; q.in = 0; return { write: true }; }); },
+    async all() { return (await store.read(FILE)).file || { ...fresh(), since: 0 }; },
+    // The recording of one ride, for the owner to watch: { m, day, p, n, says }, or null when it is not kept any more.
+    async tape(id) { const q = (await api.all()).rides.find((o) => o.i === id); if (!q?.rc) return null; const { file } = await store.read(`fair/tapes/${q.rc}.json`); return file?.i === id ? { m: file.m, day: file.day, p: file.p, n: q.n, says: q.p, at: q.at } : null; },
+    // The checks on or off, for every copy of the server.
+    async checks(on) { for (let i = 0; i < 4; i++) { const { tag } = await store.read(SWITCH); if (await store.write(SWITCH, { off: on ? 0 : 1, at: clock() }, tag)) { asked = -1e12; return { ok: true }; } } return { no: 'The store was busy. Press it again' }; }, isOff,
+    // The owner's word on one ride: 'let' puts it on the boards, 'out' takes it off. Nothing is thrown away, so either can be taken back.
+    async decide(id, what) {
+      const f = await api.all(), q = f.rides.find((o) => o.i === id); if (!q || !['let', 'out'].includes(what)) return { no: 'That ride is not in the list any more' }; if (q.st === what) return { ok: true };
+      if (what === 'let') { const r = await table.putUp(q); if (r.no) return r; } else if (q.st !== 'held') { const r = await table.takeDown(q, left(f, q, weekFor(q.c, clock()))); if (r.no) return r; } const r = await change((g) => { const o = g.rides.find((e) => e.i === id); if (!o) return null; o.st = what; o.in = +(what === 'let'); o.done = clock(); return { write: true }; }); return r ? { ok: true } : { no: 'The store was busy. Press it again' };
+    },
+  };
+  return api;
+}

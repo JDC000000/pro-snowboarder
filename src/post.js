@@ -85,7 +85,7 @@ ${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, u
     shot = make(w, h, { type: THREE.HalfFloatType, samples }); shot.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); a = make(w, h); b = null; glow = low ? null : make(w >> 2, h >> 2); last.uniforms.uPx.value.set(1 / w, 1 / h); mips = []; for (let i = 1; i <= LV; i++) mips.push(make(w >> i, h >> i));
   }
   return {
-    U: last.uniforms, resize, setMood,
+    U: last.uniforms, resize, setMood, again() { W = H = 0; },
     // o: { prev: view-projection a shutter ago, who, move, shutter, focus, aperture, film, fish }
     render(world, camera, o = {}) {
       renderer.setRenderTarget(shot); renderer.render(world, camera); tris.calls = renderer.info.render.calls; tris.triangles = renderer.info.render.triangles;

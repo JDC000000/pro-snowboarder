@@ -1,6 +1,6 @@
 // All the sound: wind, snow under the board, the hits, and a soundtrack that follows the ride. Everything here is made in code except the band's song.
 // Every long sound is one looped source that is turned up and down; one-shots are drawn once into small buffers and played from there.
-import { Svf, struck, rand, echo, fill, curve, render, SCORES } from './music.js'; import { SONGS, LEAD, addressOf, filmPiece } from './songs.js';
+import { Svf, struck, rand, echo, fill, curve, render, SCORES } from './music.js'; import { SONGS, LEAD, addressOf, filmPiece, mp3Row, mp3Slice } from './songs.js';
 const mixd = (x, y) => x * .8 + y * .6, TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, +x || 0)), mix = (a, b, k) => a + (b - a) * k;
 
 // ---- one-shots: [seconds, room send, peak, painter(L, R, sr, r)] ----
@@ -100,13 +100,14 @@ function paint(name, rate) {
   if (LOOPS[name]) { const sr = name === 'gust' ? GUST : rate, x = name === 'gust' ? 0 : Math.round(sr * 0.05), [sec, f] = LOOPS[name], n = Math.round(sr * sec), c = [0, 1].map(() => new Float32Array(n + x)); f(c[0], c[1], sr, seed); return c.map((d) => { for (let i = 0; i < x; i++) d[i] = d[i] * Math.sqrt(i / x) + d[n + i] * Math.sqrt(1 - i / x); return d.slice(0, n); }); } // the end is folded into the start
   const [sec, , peak, f] = SHOTS[name], n = Math.round(sec * rate), L = new Float32Array(n), R = new Float32Array(n), z = Math.round(Math.min(0.15, sec * 0.2) * rate); f(L, R, rate, seed); let m = 1e-6; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(L[i]), Math.abs(R[i])); for (let i = 0; i < n; i++) { const e = Math.min(1, (n - 1 - i) / z) * peak / m; L[i] *= e; R[i] *= e; } return [L, R];
 }
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = ({ data }) => { for (const n of data.all) { const c = paint(n, data.sr); self.postMessage([n, c], c.map((d) => d.buffer)); } self.postMessage(null); };
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = ({ data }) => { for (const n of data.all) { const c = paint(n, n === 'hall' ? data.hall : data.sr); self.postMessage([n, c], c.map((d) => d.buffer)); } self.postMessage(null); };
 const STEPS = [0, 2, 5, 7, 9, 12, 14, 17], KINDS = ['pop', 'land', 'slam', 'grab', 'slash', 'signature', 'rewind', 'bank', 'ready', 'medal', 'rail', 'railoff', 'stomp', 'cheer', 'fall', 'level', 'unlock', 'pick', 'gold', 'kink', 'whoosh', 'roar', 'star', 'badge', 'buried'];
 // How each kind of snow sounds: running flat, the edge, sliding sideways, then the grains of its own, brightness in dB, and speed.
 const SNOWS = { plain: { flat: 1, tear: 1, chat: 1, crunch: 0.9, hush: 0.25, slush: 0, scrape: 0, shelf: 0, rate: 1 }, powder: { flat: 0.45, tear: 0.35, chat: 0.35, crunch: 0.35, hush: 1.25, slush: 0, scrape: 0, shelf: -9, rate: 0.82 }, packed: { flat: 0.9, tear: 1, chat: 0.95, crunch: 1.25, hush: 0.1, slush: 0, scrape: 0.06, shelf: 0, rate: 1 }, spring: { flat: 0.75, tear: 0.5, chat: 0.6, crunch: 0.5, hush: 0.35, slush: 1.1, scrape: 0, shelf: -4, rate: 0.86 }, ice: { flat: 1.15, tear: 0.8, chat: 1.35, crunch: 0.25, hush: 0, slush: 0, scrape: 1, shelf: 3, rate: 1.14 } };
 const METAL = { rail: 'steel', box: 'plastic', log: 'timber', wall: 'timber' };
 
-export function makeSound({ ctx: given = null } = {}) {
+// lean: for a phone. The made sounds are kept at 32000 a second, which its speaker cannot tell, and the hosts' lines and the film's song are opened a piece at a time.
+export function makeSound({ ctx: given = null, lean = false } = {}) {
   let ctx = null, muted = false, dead = false, late = [], film, gate, fx, music, wet, N = null; const last = new Map(), shots = {}, tracks = {}, still = !!given?.startRendering; // still: an offline context, for tests
   const now = () => ctx.currentTime, live = () => ctx && (still || ctx.state === 'running');
   const to = (p, v, tc) => { const o = last.get(p); if (o !== undefined && Math.abs(o - v) <= Math.abs(o) * 0.004 + 1e-5) return; last.set(p, v); p.setTargetAtTime(v, now(), tc); }; // only when it really changed, so the queues stay short
@@ -138,16 +139,17 @@ export function makeSound({ ctx: given = null } = {}) {
     N = { wind, body, hiss, hissG, wh, wh2, whG, gF, side, gS, gG, cS, cF, cG, sS, sG, rG, ten, tf, own, shelf, slide, dull, rush, rushG };
   }
   let volume = 1, warm = null, spoken = null, voiceBuf = null, opening = null, saying = null, bus_ = null;
-  const hearHer = () => { if (voiceBuf || !spoken || !ctx) return; opening ||= spoken.then((b) => b && new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0))).then((b) => { voiceBuf = b || null; }).catch(() => {}); }, swell = () => music.talk.gain.setTargetAtTime(1, now(), 0.22);
+  const hearHer = () => { if (voiceBuf || !spoken || !ctx) return; if (lean) { opening ||= spoken.then((b) => { const row = b && mp3Row(b); voiceBuf = row ? { row, raw: b } : null; }).catch(() => {}); return; } opening ||= spoken.then((b) => b && new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0))).then((b) => { voiceBuf = b || null; }).catch(() => {}); }, swell = () => music.talk.gain.setTargetAtTime(1, now(), 0.22);
+  const fine = (name) => (lean && name !== 'hall' ? Math.min(32000, ctx.sampleRate) : ctx.sampleRate); // the room has to have the rate of the sound card
   // Buffers come from a worker a moment after start(); a hit that cannot wait paints its own.
-  const take = (name, chans) => { if (shots[name] || !ctx) return; shots[name] = fill(ctx, chans, name === 'gust' ? GUST : ctx.sampleRate); for (const [n, use] of late) if (n === name) use(shots[name]); }, sample = (name) => { take(name, paint(name, ctx.sampleRate)); return shots[name]; };
+  const take = (name, chans) => { if (shots[name] || !ctx) return; shots[name] = fill(ctx, chans, name === 'gust' ? GUST : fine(name)); for (const [n, use] of late) if (n === name) use(shots[name]); }, sample = (name) => { take(name, paint(name, fine(name))); return shots[name]; };
   function shoot(kind, vol = 1, rate = 1, side = 0) {
     if (!live()) return; const [g, dip] = PLAY[kind], s = ctx.createBufferSource(), v = gain(g * vol), send = SHOTS[kind][1]; s.buffer = sample(kind); s.playbackRate.value = rate; s.connect(v); if (side) { const p = pan(); if (p.pan) p.pan.value = side; v.connect(p).connect(fx); } else v.connect(fx); if (send) v.connect(gain(send, wet)); s.start(); s.onended = () => v.disconnect();
     if (dip) { const t = now(), d = music.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - dip * Math.min(1, vol), t, 0.012); d.setTargetAtTime(1, t + (kind === 'signature' ? 1.3 : 0.14), 0.28); }
   }
   const warmUp = () => new Promise((ok) => {
     let w; const all = [...Object.keys(LOOPS), 'hall', ...Object.keys(SHOTS)], plain = () => { w?.terminate(); w = null; const step = () => { const q = all.find((n) => !shots[n]); if (!q || !ctx) return ok(); sample(q); setTimeout(step, 20); }; step(); };
-    try { w = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' }); w.onerror = (e) => { e.preventDefault?.(); plain(); }; w.onmessage = (e) => { if (e.data) take(...e.data); else { w.terminate(); ok(); } }; w.postMessage({ all, sr: ctx.sampleRate }); } catch { plain(); }
+    try { w = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' }); w.onerror = (e) => { e.preventDefault?.(); plain(); }; w.onmessage = (e) => { if (e.data) take(...e.data); else { w.terminate(); ok(); } }; w.postMessage({ all, sr: fine(''), hall: ctx.sampleRate }); } catch { plain(); }
   });
 
   // ---- soundtrack ----
@@ -168,7 +170,7 @@ export function makeSound({ ctx: given = null } = {}) {
     if (!ctx || !want || playing?.s === want) return; const s = want;
     if (!s.made && !tracks[s.id]) { if (still) return; const d = deck(s); d.set.then(() => { if (want !== s || playing?.s === s) return; clearTimeout(d.stop); return d.el.play(); }).then(() => { if (want !== s || playing?.s === s) { if (want !== s) d.el.pause(); return; } cutOff(0.6); const t = now(); d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(s.level, t, 0.06); playing = { g: d.g, s, d }; follow(); }, () => { /* not allowed yet: start() asks again at the next key */ }); }
     else track(s).then((buf) => { if (want !== s || !ctx || playing?.s === s) return; cutOff(0.6); const t = now(), src = ctx.createBufferSource(), g = gain(0, music.in), from = (spots[s.id] || 0) % buf.duration; src.buffer = buf; src.loop = true; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(s.level, t, 0.04); src.connect(g); src.start(t, from); playing = { src, g, s, t0: t, from }; follow(); }, () => {});
-    if (!still) { clearTimeout(ahead); ahead = setTimeout(() => { const n = stations[(stations.indexOf(want) + 1) % stations.length], keep = [want?.id, n?.id, playing?.s.id]; for (const id in tracks) if (!keep.includes(id)) delete tracks[id]; if (want && n?.made) track(n); }, 9000); } // the next one gets ready while you ride; older ones are let go
+    if (!still) { clearTimeout(ahead); ahead = setTimeout(() => { const n = stations[(stations.indexOf(want) + 1) % stations.length], keep = [want?.id, n?.id, playing?.s.id]; for (const id in tracks) if (!keep.includes(id)) delete tracks[id]; if (want && n?.made && (!lean || want.made)) track(n); }, 9000); } // the next one gets ready while you ride; older ones are let go
   }
   function follow() { // the music listens to the ride. Only the made songs go dull in the air: a recording of a band just sounds broken
     if (!ctx) return; const { air, hype, paused, down } = st, hot = clamp(st.chase), danger = Math.max(st.danger, hot * 0.9), sl = clamp((1 - st.slow) / 0.6), ch = 1 - Math.exp(-Math.max(0, st.chain) / 3), code = !!playing?.s.made, up = clamp(air); const m = music;
@@ -179,7 +181,10 @@ export function makeSound({ ctx: given = null } = {}) {
     const d = paused ? danger * 0.25 : danger; to(N.rG.gain, d * (0.25 + 0.75 * d) * 0.62, 0.3); to(N.ten.gain, d * d * 0.2, 0.4); to(N.tf.frequency, 160 + 520 * d, 0.4); { const q = paused || down ? 0 : hot; to(N.rushG.gain, q * q * 0.34, 0.2); to(N.rush.frequency, 260 + 2600 * q * q, 0.25); }
   }
   const lift = () => { const g = music.bass.gain, t = now(); g.cancelScheduledValues(t); g.setTargetAtTime(5, t, 0.012); g.setTargetAtTime(0, t + 0.22, 0.45); }; // the drop: a second of extra bass
-  function onHide() { if (!document.hidden && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {}); if (music) to(music.hide.gain, document.hidden ? 0 : 1, 0.08); const el = playing?.d?.el; if (el) { if (document.hidden) el.pause(); else el.play().catch(() => {}); } }
+  // A phone that was locked may say that the sound runs while its clock stands still: then it is stopped and started once.
+  const nudge = () => { if (!ctx || document.hidden || ctx.state !== 'running') return; const t = ctx.currentTime; setTimeout(() => { if (ctx.state === 'running' && !document.hidden && ctx.currentTime === t) ctx.suspend?.().then(() => ctx.resume()).catch(() => {}); }, 700); };
+  function onState() { if (ctx.state === 'running' && !document.hidden && playing?.d?.el.paused && !playing.d.el.ended && playing.s === want) playing.d.el.play().catch(() => {}); } // a call or Siri is over, and the phone gave the sound back
+  function onHide() { nudge(); if (!document.hidden && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {}); if (music) to(music.hide.gain, document.hidden ? 0 : 1, 0.08); const el = playing?.d?.el; if (el) { if (document.hidden) el.pause(); else el.play().catch(() => {}); } }
 
   let hush = 0, snowNow = 'packed', railNow = 'rail', cheerN = 0; const close = { lift: 0, heli: 0, crowd: 0 };
   let edge0 = 0, creakAt = 0, creakN = 0;
@@ -193,7 +198,7 @@ export function makeSound({ ctx: given = null } = {}) {
     get ctx() { return ctx; }, get fx() { return fx; }, get out() { return film; }, get muted() { return muted; }, get ready() { return warm; },
     start() {
       if (dead) return; session();
-      if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); hearHer(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide); warm = warmUp(); follow(); begin(); }
+      if (!ctx) { try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; ctx = given || (C ? new C() : null); if (!ctx) { dead = true; return; } build(); hearHer(); } catch (e) { console.warn('sound is off', e); dead = true; ctx = null; return; } if (!still && typeof document !== 'undefined') { document.addEventListener('visibilitychange', onHide); ctx.addEventListener?.('statechange', onState); } warm = warmUp(); follow(); begin(); }
       if (!still && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {});
       if (playing?.d?.el.paused && playing.s === want && !(typeof document !== 'undefined' && document.hidden)) playing.d.el.play().catch(() => {}); // stopped by the phone or the browser, not by us
       if (want && !playing && !want.made) begin(); // a song the browser would not start without a key pressed
@@ -223,8 +228,10 @@ export function makeSound({ ctx: given = null } = {}) {
     },
     // The host's lines are one recording; voice(from, secs) plays a piece of it over the music, which steps back while she talks. voice(null) cuts her off. True when she could be heard.
     loadVoice(url) { spoken ||= fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => null); if (ctx) hearHer(); },
-    voice(from, secs) { if (saying) { const v = saying; saying = null; v.g.gain.setTargetAtTime(0, now(), 0.04); v.s.stop(now() + 0.25); swell(); } if (from == null || !live()) return false; if (!voiceBuf) { hearHer(); return false; }
-      const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.7, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
+    voice(from, secs, given2 = null) { // given2: the piece itself, already opened
+      if (saying) { const v = saying; saying = null; if (v.s) { v.g.gain.setTargetAtTime(0, now(), 0.04); v.s.stop(now() + 0.25); } swell(); } if (from == null || !live()) return false; if (!voiceBuf) { hearHer(); return false; }
+      if (voiceBuf.row && !given2) { const me = saying = { s: null, g: null }, q = mp3Slice(voiceBuf.raw, voiceBuf.row, from, secs); new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(q.data).then((b) => { if (saying !== me) return; saying = null; if (live()) api.voice(q.skip, secs, b); }, () => { if (saying === me) saying = null; }); return true; }
+      const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = given2 || voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.7, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
     ui(kind = 'move') { if (live() && (kind === 'move' || kind === 'ok' || kind === 'back')) shoot(kind); },
     thump(k) { if (k >= 10) api.hit('slam', 1); else api.hit('land', k / 9); }, // the old call: metres a second into the snow
     quiet() { if (!ctx) return; for (const g of [N.wind, N.hissG, N.whG, N.gG, N.cG, N.sG, N.rushG]) to(g.gain, 0, 0.05); for (const k in N.own) to(N.own[k].g, 0, 0.05); if (!st.paused) { to(N.rG.gain, 0, 0.1); to(N.ten.gain, 0, 0.1); } },
@@ -241,7 +248,7 @@ export function makeSound({ ctx: given = null } = {}) {
       play(i = 0) { want = find(i); begin(); return want; }, // a place in the list, or an id
       // The song for a film. Clip time 0 is `lead` seconds after src.start(when, from); loop between loopStart and loopEnd. A recorded song gives its chorus; if it cannot, one of ours stands in.
       async film(i = want) {
-        const s = typeof i === 'object' && i ? i : find(i ?? 0); if (!s.made) { if (piece?.s !== s) piece = { s, p: filmPiece(s) }; try { const { buffer, lead } = await piece.p, bar = 240 / s.bpm; return { id: s.id, buffer, bpm: s.bpm, lead, from: 0, loopStart: lead, loopEnd: lead + Math.max(1, Math.floor((buffer.duration - lead) / bar)) * bar, gain: Math.min(1, s.level / 0.85) }; } catch (e) { piece = null; console.warn('no film music from', s.id, e); return api.music.film('cornice'); } }
+        const s = typeof i === 'object' && i ? i : find(i ?? 0); if (!s.made) { if (piece?.s !== s) piece = { s, p: filmPiece(s, lean) }; try { const { buffer, lead, skip = 0 } = await piece.p, bar = 240 / s.bpm; return { id: s.id, buffer, bpm: s.bpm, lead, from: skip, loopStart: skip + lead, loopEnd: skip + lead + Math.max(1, Math.floor((buffer.duration - skip - lead) / bar)) * bar, gain: Math.min(1, s.level / 0.85) }; } catch (e) { piece = null; console.warn('no film music from', s.id, e); return api.music.film('cornice'); } }
         if (!ctx) return null; const buf = await track(s), bpm = SCORES[s.id].bpm, lead = LEAD; return { id: s.id, buffer: buf, bpm: bpm > 130 ? bpm / 2 : bpm, lead, from: 8 * 240 / bpm - lead, loopStart: 0, loopEnd: buf.duration, gain: s.level * 0.8 }; // from the bar where the tune comes in
       },
       next() { return api.music.play(stations.indexOf(want) + 1); },

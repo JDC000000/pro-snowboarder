@@ -1,4 +1,5 @@
 // What can be picked up on the way down, the giant mushrooms, where the glory beer stands, and whose jump that was. Plain sums: no three.js, no page.
+import { EXACT as Math } from './exact.js';
 import { hash01 } from './rng.js';
 export const PAY = { beer: 200, joint: 300, bikini: 500, glory: 500, named: 150, mushroom: 1000 }, NEAR = 2.4; // NEAR: metres from the middle of the rider that count as taking it
 const cache = new WeakMap();

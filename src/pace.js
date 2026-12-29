@@ -92,3 +92,13 @@ export function warm(scene, draw) {
   });
   try { draw(); } finally { while (undo.length) undo.pop()(); }
 }
+// A phone gets sixty pictures a second at most, whatever its screen can do: more only makes it warm. On a screen of about sixty every picture is drawn. want: 30 when nobody is playing.
+export function makeCap() {
+  const N = 24, ring = new Float64Array(N), sorted = new Float64Array(N); let n = 0, last = NaN, beat = 0, next = 0;
+  return (now, want = 60) => { // true when this one is to be drawn
+    const raw = now - last; last = now; if (raw > 0 && raw < 100) { ring[n++ % N] = raw; if (n >= N && n % 8 === 0) { sorted.set(ring); sorted.sort(); beat = sorted[N >> 1]; } }
+    const step = 1000 / want; if (!beat || beat > step * 0.88) { next = 0; return true; } if (now < next - Math.min(2, beat * 0.25)) return false; next = Math.max(next + step, now + step - beat); return true;
+  };
+}
+// When even the smallest picture stays slow: what goes next, a step at a time, each after some more seconds of slow frames, and never back during a visit. 1: only the rider throws a sharp shadow. 2: nobody further off than 45 m, a third of the snow in the air and none along the ground. 3: a coarser picture still.
+export function makeShed(at = 0) { let k = Math.max(0, Math.min(3, at | 0)), wait = 0; return { get level() { return k; }, get pixels() { return k > 2 ? 0.8 : 1; }, step(dt, weak) { wait = weak ? wait + dt : 0; if (wait < 6 || k > 2) return false; wait = 0; k++; return true; } }; }

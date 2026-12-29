@@ -1,7 +1,7 @@
 // The rider: one body in simulated clothes, skinned to 17 bones, posed by maths from one snapshot of the ride.
 // Board space: +z nose, +y up. A regular rider faces -x (right of travel); goofy is the mirror image.
 import * as THREE from 'three';
-import { outdoors } from './shade.js';
+import { outdoors } from './shade.js'; import { isLean, picture } from './files.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const THIGH = 0.421, SHIN = 0.382, UARM = 0.258, FARM = 0.242, HAND = 0.075, ARM = UARM + FARM + HAND * 0.6, REACH = ARM - 0.035, TORSO = 0.474, STANCE = 0.288, ANKLE = 0.165, GRABS = 18, SHIFTY = 17, ST = 24; // ST: numbers in one snapshot. A tape without the last two (pump, press) leaves them at 0
@@ -187,7 +187,7 @@ function cloth(o, e, uniforms) {
 // The six printed bases on one sheet, fetched when a rider is first made; half the size on light machines. Until it is here the plain ground shows.
 let sheet6 = null; function prints(kit) {
   if (sheet6) return sheet6; const one = new THREE.DataTexture(new Uint8Array([90, 70, 110, 255]), 1, 1); one.needsUpdate = true; sheet6 = { value: one }; if (typeof Image === 'undefined') return sheet6;
-  const im = new Image(); im.onload = () => { let src = im; if (globalThis.matchMedia?.('(pointer: coarse)').matches) { src = document.createElement('canvas'); src.width = im.width / 2; src.height = im.height / 2; src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); } const t = new THREE.Texture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; sheet6.value = t; }; im.src = new URL(globalThis.VP_FILES?.['washed-boards.webp'] || '../assets/washed-boards.webp', globalThis.VP_FILES ? document.baseURI : import.meta.url).href; return sheet6;
+  picture('washed-boards.webp').then(({ image: im }) => { let src = im; if (!isLean() && globalThis.matchMedia?.('(pointer: coarse)').matches) { src = document.createElement('canvas'); src.width = im.width / 2; src.height = im.height / 2; src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); } const t = new THREE.Texture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; sheet6.value = t; }).catch((e) => console.warn(e.message)); return sheet6;
 }
 function materials(kit, U) {
   const uni = { ...U, tFab: { value: kit.fabric }, tCrease: { value: kit.crease }, tArt: { value: kit.art || null }, tLogo: { value: kit.logo || kit.art || null }, tDeck: prints(kit) };
@@ -430,7 +430,7 @@ export function makeRider(scene, kit) {
   let look = OUTFITS[0], plank = BOARDS[0]; const paint = () => { const c = U.uC.value, o = look; [...o.shell, ...o.legs, o.hat, o.mask, ...o.pack, ...o.lens, ...(plank.deck || o.deck), o.glove ?? 0x1a1c21, o.boot ?? 0x24272d, o.bind ?? o.shell[2]].forEach((h, k) => c[k].setHex(h)); U.uCut.value.set(o.cut || 0, 0, +(o.wear === 'hood'), BOARDS.indexOf(plank)); U.uArt.value.x = BOARDS.indexOf(plank); U.uArt.value.w = plank.print ?? -1;
     const ink = plank.ink || inkOf(o.deck); U.uInk.value.forEach((v, k) => v.setHex(ink[k])); };
   // for low quality: the lettering at half size, before it is sent to the graphics chip
-  const light = () => { const t = kit.art, m = t?.image; if (!m || m.width < 2000 || typeof document === 'undefined') return; const c = document.createElement('canvas'); c.width = m.width / 2; c.height = m.height / 2; c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); t.image = c; t.anisotropy = 2; t.needsUpdate = true; };
+  const light = () => { const t = kit.art, m = t?.image; if (!m || m.width <= 2048 || typeof document === 'undefined') return; const c = document.createElement('canvas'); c.width = m.width / 2; c.height = m.height / 2; c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); t.image = c; t.anisotropy = 2; t.needsUpdate = true; };
   const sewn = {}; for (const n of ['jacket', 'pants']) { const g = parts[n].geometry, q = g.attributes.aPat; sewn[n] = { base: g.attributes.position.array.slice(), kind: Float32Array.from({ length: q.count }, (_, i) => q.getW(i)), key: '{}' }; if (n === 'jacket') { const a = new THREE.BufferAttribute(g.attributes.skinWeight.array.slice(), 4, true); sewn[n].skin = { w: g.attributes.skinWeight.array, bone: g.attributes.skinIndex.array, out: new Float32Array(q.count * 4), a, L: ix.thighL, R: ix.thighR }; g.setAttribute('skinWeight', a); } }
   const sew = (fit = {}) => { const key = JSON.stringify(fit); for (const n in sewn) { const w = sewn[n]; if (w.key === key) continue; w.key = key; const g = parts[n].geometry, p = g.attributes.position; refit(n, w.base, p.array, w.kind, fit, w.skin); if (w.skin) { const o = w.skin.out, t = w.skin.a.array; for (let i = 0; i < t.length; i++) t[i] = w.kind[i >> 2] < 0.5 ? o[i] : w.skin.w[i]; w.skin.a.needsUpdate = true; } p.needsUpdate = true; g.computeVertexNormals(); g.attributes.normal.needsUpdate = true; } };
   const outfit = (i) => { const o = look = OUTFITS[pick(i, OUTFITS.length)], on = o.wear || 'helmet', t = parts.trim.geometry, j = parts.jacket.geometry, q = t.userData; paint(); sew(o.fit); parts.helmet.visible = on === 'helmet'; parts.beanie.visible = on !== 'helmet'; parts.hood.visible = on === 'hood';

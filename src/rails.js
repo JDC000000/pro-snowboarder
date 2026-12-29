@@ -1,4 +1,5 @@
 // Rails, boxes, logs and walls as plain sums: where the top line is, and how far along and beside it a point is.
+import { EXACT as Math } from './exact.js';
 export const DRAG = { rail: 0.035, box: 0.055, log: 0.15, wall: 0.06 }; // glide friction by material
 const cache = new WeakMap();
 // Geometry worked out once for each rail: straight pieces with a level heading (hx, hz), a true direction (dx, dy, dz) and where each one starts.

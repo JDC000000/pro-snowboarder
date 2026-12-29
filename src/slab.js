@@ -76,6 +76,7 @@ export function makeSlab(scene, terrain, { max = 2600, low = false } = {}) {
         vec3 c = vec3(0.90, 0.925, 0.96) * (skylight(N) * vL.z * open * vec3(0.94, 1.0, 1.08) + sunW * uSunK * deep * mix(0.42, 1.0, vL.z) * (wrap * open * open * 0.92 + 0.05 + glow * thin * (0.35 + 0.65 * vL.y)));
         c += (skylight(vec3(0.0, 1.0, 0.0)) * 0.52 + sunW * uSunK * 0.20) * (0.55 + 0.45 * open) * (1.0 - 0.6 * vL.z * vL.y); // light bounces about inside powder, so even its far side is pale
         gl_FragColor = vec4((c * vKeep + vHaze) * a, a); }` });
+  mat.addEventListener('dispose', () => tex.dispose()); // its table goes with it
   const cloud = new THREE.Mesh(geo, mat); cloud.frustumCulled = false; cloud.renderOrder = 6; cloud.visible = false; scene.add(cloud);
 
   // blocks, plates and the crack: one instanced lump, broken a little so no two sides match

@@ -1,6 +1,7 @@
 // The rider: a point on the snow with a board heading and an edge. Fixed step, plain numbers,
 // no three.js, no clock, no Math.random: Node and Chrome give the same ride.
 // yaw is where the nose points (0 = down the face, + = to the rider's left). steer + = right.
+import { EXACT as Math } from './exact.js';
 import { CFG, snowAt, COUSIN, SHIFTY } from './config.js';
 import { shape, segAt, pointAt, beside, railById } from './rails.js';
 

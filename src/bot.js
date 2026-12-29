@@ -1,4 +1,5 @@
 // Scripted riders: for the tests and for the attract screen.
+import { EXACT as Math } from './exact.js';
 import { wrap } from './physics.js';
 import { shape, railById } from './rails.js';
 

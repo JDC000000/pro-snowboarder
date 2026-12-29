@@ -1,4 +1,5 @@
 // Watches one air and writes it up as a trick record.
+import { EXACT as Math } from './exact.js';
 import { CFG, GRABS, SHIFTY } from './config.js';
 import { scoreTrick } from './score.js';
 

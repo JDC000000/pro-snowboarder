@@ -1,4 +1,5 @@
 // One ride: rider + trick watch + recorder + running totals. Used the same way by the game, the bots and the tests.
+import { EXACT as Math } from './exact.js';
 import { CFG, STEP } from './config.js';
 import { newRider, step, setBack, EV } from './physics.js';
 import { makeTrickWatch } from './tricks.js';
