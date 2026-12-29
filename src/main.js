@@ -42,7 +42,7 @@ import { WATCH, follow, watchPage } from './watch.js'; import { makeFair } from 
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 15';
+const VERSION = 'Washed 16';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });
@@ -763,7 +763,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
       get clues() { return clues; }, set clues(n) { clues = makeClues(n); }, guidePage, tally: () => tallyOf(run), get gags() { return gags; }, get gag() { return gag; }, get week() { return week; }, get report() { return report; },
       get quiet() { return quiet; }, set quiet(v) { quiet = v; }, // tests skip drawing the frames nobody looks at
       ready: Promise.resolve(true), CFG, punch, see, start, finish, toMenu, get state() { return state; }, get run() { return run; }, frame,
-      build, set, setMood, hud, furnish, familyOn, get feats() { return feats; }, get crew() { return crew; }, get host() { return host; }, rewind, pause, photo, get cam() { return cam; }, get rew() { return rew; }, get slow() { return slow; }, book,
+      endings(n) { shown = n; }, build, set, setMood, hud, furnish, familyOn, get feats() { return feats; }, get crew() { return crew; }, get host() { return host; }, rewind, pause, photo, get cam() { return cam; }, get rew() { return rew; }, get slow() { return slow; }, book,
       runBot(name, opt) { stopTape(); clip = null; edit = null; done = null; run = rideBot(terrain, makeBot(name), opt); return { score: run.score.score, tricks: run.tricks, events: run.rec.events.length, time: run.s.t, bails: run.stats.bails }; },
       get coach() { return coach; }, get rise() { return rise; }, teach(n) { coach = makeCoach(n, taught); }, get ghost() { return ghost; }, get chasing() { return chasing; }, tapes, resultLine, shareIt, prizes: () => prizes, toast, helped, hear, cantSave,
       go, choose, daily, keys, thumbs, surprise, padSetup, redraw, get page() { return page; }, get place() { return place; }, get done() { return done; }, names, wear,

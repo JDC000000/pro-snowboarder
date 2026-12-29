@@ -170,7 +170,7 @@ const compose = (id) => new Promise((ok) => {
 export function echo(sr, sec, seed, dark) {
   const n = Math.round(sec * sr); return [0, 1].map((c) => { const d = new Float32Array(n), r = rand(seed + c * 77), F = new Svf(sr), H = new Svf(sr).set(130, 0.7); for (let i = 0; i < n; i++) { const t = i / sr; if (!(i & 63)) F.set(500 + dark * Math.exp(-t * 3 / sec), 0.6); H.run(r() * 2 - 1); d[i] = F.run(H.hp) * Math.exp(-t * 6.2 / sec) * Math.min(1, t / 0.012); } return d; });
 }
-export const fill = (c, chans, sr) => { const b = c.createBuffer(chans.length, chans[0].length, sr); chans.forEach((d, i) => (b.copyToChannel ? b.copyToChannel(d, i) : b.getChannelData(i).set(d))); return b; };
+export const fill = (c, chans, sr) => { if (!chans[0]?.length) return c.createBuffer(1, 1, sr || c.sampleRate || 44100); /* nothing was painted: a moment of silence, and no fault */ const b = c.createBuffer(chans.length, chans[0].length, sr); chans.forEach((d, i) => (b.copyToChannel ? b.copyToChannel(d, i) : b.getChannelData(i).set(d))); return b; };
 const Off = () => globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
 const offline = (c) => new Promise((ok, no) => { c.oncomplete = (e) => ok(e.renderedBuffer); const p = c.startRendering(); p?.then?.(ok, no); });
 export const curve = (f, n = 2049) => Float32Array.from({ length: n }, (_, i) => f(i / (n - 1) * 2 - 1));

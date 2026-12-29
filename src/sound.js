@@ -149,7 +149,7 @@ export function makeSound({ ctx: given = null, lean = false } = {}) {
   }
   const warmUp = () => new Promise((ok) => {
     let w; const all = [...Object.keys(LOOPS), 'hall', ...Object.keys(SHOTS)], plain = () => { w?.terminate(); w = null; const step = () => { const q = all.find((n) => !shots[n]); if (!q || !ctx) return ok(); sample(q); setTimeout(step, 20); }; step(); };
-    try { w = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' }); w.onerror = (e) => { e.preventDefault?.(); plain(); }; w.onmessage = (e) => { if (e.data) take(...e.data); else { w.terminate(); ok(); } }; w.postMessage({ all, sr: fine(''), hall: ctx.sampleRate }); } catch { plain(); }
+    try { w = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' }); w.onerror = (e) => { e.preventDefault?.(); plain(); }; w.onmessage = (e) => { if (e.data) { if (e.data[1][0]?.length) take(...e.data); /* one that came empty is painted here */ } else if (ctx && all.some((n) => !shots[n])) plain(); else { w.terminate(); ok(); } }; w.postMessage({ all, sr: fine(''), hall: ctx.sampleRate }); } catch { plain(); }
   });
 
   // ---- soundtrack ----
