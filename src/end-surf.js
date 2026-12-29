@@ -169,9 +169,9 @@ export function shot(w, info, h) {
   const [hx, hz] = info.spots.home, sd = info.side < 0 ? -1 : 1, y0 = info.W(hx, hz).y, at = (x, y, z) => { const p = info.W(hx + x, hz + z); return [p.x, y0 + y, p.z]; }, far = h.far, tall = h.tall;
   const s = { beat: info.beat, d0: info.d0, side: sd }, R = heroAt(clamp(w, K.go, 1e4), s); let from, to, fov = 42, cut = 1;
   if (h.card) return { from: at(0.35, 2.9, -6.4 * far), to: at(0, tall ? 2.6 : 2.85, 0), fov: 42, cut: 2 };
-  if (w < K.jump - 0.06) { const k = ss(K.go, K.jump, w); from = at(mix(-3.3, -2.6, k), mix(1.0, 1.35, k), -4.3 * far); to = at(mix(R.x + 0.5, R.x + 0.25, k), R.y + 0.05, 0); fov = 46; cut = 1; } // up the crates
+  if (w < K.jump - 0.06) { const k = ss(K.go, K.jump, w); from = at(mix(-3.3, -2.6, k), mix(1.0, 1.35, k), -3.4 * far); to = at(mix(R.x + 0.5, R.x + 0.25, k), R.y + 0.05, 0); fov = 46; cut = 1; } // up the crates
   else if (w < K.back + 0.05) { const k = ss(K.jump, K.catch, w), q = ss(K.catch - 0.1, K.back, w); from = at(mix(-1.5, -0.9, k), mix(2.0, 2.7, k), mix(-4.9, -4.2, k) * far); to = at(mix(R.x + 0.45, R.x + 0.2, k), mix(R.y - 0.15, 2.05, q), 0); fov = 44; cut = 2; } // the swan
-  else if (w < K.dip - 0.10) { const k = ss(K.back, K.dip, w); from = at(R.x + mix(0.75, 0.25, k), mix(3.35, 3.0, k), -3.5 * far); to = at(R.x + 0.10, 2.0, 0.1); fov = 42; cut = 3; } // along with him
-  else { const k = ss(K.dip, K.ride + 0.5, w), a = h.still ? 0 : 0.30 * sin((w - K.land) * 0.32), fly = w < K.land ? 0.62 * max(0, R.y - HOLD - 0.15) * ss(K.land, K.land - 0.35, w) : 0; from = at(mix(0.9, 0.22, k) + a, mix(2.5, 2.70, k), mix(-5.0, -4.75, k) * far); to = at(mix(0.70, -0.08, k), mix(2.42, tall ? 2.95 : 3.02, k) + fly, 0); fov = 42; cut = 4; } // home
+  else if (w < K.dip - 0.10) { const k = ss(K.back, K.dip, w); from = at(R.x + mix(0.75, 0.25, k), mix(3.55, 3.25, k), (tall ? -3.6 : -2.95) * far); to = at(R.x + 0.10, tall ? 2.35 : 2.05, 0.1); fov = 42; cut = 3; } // along with him
+  else { const k = ss(K.dip, K.ride + 0.5, w), a = h.still ? 0 : 0.30 * sin((w - K.land) * 0.32), fly = w < K.land ? 0.62 * max(0, R.y - HOLD - 0.15) * ss(K.land, K.land - 0.35, w) : 0; from = at(mix(0.9, 0.22, k) + a, mix(2.5, 2.70, k), mix(-5.0, -4.75, k) * far); to = at(mix(0.70, -0.08, k), mix(2.42, tall ? 3.45 : 3.02, k) + fly, 0); fov = 42; cut = 4; } // home
   return { from, to, fov, cut };
 }

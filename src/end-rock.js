@@ -6,7 +6,7 @@ import { mesher } from './props.js'; import { outdoors } from './shade.js'; impo
 
 const C = ACT.cut, PI = Math.PI;
 // when: he leaves the snow, is on his knees on the boards, has stopped sliding, has the guitar in his hand, starts to get up, stands; big: the chord; leap and home: the split jump after it
-export const T = { go: C, jump: C + 0.70, land: C + 1.16, stop: C + 1.98, toss: C + 0.95, grab: C + 1.72, rise: C + 2.18, up: C + 2.62, big: C + 3.05, leap: C + 3.45, home: C + 4.12, dance: C + 4.45 };
+export const T = { go: C, jump: C + 0.70, land: C + 1.16, stop: C + 1.98, toss: C + 0.95, grab: C + 1.72, rise: C + 2.18, up: C + 2.62, big: C + 3.05, leap: C + 3.45, home: C + 4.12, dance: C + 4.45, again: C + 7.35 };
 const CUT1 = C + 1.02, CUT2 = C + 2.50, CUT3 = C + 4.95, CUT4 = C + 6.65, DECK = 0.70, LONG = 32, AT = [0, 0.85]; // the boards over the snow at the middle of the stage; beats of the solo; where he plays
 const CAST = { 'x-games': ['ginger', 'tess', 'maria', 'barry', 'gramps'], seymour: ['rocco', 'tess', 'jada', 'gunnar', 'duke'], callahan: ['ginger', 'dot', 'jada', 'gunnar', 'noodle'], 'peak-chair': ['rocco', 'mika', 'trish', 'duke', 'ginger'], backcountry: ['rocco', 'mika', 'jada', 'barry', 'kenji'] }; // drums, bass, the one who dances, two with a pint: nobody who is in the front row of that mountain already
 export const spots = (plan) => { const [x, z] = plan.ring, fire = x > 9.8 ? 8.3 : 9.2, at = [fire - 3.6, z + 1.3]; return { goal: at, home: at, room: 4.7, clear: null }; }; // a fire burns in the middle of the ring: the stage stands beside it, nearer to where he stopped, so that neither the fire nor the pole above it is in the picture
@@ -193,7 +193,7 @@ export function make(ctx) {
     const fire = (u, tall, list, seed) => { if (u < 0 || u > 2.2) return; list.forEach((n, i) => flame(...JETS[n], u - 0.03 * i, tall, seed + i * 40)); }, gerb = (x, z, u0, u1, seed, tall = 1) => { for (let j = 0; j < 34; j++) { const L = 0.75, n = (w - u0) / L - H(seed + j); if (n < 0) continue; const k = fr(n), born = w - k * L; if (born > u1) continue; const c = Math.floor(n), g = seed + j * 5 + c * 17, a = H(g) * TAU, s = 0.55 * H(g + 1), v = V(cos(a) * s, (5.0 + 1.6 * H(g + 2)) * tall, sin(a) * s), q = k * L; fx.light(f.at(x + v.x * q, 0.12 + v.y * q - 4.9 * q * q, z + v.z * q), 0.018 + 0.010 * H(g + 3), [2.4, 1.7, 0.8], 1.0 * (1 - k * k), v.setY(v.y - 9.8 * q).multiplyScalar(0.75)); } };
     // sparks off his knees
     if (w > T.land && w < T.stop + 0.4) for (let j = 0; j < 46; j++) { const born = T.land + (T.stop - T.land) * 0.82 * j / 46, a = w - born, L = 0.22 + 0.22 * H(j); if (a < 0 || a > L) continue; const p = hero(born, 0), s = 1.2 + 2.2 * H(j * 3), v = V(e * s, 0.9 + 1.7 * H(j * 5), (H(j * 7) - 0.35) * 1.8); fx.light(f.at(e * p.x + e * 0.15 + v.x * a, 0.05 + v.y * a - 4.9 * a * a, p.z + (j % 2 ? 0.2 : -0.2) + v.z * a), 0.016, [2.4, 1.5, 0.6], 1.1 * (1 - a / L), v.multiplyScalar(0.8)); }
-    fire(w - T.big, 3.4, [0, 1, 2, 3], 100); fire(w - T.leap - 0.16, 4.2, [1, 2, 0, 3], 300); gerb(...JETS[4], T.big, T.dance + 0.6, 500); gerb(...JETS[5], T.big, T.dance + 0.6, 700);
+    fire(w - T.big, 3.4, [0, 1, 2, 3], 100); fire(w - T.leap - 0.16, 4.2, [1, 2, 0, 3], 300); fire(w - T.again, 4.0, [0, 3, 1, 2], 500); gerb(...JETS[4], T.big, T.dance + 0.6, 500); gerb(...JETS[5], T.big, T.dance + 0.6, 700);
     { const u = w - T.big; if (u >= 0 && u < 0.5) fx.light(f.at(0, 1.2, -1.2), 3.4, [1.0, 0.75, 0.5], 0.45 * (1 - u / 0.5)); }
     const beat = 60 / (ctx.bpm || 120), c = B % LONG; if (w > T.dance) for (const [at, tall, list] of [[15, 2.0, [1, 2]], [17, 2.4, [0, 3]], [19, 2.8, [1, 2]], [25.6, 3.0, [0, 1, 2, 3]]]) fire((c - at) * beat, tall, list, at * 20);
     // eleven: fire out of the amp, smoke before it, and the beer goes the other way
@@ -220,9 +220,9 @@ export function clear(home, side, x, z) {
 // ---- the pictures: the slide, the chord, the hands on the neck, and the one that stays ----
 export function shot(w, info, h) {
   const e = info.side < 0 ? -1 : 1, f = floorOf(info.W, info.spots.home, e), P = (x, y, z) => f.at(x, y, z).toArray(), t = h.tall, k = h.far, still = h.still || h.card, now = info.now;
-  if (!still && w < CUT1) { const s = hero(w, 0), a = ss(C, CUT1, w); return { from: P(e * (0.10 - 0.25 * a), 0.62, 1.55), to: P(e * s.x, max(-0.1, now.y - f.y) + mix(0.62, 0.95, a), s.z), fov: mix(36, 50, a) + (t ? 4 : 0), cut: 1 }; } // from the boards, as he comes at the lens
+  if (!still && w < CUT1) { const s = hero(w, 0), a = ss(C, CUT1, w); return { from: P(e * (0.10 - 0.25 * a), 0.92, 1.38), to: P(e * s.x, max(-0.1, now.y - f.y) + mix(0.62, 1.12, a), s.z), fov: mix(36, 50, a) + (t ? 4 : 0), cut: 1 }; } // from the boards, as he comes at the lens
   if (!still && w < CUT2) { const s = hero(w, 0), a = ss(CUT1, T.stop, w), g = ss(T.grab - 0.35, T.grab, w); return { from: P(e * mix(-0.5, -0.55, a), 0.60, mix(5.0, 4.8, a) * k), to: P(e * s.x * 0.85, 0.80 + 0.22 * g, 0.5), fov: 38, cut: 2 }; }
   if (!still && w < CUT3) { const a = ss(CUT2, T.big, w), g = ss(T.big, T.leap + 0.3, w), q = w - T.big, j = q > 0 && q < 0.5 ? 0.05 * Math.exp(-7 * q) * sin(q * 70) : 0; return { from: P(e * -0.55, 0.40, (mix(4.95, 4.45, a) + 0.75 * g) * k), to: P(0.08, 1.08 + j + 0.30 * g + (t ? 0.15 : 0), 0.4), fov: 42, cut: 3 }; }
   if (!still && w < CUT4) { const a = (w - CUT3) / (CUT4 - CUT3); return { from: P(0.75 - 0.45 * a, 1.18, 3.15 * k), to: P(0.10, 1.10, AT[1]), fov: 37, cut: 4 }; }
-  const d = still ? 0 : sin((w - CUT4) * 0.22), z = still ? 0 : ss(CUT4, CUT4 + 3, w); return { from: P(e * 0.10 + 0.50 * d, 0.95, (5.15 - 0.20 * z) * k), to: P(t ? 0.12 : 0.16, t ? 1.30 : 1.12, 0.3), fov: t ? 41 : 38, cut: 5 };
+  const d = still ? 0 : sin((w - CUT4) * 0.22), z = still ? 0 : ss(CUT4, CUT4 + 2.6, w); return { from: P(e * 0.10 + 0.40 * d, 0.95 - 0.35 * z, (5.0 - (t ? 0.5 : 1.0) * z) * k), to: P(t ? 0.12 : 0.16, t ? 1.30 : 1.12, 0.3), fov: t ? 41 : 38, cut: 5 };
 }
