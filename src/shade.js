@@ -356,12 +356,12 @@ void main() {
     if (s3 > 0.01) { vec3 l3 = lump(q * 7.9 + 3.0), l4 = lump(q * 21.0); lean -= (l3.yz * 0.13 + l4.yz * 0.07 * smoothstep(0.03, 0.01, foot)) * s3; high += (l3.x - 0.5) * 0.30 * s3; }
     for (int j = 0; j < 2; j++) {
   #else
-    if (s3 > 0.01) { vec3 l3 = lump(q * 7.9 + 3.0); lean -= l3.yz * 0.13 * s3; high += (l3.x - 0.5) * 0.30 * s3; } for (int j = 0; j < 1; j++) {
+    if (s3 > 0.01) { vec3 l3 = lump(q * 7.9 + 3.0), l4 = lump(q * 27.0); lean -= (l3.yz * 0.13 + l4.yz * 0.11 * smoothstep(0.03, 0.008, foot)) * s3; high += (l3.x - 0.5) * 0.30 * s3; } for (int j = 0; j < 1; j++) {
   #endif
       if (s3 < 0.01) break; vec2 g = q * (j == 0 ? 2.35 : 2.9) + float(j) * vec2(0.47, 0.31), cell = floor(g), jit = vec2(h21(cell + float(j) * 19.0), h21(cell + 7.3)), f = fract(g) - 0.5 - (jit - 0.5) * 0.32; f += 0.05 * (l2.yz * 0.4 + l1.yz * 0.3); if (jit.y < 0.30 + 0.45 * smoothstep(0.62, 0.34, l1.x)) continue; float an = jit.x * 6.283, ca = cos(an), sa = sin(an); f = vec2(ca * f.x - sa * f.y, sa * f.x + ca * f.y);
-      vec2 e1 = (f - vec2(0.0, 0.10)) / vec2(0.135, 0.215), e2 = (f + vec2(0.0, 0.225)) / vec2(0.108, 0.118); float d1 = length(e1), d2 = length(e2), d = min(d1, d2); vec2 out1 = d1 < d2 ? e1 / max(d1, 0.01) : e2 / max(d2, 0.01); out1 = vec2(ca * out1.x + sa * out1.y, -sa * out1.x + ca * out1.y);
-      float deep = (0.45 + 0.55 * jit.y) * s3, in1 = smoothstep(1.10, 0.62, d) * deep, wall1 = smoothstep(0.35, 0.90, d) * smoothstep(1.28, 0.96, d), lip = smoothstep(1.0, 1.25, d) * smoothstep(1.9, 1.3, d); lean *= 1.0 - 0.6 * in1; lean += out1 * (0.20 * lip - 0.62 * wall1) * deep; dug = max(dug, in1); high += 0.08 * lip * deep; }
-    b += lean * trod * (1.0 - 0.5 * smoothstep(30.0, 90.0, dist)); open += ((high - 0.5) * 0.95 - 0.50 * dug) * trod; }
+      vec2 e1 = (f - vec2(0.0, 0.10)) / vec2(0.098, 0.180), e2 = (f + vec2(0.0, 0.170)) / vec2(0.082, 0.092); float d1 = length(e1), d2 = length(e2), d = min(d1, d2); vec2 out1 = d1 < d2 ? e1 / max(d1, 0.01) : e2 / max(d2, 0.01); out1 = vec2(ca * out1.x + sa * out1.y, -sa * out1.x + ca * out1.y);
+      float deep = (0.45 + 0.55 * jit.y) * s3, in1 = smoothstep(1.10, 0.62, d) * deep, wall1 = smoothstep(0.35, 0.90, d) * smoothstep(1.28, 0.96, d), lip = smoothstep(1.0, 1.25, d) * smoothstep(1.9, 1.3, d); lean *= 1.0 - 0.6 * in1; lean += out1 * (0.05 * lip - 0.22 * wall1) * deep; dug = max(dug, in1); high += 0.03 * lip * deep; }
+    b += lean * trod * (1.0 - 0.5 * smoothstep(30.0, 90.0, dist)); open += ((high - 0.5) * 0.95 - 0.24 * dug) * trod; }
   #endif
   N = normalize(N + vec3(b.x, 0.0, b.y) * 1.7 * mix(1.0, 0.66, smoothstep(0.22, 0.45, 1.0 - G.y)));
   { float up = dot(G, uSunDir), tall = up / sqrt(max(1.0 - up * up, 0.05)); sun *= mix(1.0, smoothstep(-0.20, 0.16, tall - crest * 0.60), 0.42 * (1.0 - uSoft)); ao *= clamp(0.78 + 0.46 * open, 0.50, 1.14) * (1.0 + 0.16 * grain); }
@@ -424,7 +424,7 @@ void main() {
     c += (uSunCol * lit * 5.0 + glow * 3.0) * spark * exp(-dist * uLens * 0.040) * smoothstep(1.6, 4.0, dist) * mix(1.35, 2.6, day); }
   #endif
   #ifndef OUTER
-  c *= 1.0 - trod * (0.07 + 0.16 * dug); if (uTrod.w > 0.0) { float far1 = dot(inP - vec2(0.0, 28.0), inP - vec2(0.0, 28.0)); if (far1 < 14000.0) { // after dark the party lights the hill round it, and every string of bulbs the snow of the way in
+  c *= 1.0 - trod * (0.03 + 0.07 * dug); if (uTrod.w > 0.0) { float far1 = dot(inP - vec2(0.0, 28.0), inP - vec2(0.0, 28.0)); if (far1 < 14000.0) { // after dark the party lights the hill round it, and every string of bulbs the snow of the way in
     float rows = 0.0, face1 = 0.75 + 0.9 * b.y; if (inP.y < 6.0) { vec4 z = inP.yyyy + vec4(8.2, 20.0, 33.0, 46.0); z = exp(-z * z * 0.050); rows = (z.x * 1.3 + z.y + z.z + z.w) * exp(-vRide.x * vRide.x * 0.0085); }
     c += uTrod.w * vec3(0.90, 0.92, 0.95) * ao * (vec3(1.0, 0.47, 0.20) * (0.85 * (1.0 - 0.86 * trod) * exp(-far1 * 0.00050)) + mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.30, 0.42), 0.5 + 0.5 * sin(vRide.x * 0.55 + inP.y * 0.16)) * rows * 0.60 * face1); } }
   if (ice > 0.01) { // old ice: every winter is a band, it breaks into flat faces, light goes in, loses its red and comes back blue; far down there is no light at all
