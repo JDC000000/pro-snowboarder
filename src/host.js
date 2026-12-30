@@ -1,7 +1,9 @@
 // The two hosts, a woman and a man at one small desk: both are on screen for the whole ride, look about, blink and pull faces, and now and then one of them says something. Their pictures come from tools/host_portrait.py, their voices are a computer's and their words are in tools/host_lines.txt (tools/voice_build.py).
 // makeHost({ sound }) gives { el, watch(event, t), say(kind, t), react(kind), family, line, fresh(), stop() }. watch: every event of the ride, for the tricks and the faces. say: the moments the game names itself: start, chug, bong, crew (the girls behind you, on a card of their own: tools/crew_portrait.py), named (with its kind: 'named:cliff', 'air', 'pipe', 'hip'), glory, fizz, crash, caught, win. t: ride seconds.
+// opening: at the drop-in, a few pro tips for a high score, or false when none are due. me: { name, ahead, behind }, who rides and who stands next to that name on the board; without a name the lines that use one stay away.
 // Neither has to be asked sparingly: they choose what is worth a word (makeTalk), and let the rest pass with a face. say() answers the line, or false. No line comes twice on one run, and which one comes is counted, not drawn by chance. adult and drink lines are left out in family mode; a kind with nothing left then stays quiet. hot: innuendo.
 import { makeBand } from './band.js'; import { MORE } from './lines.js';
+import { isRude } from './board.js';
 export const LINES = [
   { id: 'start1', who: 'H', kind: 'start', say: 'Stretch first, hot stuff!', at: [0, 2.016], adult: 1, hot: 1 },
   { id: 'start2', who: 'G', kind: 'start', say: 'Go shred the gnar!', at: [2.266, 1.536] },
@@ -197,11 +199,55 @@ export const LINES = [
   { id: 'fizz6', who: 'G', kind: 'fizz', say: 'Popped too early. We\'ve all been there!', at: [541.553, 2.289], adult: 1, hot: 1 },
   { id: 'intro-bonus1', who: 'G', kind: 'intro:bonus', say: 'Get bonus points when you grab a pint, joint, or bikini on the run down!', at: [546.402, 4.652], drink: 1, adult: 1 },
   { id: 'intro-family1', who: 'G', kind: 'intro:family', say: 'Get bonus points when you grab a root beer or a scarf on the run down!', at: [551.304, 4.395] },
+  { id: 'tip-11', who: 'H', kind: 'tip:1', say: 'New trick on every jump! That feeds the multiplier!', at: [555.949, 3.613] },
+  { id: 'tip-12', who: 'G', kind: 'tip:1', say: 'Grab early, hold it long, land it clean!', at: [559.812, 2.531] },
+  { id: 'tip-21', who: 'H', kind: 'tip:2', say: 'Slash between jumps! It keeps your multiplier alive!', at: [562.593, 3.667] },
+  { id: 'tip-22', who: 'G', kind: 'tip:2', say: 'Same trick twice? Chump change. Mix it up!', at: [566.51, 2.844] },
+  { id: 'tip-32', who: 'G', kind: 'tip:3', say: 'Spinning? Grab too! One jump, way more points!', at: [573.446, 2.996] },
+  { id: 'tip-41', who: 'H', kind: 'tip:4', say: 'Giant mushrooms? Ride right through. A thousand points!', at: [576.692, 3.847] },
+  { id: 'tip-42', who: 'G', kind: 'tip:4', say: 'Let go of the spin just before you land. Bonus!', at: [580.789, 3.132] },
+  { id: 'tip-51', who: 'H', kind: 'tip:5', say: 'Big multiplier? Ride straight to bank it!', at: [584.171, 3.002] },
+  { id: 'tip-52', who: 'G', kind: 'tip:5', say: 'Wiped out? Rewind! You get three a run!', at: [587.423, 2.48] },
+  { id: 'start17', who: 'H', kind: 'start', say: '{name}, for real: known for being too good to be true!', at: [590.153, 3.114], nm: 1 },
+  { id: 'start18', who: 'G', kind: 'start', say: '{name} is in the gate. Hide the trophies!', at: [593.517, 2.576], nm: 1 },
+  { id: 'start19', who: 'H', kind: 'start', say: '{ahead} is next. Go get it!', at: [596.343, 2.728], nm: 1 },
+  { id: 'start20', who: 'G', kind: 'start', say: '{ahead} can hear you coming!', at: [599.321, 1.656], nm: 1 },
+  { id: 'trick1', who: 'G', kind: 'trick', say: '{name} has glory tattooed on the back!', at: [604.126, 2.417], nm: 1 },
+  { id: 'trick2', who: 'H', kind: 'trick', say: 'Write that down, kids. That\'s {name}!', at: [606.793, 2.855], nm: 1 },
+  { id: 'trick3', who: 'G', kind: 'trick', say: '{name} could land that on a lunch tray!', at: [609.898, 2.394], nm: 1 },
+  { id: 'trick4', who: 'H', kind: 'trick', say: 'Sign my board, {name}!', at: [612.542, 1.57], nm: 1 },
+  { id: 'trick5', who: 'G', kind: 'trick', say: 'They should put {name} on a cereal box!', at: [614.361, 2.249], nm: 1 },
+  { id: 'huge21', who: 'H', kind: 'huge', say: 'Paging {name}! Please return to earth!', at: [616.86, 2.985], nm: 1 },
+  { id: 'huge22', who: 'G', kind: 'huge', say: '{name} just filed a flight plan!', at: [620.095, 2.395], nm: 1 },
+  { id: 'huge23', who: 'H', kind: 'huge', say: 'It\'s a bird! It\'s a plane! It\'s {name}!', at: [622.739, 3.001], nm: 1 },
+  { id: 'named4', who: 'G', kind: 'named', say: 'Put up a plaque: {name} was here!', at: [625.991, 2.309], nm: 1 },
+  { id: 'named5', who: 'H', kind: 'named', say: 'The locals are taking notes, {name}!', at: [628.549, 2.111], nm: 1 },
+  { id: 'glory12', who: 'G', kind: 'glory', say: 'Glory looks good on you, {name}!', at: [630.91, 1.804], nm: 1 },
+  { id: 'glory13', who: 'H', kind: 'glory', say: 'Glory knows {name} by name!', at: [632.965, 1.9], nm: 1 },
+  { id: 'crash19', who: 'H', kind: 'crash', say: 'Shake it off, {name}. Legends bounce!', at: [635.115, 2.475], nm: 1 },
+  { id: 'crash21', who: 'H', kind: 'crash', say: 'Up you get, {name}! We love a comeback!', at: [640.739, 2.323], nm: 1 },
+  { id: 'crash22', who: 'G', kind: 'crash', say: '{name} meant to do that. Write it down!', at: [643.312, 2.333], nm: 1 },
+  { id: 'caught7', who: 'H', kind: 'caught', say: 'Easy, everybody! There\'s only one {name}!', at: [645.895, 2.677], nm: 1 },
+  { id: 'caught8', who: 'G', kind: 'caught', say: '{name} has a fan club. They\'re fast!', at: [648.822, 2.361], nm: 1 },
+  { id: 'win21', who: 'G', kind: 'win', say: '{name} knows second place is first loser!', at: [651.433, 2.78], nm: 1 },
+  { id: 'win22', who: 'H', kind: 'win', say: 'Ladies and gentlemen: {name}!', at: [654.463, 2.635], nm: 1 },
+  { id: 'win23', who: 'G', kind: 'win', say: 'Somebody pour {name} a cold one!', at: [657.348, 2.616], drink: 1, nm: 1 },
 ];
 LINES.push(...MORE); // these have files of their own
 // ---- which line, and when ----
 // Two of them, turn about. turn: whose go it is, 'H' or 'G'. The line heard least so far comes first, so a week of play works its way through all of them before one comes back.
-const root = (k) => String(k).split(':')[0], fits = (family, used) => LINES.filter((l) => !used.has(l.id) && !(family && (l.drink || l.adult)));
+const root = (k) => String(k).split(':')[0], fits = (family, used) => LINES.filter((l) => !l.nm && !used.has(l.id) && !(family && (l.drink || l.adult)));
+// ---- names ----
+// A name as they say it, or '' when it is better left out: up to 14 letters, a longer one is cut after a whole word. What hangs on the end goes, but for the full stop of an initial.
+export function nameFit(n) {
+  const dot = (q) => (/(^| )\p{L}\.$/u.test(q) ? q : q.replace(/[\s.!?_&'-]+$/u, '')); let s = dot(String(n ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} .'&!?_-]/gu, '').replace(/\s+/g, ' ').trim()); const long = (q) => [...q].length > 14;
+  while (long(s) && s.includes(' ')) s = dot(s.slice(0, s.lastIndexOf(' '))); return !s || long(s) || !/[\p{L}\p{N}]/u.test(s) || /^(nobody|rider|player( \d)?)$/i.test(s) || isRude(s) ? '' : s;
+}
+export const tell = (l, me) => (l.nm ? l.say.replace(/\{(\w+)\}/g, (_, k) => me?.[k] || '').replace(/\.(?=[.,:!?])/g, '') : l.say); // the words on screen
+const NAMED = LINES.filter((l) => l.nm), GOOD = /^(big|huge|grab|poked|tail|method|stale|spin|cork|flip|fakie|butter|rail)$/, EVERY = 3; // EVERY: at least this many lines without a name between two with one
+const suits = (l, kinds) => kinds.some((k) => k === l.kind || l.kind === 'named' && root(k) === 'named' || l.kind === 'trick' && GOOD.test(k)), can = (l, me, family) => !!me?.name && !(family && (l.drink || l.adult)) && l.say.match(/\{\w+\}/g).every((q) => me[q.slice(1, -1)]);
+// The sets of pro tips, the most useful first; the one heard least comes next.
+export const TIPS = [...new Set(LINES.filter((l) => root(l.kind) === 'tip').map((l) => l.kind))];
 const heard = (l, said) => (said[l.id] || 0) * (l.hot ? 0.6 : 1); // innuendo is a fifth of the lines and comes back a little sooner than the rest
 // Within one kind and one voice the innuendo is spread evenly among the rest, a clean one first, so a first evening is no ruder than a whole week.
 const PLACE = new Map(); for (const l of LINES) { const all = LINES.filter((q) => q.kind === l.kind && q.who === l.who && !q.hot === !l.hot); PLACE.set(l, l.hot ? (all.indexOf(l) + 1) / (all.length + 1) : all.indexOf(l) / all.length); }
@@ -220,18 +266,20 @@ export function kindsOf(t) {
   k.push(t.sig || t.spin >= 720 || t.flips > 1 || air > 2.6 ? 'huge' : 'big'); return k;
 }
 // How much a moment is worth, and how long it has been quiet before such a one gets a word. The same sort of moment is worth a little less each time it comes round on one ride.
-const WORTH = { start: 5, intro: 5, win: 5, chug: 5, bong: 5, crash: 4, caught: 4, fizz: 3, air: 3, crew: 2, trick: 2, glory: 1, slash: 1 }, SORT = { named: 'air', huge: 'air', big: 'trick', grab: 'trick', poked: 'trick', tail: 'trick', method: 'trick', stale: 'trick', spin: 'trick', cork: 'air', flip: 'air', fakie: 'trick', butter: 'trick', rail: 'trick', bonk: 'trick', sketchy: 'trick' }, sort = (k) => SORT[root(k)] || root(k);
+const WORTH = { start: 5, intro: 5, tip: 5, win: 5, chug: 5, bong: 5, crash: 4, caught: 4, fizz: 3, air: 3, crew: 2, trick: 2, glory: 1, slash: 1 }, SORT = { named: 'air', huge: 'air', big: 'trick', grab: 'trick', poked: 'trick', tail: 'trick', method: 'trick', stale: 'trick', spin: 'trick', cork: 'air', flip: 'air', fakie: 'trick', butter: 'trick', rail: 'trick', bonk: 'trick', sketchy: 'trick' }, sort = (k) => SORT[root(k)] || root(k);
 const QUIET = (w) => (w >= 5 ? 1 : w >= 4 ? 9 : w >= 3 ? 16 : w >= 2 ? 21 : w >= 1 ? 27 : 99);
 export function makeTalk({ said = {} } = {}) {
-  const used = new Set(); let at = -99, turn = 'H', n = {}, spoken = 0, last = 0, greet = 0;
-  return { said, used, get turn() { return turn; }, get at() { return at; }, spoke(l, t) { at = t; if (l.who !== 'C') turn = l.who === 'H' ? 'G' : 'H'; }, /* a word from outside this list, so the next one keeps its distance */ fresh() { used.clear(); },
+  const used = new Set(); let at = -99, turn = 'H', n = {}, spoken = 0, last = 0, greet = 0, me = null, since = 2; const named = []; // since: lines said since a name was. named: those with a name heard this visit, in order
+  // One with a name in it, when it is time for one. None comes back before half of all the others were heard: some moments are too rare to wait for every last one
+  const byName = (kinds, family) => { if (!me || since < EVERY) return null; const all = NAMED.filter((l) => can(l, me, family)), late = named.slice(-Math.ceil(all.length * 0.5)), l = least(all.filter((q) => suits(q, kinds) && !late.includes(q) && !used.has(q.id)), said, turn); if (l) named.push(l); return l || null; };
+  return { said, used, get turn() { return turn; }, get me() { return me; }, set me(q) { const f = (k) => nameFit(q?.[k]), name = f('name'), o = (v) => (v.toLowerCase() === name.toLowerCase() ? '' : v); me = name ? { name, ahead: o(f('ahead')), behind: o(f('behind')) } : null; }, get at() { return at; }, spoke(l, t) { at = t; if (l.who !== 'C') turn = l.who === 'H' ? 'G' : 'H'; }, /* a word from outside this list, so the next one keeps its distance */ fresh() { used.clear(); },
     ride() { at = -99; n = {}; last = 0; }, // the clock of a new ride starts at nought
     offer(kinds, t, family = false) { // kinds: one or more that are all true of this moment. t: ride seconds. -> the line, or null: let it pass
       kinds = [].concat(kinds); if (!kinds.length) return null; if (t < 3 && last > 8) { at = -99; n = {}; } last = t; if (t < at) at = t - 8; // wound back
       if (kinds[0] === 'start' && greet++ % 2) return null; // they greet every other ride
       const s = kinds.map(sort).sort((a, b) => WORTH[b] - WORTH[a])[0], w = WORTH[s] - (WORTH[s] < 5 ? n[s] || 0 : 0); if (s === 'crew' && n.crew || t - at < QUIET(w)) return null;
-      const fit = fits(family, used), c = (l) => heard(l, said); let best = null; for (let i = 0; i < kinds.length; i++) { const k = kinds[(i + spoken) % kinds.length], l = least(fit.filter((q) => q.kind === k), said, turn); if (l && (!best || c(l) < c(best) || c(l) === c(best) && best.who !== turn && l.who === turn)) best = l; }
-      const l = best || pickLine(kinds[0], family, { ...said }, new Set(used), turn); if (!l) return null; said[l.id] = (said[l.id] || 0) + 1; used.add(l.id); if (l.kind !== 'crew') turn = l.who === 'H' ? 'G' : 'H'; at = t; n[s] = (n[s] || 0) + 1; spoken++; return l; } };
+      const fit = fits(family, used), c = (l) => heard(l, said); let best = root(kinds[0]) === 'tip' ? fit.find((q) => q.kind === kinds[0]) : byName(kinds, family); if (!best) for (let i = 0; i < kinds.length; i++) { const k = kinds[(i + spoken) % kinds.length], l = least(fit.filter((q) => q.kind === k), said, turn); if (l && (!best || c(l) < c(best) || c(l) === c(best) && best.who !== turn && l.who === turn)) best = l; }
+      const l = best || pickLine(kinds[0], family, { ...said }, new Set(used), turn); if (!l) return null; said[l.id] = (said[l.id] || 0) + 1; used.add(l.id); if (l.kind !== 'crew') turn = l.who === 'H' ? 'G' : 'H'; if (l.nm) since = 0; else if (!/^(crew|intro|tip)/.test(l.kind)) since++; at = t; n[s] = (n[s] || 0) + 1; spoken++; return l; } };
 }
 // ---- the desk ----
 // Both sit at one small desk in the lower left corner for the whole ride: he on the left, she on the right, small while quiet and nearly half as big again while talking, the head coming out over the edge of the box. Their words stand beside them, clear of the rider and the hint; under a thumb the desk moves up out of its way and the words go below it.
@@ -265,7 +313,8 @@ export function makeHost({ sound = null, lean = false, mute = false } = {}) { //
   let toldBand = {}; try { toldBand = JSON.parse(localStorage.getItem('video-part-band')) || {}; } catch { /* as above */ } const band = makeBand({ said: toldBand }); let bandRide = null, bandAt = 0;
   const talk = makeTalk({ said }), words = el.lastChild, still = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => still.matches || !!el.closest('.calm');
   const seat = (who, cls, n) => ({ who, box: el.querySelector(cls), pic: el.querySelector(`${cls} b`), n, shown: -1, face: 0, from: 0, till: 0, then: 0 }), C = { G: seat(3, '.cast .G', N), H: seat(11, '.cast .H', N), crew: seat(23, '.guest i', NC) };
-  let off = 0, next = null, now = null, family = false, held = null, heldOff = 0; // now: the line being said. held: a named jump, waiting for the landing of the very same moment
+  let off = 0, now = null, line = [], soon = 0, flying = 0, rides = 0, tipAt = 0, tipped = false, // line: what is still to be said at the start, each with the ride's second it was due. tipAt: the ride that had the last tips. tipped: heard some this visit
+     family = false, held = null, heldOff = 0; // now: the line being said. held: a named jump, waiting for the landing of the very same moment
   const show = (s, f) => { if (s.shown !== f) { s.shown = f; s.pic.style.backgroundPosition = `${f / (s.n - 1) * 100}% 0`; } }, h = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
   // The face of the moment is worked out from the clock: a look at the slope, a look at the other, a blink. Thirteen glances a second at the clock, and the page is only touched when a face changes.
   const quiet = (s, t) => { const k = Math.floor((t + s.who * 0.37) / 2.3), u = (t + s.who * 0.37) - k * 2.3, a = h(k * 131 + s.who), b = 0.3 + 1.5 * h(k * 77 + s.who * 5), d = u - b; if (!calm() && d >= 0 && d < 0.23) return d < 0.075 || d > 0.15 ? FACE.half : FACE.shut; return a < 0.46 ? FACE.idle : a < 0.82 ? FACE.action : a < 0.94 ? FACE.partner : FACE.grin; };
@@ -275,13 +324,17 @@ export function makeHost({ sound = null, lean = false, mute = false } = {}) { //
   const pull = (who, face, secs, wait = 0, after = 0, hop = 0) => { const s = C[who], t = performance.now() / 1000; if (now && now.l.who === who) return; s.face = FACE[face]; s.from = t + wait; s.till = s.from + secs; s.then = s.till + after; if (hop && !calm()) s.box.animate?.([{ translate: '0 0' }, { translate: `0 ${-hop}%`, offset: 0.35 }, { translate: '0 0' }], { duration: 380, delay: wait * 1000, easing: 'ease-out' }); };
   const both = (face, secs, after = 0, hop = 0) => { const g = talk.turn === 'G'; pull(g ? 'G' : 'H', face, secs, 0, after, hop); pull(g ? 'H' : 'G', face, secs, 0.16, after, hop); };
   const react = (kind) => { const s = sort(kind); if (s === 'crash') both('wince', 1.5, 0, -5); else if (s === 'caught') both('shock', 1, 1.2, 4); else if (s === 'air' || s === 'fizz' || s === 'win') both('wow', 1.2, 1.1, 8); else if (root(kind) === 'sketchy') both('wince', 0.8, 0.8); else if (s === 'trick' || s === 'glory' || s === 'slash' || s === 'crew') pull(talk.turn, 'grin', 1.3, 0, 0, 3); };
-  let lastWord = -1e9; const shut = () => { if (now) lastWord = performance.now(); now = null; el.classList.remove('on', 'crew'); C.G.box.classList.remove('talk'); C.H.box.classList.remove('talk'); if (next) { const [k, t] = next; next = null; say([k], t); } };
+  let lastWord = -1e9; const shut = () => { if (now) lastWord = performance.now(); now = null; el.classList.remove('on', 'crew'); C.G.box.classList.remove('talk'); C.H.box.classList.remove('talk'); go(); };
+  // The start is said one after the other, never over each other, and waits while he is in the air: the first jump is his. After 25 seconds it is no start any more.
+  const wall = () => performance.now() / 1000, go = () => { clearTimeout(soon); if (!line.length || now) return; const [k, t0, w0] = line[0], u = wall() - w0; if (u > 25) { line = []; return; } if (u < 0 || wall() < flying) { soon = setTimeout(go, 150); return; } line.shift(); if (say([k], t0 + u)) { if (root(k) === 'tip' && !line.length) tipped = true; /* cut short before the last of them: they come again */ } else go(); };
+  const queue = (kinds, t, wait = 0) => { line = kinds.map((k) => [k, t, wall() + wait]); go(); };
+  const cut = () => { line = []; clearTimeout(soon); if (now && /^(intro|tip)/.test(now.l.kind)) { clearTimeout(off); sound?.voice?.(null); shut(); } }; // something bigger has happened
   function say(kinds, t) { // the line, or false: then they only pull a face
-    clearTimeout(heldOff); held = null; const l = now ? null : talk.offer(kinds, t, family); if (kinds.length) react(kinds[0]); if (!l) return false; try { localStorage.setItem('video-part-said-3', JSON.stringify(said)); } catch { /* fine without */ }
+    clearTimeout(heldOff); held = null; if (/^(crash|caught|win)/.test(kinds[0])) cut(); const l = now ? null : talk.offer(kinds, t, family); if (kinds.length) react(kinds[0]); if (!l) return false; try { localStorage.setItem('video-part-said-3', JSON.stringify(said)); } catch { /* fine without */ }
     return speak(l);
   }
   function speak(l) { // the words, the faces and the voice
-    const crew = l.kind === 'crew', other = l.who === 'H' ? 'G' : 'H', secs = Math.max(SHOW, l.at[1] + 0.45); now = { l, t: performance.now() / 1000 }; words.textContent = l.say; words.style.maxWidth = l.say.length > 24 ? `min(${(Math.min(l.say.length, 60) * 0.24 + 2.4).toFixed(1)}em, 62vw)` : ''; el.classList.add('on'); el.classList.toggle('her', l.who === 'H'); el.classList.toggle('crew', crew);
+    const crew = l.kind === 'crew', other = l.who === 'H' ? 'G' : 'H', secs = Math.max(SHOW, l.at[1] + 0.45); now = { l, t: performance.now() / 1000 }; const text = tell(l, talk.me); words.textContent = text; words.style.maxWidth = text.length > 24 ? `min(${(Math.min(text.length, 60) * 0.24 + 2.4).toFixed(1)}em, 62vw)` : ''; el.classList.add('on'); el.classList.toggle('her', l.who === 'H'); el.classList.toggle('crew', crew);
     if (crew) both('partner', 0.5, secs - 0.8); else { C[l.who].box.classList.add('talk'); C[l.who].till = C[l.who].then = 0; if (!/crash|caught/.test(l.kind)) pull(other, 'partner', secs * 0.55, 0.1, 1.2); else pull(other, 'wince', secs * 0.5, 0, 1.2); }
     if (l.kind !== 'band' && !l.own) sound?.voice?.(l.at[0], l.at[1]); else if (!mute) ownVoice(l); clearTimeout(off); off = setTimeout(shut, secs * 1000); tick(); return l;
   }
@@ -289,15 +342,18 @@ export function makeHost({ sound = null, lean = false, mute = false } = {}) { //
   async function ownVoice(l) { const from = performance.now(); try { const r = await fetch(`${base}${l.own ? 'lines' : 'band'}/${l.id}.mp3`); if (!r.ok) return; const C = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(1, 1, 24000), d = await r.arrayBuffer(), b = await new Promise((ok, no) => { const p = C.decodeAudioData(d, ok, no); p?.catch?.(no); }); if (now?.l === l && performance.now() - from < 2500 && sound?.voice?.(0, l.at[1], b)) { now.t = performance.now() / 1000; clearTimeout(off); off = setTimeout(shut, (l.at[1] + 0.45) * 1000); } } catch { /* the words are there to read */ } }
   // Once a frame. A ride is known by its own object, so a new one is noticed by itself. near: seconds to the next feature. left: seconds to the finish line. song: the id of the song that is heard, or null.
   function idle(run, { near = 99, left = 99, song = null } = {}) {
-    if (bandRide !== run) { bandRide = run; bandAt = 0; band.ride(); } const t = run.s.t, party = run.finished ? run.sinceLine : -1, real = performance.now(); if (real < bandAt) return null; bandAt = real + 250; if (now || next || held || !band.due) return null;
+    if (bandRide !== run) { bandRide = run; bandAt = 0; band.ride(); } const t = run.s.t, party = run.finished ? run.sinceLine : -1, real = performance.now(); if (real < bandAt) return null; bandAt = real + 250; if (now || line.length || held || !band.due) return null;
     const l = band.offer({ t, still: party >= 0 ? (real - lastWord) / 1000 : Math.min(t - talk.at < 0 ? 99 : t - talk.at, (real - lastWord) / 1000), ground: run.s.mode === 'ground' && !run.chaser, eta: Math.min(near, left), party, family, song }); if (!l) return null;
     talk.spoke(l, t); try { localStorage.setItem('video-part-band', JSON.stringify(toldBand)); } catch { /* fine without */ } return speak(l);
   }
   const clock = (t) => (Number.isFinite(t) ? t : performance.now() / 1000);
   return { el, LINES, react, idle, get family() { return family; }, set family(v) { family = !!v; el.classList.toggle('family', family); }, get busy() { return !!now; }, get line() { return now?.l || null; },
     say(kind, t) { t = clock(t); if (root(kind) === 'named') { clearTimeout(heldOff); held = [kind]; heldOff = setTimeout(() => held && say(held, t), 60); return true; } return say(held ? [...held, kind] : [kind], t); }, // a named jump and the trick that was landed on it are one moment
-    watch(e, t) { const d = e.data || {}; if (e.type === 'land') { const k = kindsOf(d.trick); if (k.length) say(held ? [...k, ...held] : k, clock(t)); } else if (e.type === 'butter') { const k = kindsOf(d.did); if (k.length) say(k, clock(t)); } else if (e.type === 'slash') { if (d.speed > 20) say(['slash'], clock(t)); } else if (e.type === 'chaser' || e.type === 'slab') both('shock', 1.6, 0, 5); else if (e.type === 'escaped' || e.type === 'chasergone') both('wow', 0.9, 1.4, 6); else if (e.type === 'takeoff' && d.popped) for (const k of ['G', 'H']) if (performance.now() / 1000 > C[k].then) pull(k, 'action', 1.4, k === 'G' ? 0.1 : 0); }, // every event of the ride, in order
-    intro(t = 0) { shut(); return say([family ? 'intro:family' : 'intro:bonus'], clock(t)); }, // how to win
+    watch(e, t) { const d = e.data || {}; if (e.type === 'takeoff') flying = wall() + 4; else if (/^(land|bail|reset|rail)$/.test(e.type)) flying = 0; else if (/^(chaser|slab)$/.test(e.type)) cut(); if (e.type === 'land') { const k = kindsOf(d.trick); if (k.length) say(held ? [...k, ...held] : k, clock(t)); } else if (e.type === 'butter') { const k = kindsOf(d.did); if (k.length) say(k, clock(t)); } else if (e.type === 'slash') { if (d.speed > 20) say(['slash'], clock(t)); } else if (e.type === 'chaser' || e.type === 'slab') both('shock', 1.6, 0, 5); else if (e.type === 'escaped' || e.type === 'chasergone') both('wow', 0.9, 1.4, 6); else if (e.type === 'takeoff' && d.popped) for (const k of ['G', 'H']) if (performance.now() / 1000 > C[k].then) pull(k, 'action', 1.4, k === 'G' ? 0.1 : 0); }, // every event of the ride, in order
+    intro(t = 0) { cut(); shut(); queue([family ? 'intro:family' : 'intro:bonus'], clock(t)); return now?.l || false; }, // how to win
+    // Pro tips, two or three short sentences: on the first ride of every visit, then on every fourth ride until each set was heard three times. wait: seconds before they begin, when he is busy drinking at the gate. False: not this time
+    opening(t = 0, wait = 0) { rides++; const n = (k) => said[LINES.find((l) => l.kind === k).id] || 0, set = [...TIPS].sort((a, b) => n(a) - n(b))[0]; if (tipped && (wait || rides - tipAt < 4 || n(set) > 2)) return false; cut(); shut(); tipAt = rides; queue([set, set], clock(t), wait); return true; },
+    get me() { return talk.me; }, set me(q) { talk.me = q; },
     fresh() { talk.fresh(); }, // a new run
-    stop() { next = null; clearTimeout(off); clearTimeout(heldOff); held = null; shut(); talk.ride(); sound?.voice?.(null); } };
+    stop() { line = []; flying = 0; clearTimeout(soon); clearTimeout(off); clearTimeout(heldOff); held = null; shut(); talk.ride(); sound?.voice?.(null); } };
 }

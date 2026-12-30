@@ -88,6 +88,12 @@ const HILLS = [
 const OWN = { 'x-games': ['truss', 'none', [0xff2f8a, 0x19c8e8, 2]], seymour: ['logs', 'none', [0xff6a1f, 0x7b2ff0, 0]], callahan: ['steps', 'none', [0x12b3ff, 0xfff1d8, 0]], 'peak-chair': ['ribs', 'none', [0xff2a5f, 0xffffff, 1]], backcountry: ['lychgate', 'none', [0x7b2ff0, 0xffa81a, 2]], 'last-light': ['bulbs', 'church', [0xff6414, 0x0d86c9, 0]], 'broken-stairs': ['steps', 'viaduct', [0xffb80a, 0x23282b, 1]], 'the-far-teeth': ['ribs', 'ship', [0xff2f86, 0xffffff, 1]], 'second-shift': ['truss', 'wheel', [0x10c4ea, 0xff3fa0, 2]], 'needle-and-thread': ['logs', 'oldtree', [0xffc21a, 0x7a1f16, 0]], 'the-undertaker': ['lychgate', 'sexton', [0x6a22c8, 0xf2ead8, 2]], lake: ['boats', 'lighthouse', [0xe0203c, 0xf0e2c4, 2]] }; // lake: only days have it
 export function ownOf(m) { let o = OWN[m?.id]; if (!o) { const k = { alaska: 'the-far-teeth', park: 'second-shift', trees: 'needle-and-thread' }[m?.kind] || ['last-light', 'broken-stairs', 'lake'][(m?.seed || 0) % 3]; o = OWN[k]; } return { finish: o[0], mark: o[1], flags: o[2] }; }
 export const MOUNTAINS = HILLS;
+// Names people here give to places on a run that had none: a roll, a ledge, the second hit of a set, a cliff on the harder way. [name, z, way (0 the main one, counted from 1), metres to the left].
+// Only the signs read them. They are not in `named`: they pay nothing, count for nothing and are never written down, and the hill is the same with or without them.
+export const LABELS = {
+  'peak-chair': [['West Bowl', 440, 1], ['the Hopper', 933], ['Cushy Tushy', 1010, 2], ['Frog Hollow Hit', 1107, 2], ['Pleasure Pillow', 1225], ['Pillow Island', 1250], ['Cat Track Gap', 1300]],
+  backcountry: [['Musical Bumps', 112], ['the Waterfall', 550, 1], ['Double Trouble', 671], ['the Floater', 704], ['Pitter Patter', 750], ['the Step Down', 842, 2], ["Smack 'em Dack 'em", 900, 2], ['the Trickster', 1010, 2], ['the Decline Gap', 1290]],
+};
 // The first ride of a new player: big snowy trees, the city lights below.
 export const FIRST_RIDE = 'seymour', firstHill = () => HILLS.findIndex((m) => m.id === FIRST_RIDE);
 // Older versions saved another mountain: a number in versions 4 and 5, a name in version 6. Each now opens the zone that is most like it; none, or nonsense, gives the first ride.
@@ -340,6 +346,7 @@ export function makeTerrain(seed = 1, mountain = HILLS[firstHill()]) {
   if (lift) { const y = (z) => t.height(lift.x, z), zs = []; for (let z = lift.z ? lift.z - 84 * Math.floor((lift.z - 60) / 84) : 96; z < 1370; z += 84) if (near(lift.x, z) > 8) zs.push(z); t.lift = { twentySeven: lift.z || 0, base: { x: lift.x, y: y(1404), z: 1404 }, top: { x: lift.x, y: y(36), z: 36 }, towers: zs.map((z) => ({ x: lift.x, y: y(z), z, h: 10.5 })), gap: 16, speed: 2.4 }; } else t.lift = null;
   for (const q of t.props) q.y = t.height(q.x, q.z) + (q.up || 0);
   t.named = features.filter((f) => f.called && !f.way).map((f) => ({ name: f.name, z: f.z, x: f.lipX ?? f.x, kind: f.kind, type: f.type, len: lengthOf(f), wide: f.wide, yaw: f.yaw }));
+  t.labels = (HILLS.includes(mountain) && LABELS[mountain.id] || []).map(([name, z, way = 0, w = 0]) => ({ name, ...t.at(z, w, way), way, wide: features.find((f) => f.way === way && Math.abs(f.z - z) < 2)?.wide ?? 12 })).sort((a, b) => a.z - b.z);
   t.scenes = (mountain.scenes || []).map(([type, z, w = 0, len = 10, yaw = 0], i) => { const q = t.at(z, w), r = rails.find((o) => o.scene === i); return { type, x: q.x, y: t.height(q.x, q.z), z: q.z, yaw: r ? r.yaw : q.yaw + yaw, len, ...(r && { pts: r.pts, rail: r.id }) }; });
   for (const q of t.scenes.filter((o) => o.type === 'mushrooms')) for (const back of [14, 30, 46, 62]) { const z = q.z - back, x = t.lineX(z) + q.x - t.lineX(q.z); t.scenes.push({ type: 'clear', x, y: t.height(x, z), z, yaw: 0, len: 0 }); } // the giant mushrooms are to be seen from the way: no hoarding stands in front of them
   far = B = null; t.pickups = treats(t, features, forks, seed); return t; // only the shaping needed those two: what is kept of a hill lives as long as the hill

@@ -1,6 +1,6 @@
 // The rider: one body in simulated clothes, skinned to 17 bones, posed by maths from one snapshot of the ride.
 // Board space: +z nose, +y up. A regular rider faces -x (right of travel); goofy is the mirror image.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { makePlait } from './plait.js';
 import { outdoors } from './shade.js'; import { isLean, picture } from './files.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -587,12 +587,12 @@ export function makeRider(scene, kit) {
     for (const n of names) { const k = /^(thigh|shin|foot)/.test(n) ? null : /^(farm|half|roll|hand)L/.test(n) ? 'gloveL' : /^(farm|half|roll|hand)R/.test(n) ? 'gloveR' : /^(head|neck)/.test(n) ? 'lens' : 'jacket'; if (k) put('trim', n, air[k].m); else { const b = looseOf('trim').B[ix[n]]; b.matrix.copy(OFF); b.matrixWorldNeedsUpdate = true; } }
   }
   // what he holds to his mouth: prop is a place for a thing whose foot is at the origin, its mouth end up +y, its handle toward +x. See gags.js
-  const prop = new THREE.Group(), gm = V(), gx = V(), gy = V(), gz = V(), go = V(), gh = [V(), V()]; prop.matrixAutoUpdate = false; prop.visible = false; tilt.add(prop);
+  let plait = null; const blow = V(), prop = new THREE.Group(), gm = V(), gx = V(), gy = V(), gz = V(), go = V(), gh = [V(), V()]; prop.matrixAutoUpdate = false; prop.visible = false; tilt.add(prop);
   const holdUp = (G, neck) => { const cs = Math.cos(G.phi), sn = Math.sin(G.phi); gm.copy(neck).addScaledVector(a, 0.085).addScaledVector(pole, 0.155); gy.copy(UP).multiplyScalar(cs).addScaledVector(gf, -sn); gx.copy(NOW.sh).multiplyScalar(-1).addScaledVector(gy, NOW.sh.dot(gy)).normalize(); gz.crossVectors(gx, gy);
     go.copy(gm).addScaledVector(gf, cs * G.r).addScaledVector(UP, sn * G.r).addScaledVector(gy, -G.h); gh[1].copy(go).addScaledVector(gy, G.h * G.grip).addScaledVector(gx, G.out); gh[0].copy(go).addScaledVector(gy, G.h * (G.grip2 ?? 0.2)).addScaledVector(gx, -G.out); };
   const follow = (hand) => { gm.copy(hand).sub(gh[1]).add(go); prop.matrix.makeBasis(gx, gy, gz).setPosition(gm); prop.matrixWorldNeedsUpdate = true; };
   return {
-    root, prop, gag: null, act: null, get look() { return look; }, deck, outfit, light, board: (i) => { plank = BOARDS[pick(i, BOARDS.length)]; paint(); return plank; }, style: (i) => (Y_ = STYLES[pick(i, STYLES.length)]), sun: U.uSunK, goofy: false, joints: { hip, chest, foot, want, elbow, knee: knees }, held: () => gap, // gap: how far the hand that grabs is from the board, metres
+    root, prop, gag: null, act: null, she: false /* a plait under the helmet, nothing else: nobody's ride is another for it */, get look() { return look; }, deck, outfit, light, board: (i) => { plank = BOARDS[pick(i, BOARDS.length)]; paint(); return plank; }, style: (i) => (Y_ = STYLES[pick(i, STYLES.length)]), sun: U.uSunK, goofy: false, joints: { hip, chest, foot, want, elbow, knee: knees }, held: () => gap, // gap: how far the hand that grabs is from the board, metres
     pose(s, history) { // s: snapshot array; history(dt) gives an earlier snapshot
       const t = s[0], mir = this.goofy ? -1 : 1, lag = Math.max(0.78, Y_.lag); root.position.set(s[1], s[2], s[3]); root.quaternion.set(s[4], s[5], s[6], s[7]); root.scale.set(mir, 1, 1); U.uArt.value.y = mir;
       { const f = t * 60 + 1e-3; phase = Math.max(0, f - Math.floor(f) - 1e-3); } for (let i = 0; i < N; i++) HB.set(history((i + phase) / 60), i * ST);
@@ -629,7 +629,7 @@ export function makeRider(scene, kit) {
         const yaw = bend_(Math.atan2(pole.dot(sh), pole.dot(face)), 68 * RAD), pitch = bend_(Math.asin(Math.max(-1, Math.min(1, pole.dot(c)))), 44 * RAD); b.copy(face).multiplyScalar(Math.cos(yaw)).addScaledVector(sh, Math.sin(yaw)); knee.crossVectors(c, b); const roll = bend_(Math.atan2(a.dot(knee), Math.max(0.15, a.dot(c))), 26 * RAD);
         const turn = (k, fwd, up) => { const y = yaw * k, p = pitch * k, r = roll * k; b.copy(face).multiplyScalar(Math.cos(y)).addScaledVector(sh, Math.sin(y)); knee.crossVectors(c, b); fwd.copy(b).multiplyScalar(Math.cos(p)).addScaledVector(c, Math.sin(p)); up.copy(c).multiplyScalar(Math.cos(p)).addScaledVector(b, -Math.sin(p)).multiplyScalar(Math.cos(r)).addScaledVector(knee, Math.sin(r)); };
         turn(0.45, gf, a); sock.copy(chest).addScaledVector(c, 0.0454).addScaledVector(face, -0.0066); set('neck', sock, a, gf); sock.addScaledVector(a, 0.072).addScaledVector(gf, 0.031); turn(1, pole, a); }
-      set('head', sock, a, pole); prop.visible = !!gag?.show; if (gag) holdUp(gag, sock);
+      set('head', sock, a, pole); if (this.she && !A?.bare) { plait ||= makePlait(tilt, U.uSunK); const v = Math.min(1, s[17] / 24), n = 0.7 * Math.sin(t * 9) + 0.3 * Math.sin(t * 15.7 + 1); blow.set(0, 0, (HB[18] > 0.5 ? 1 : -1) * 0.13 * v).addScaledVector(sh, 0.022 * n * (0.3 + v)).addScaledVector(c, 0.10 * v * v + 0.012 * n * v); plait.set(sock, a, pole, chest, c, face, blow, look.bag ? 0.10 : look.wear === 'hood' ? 0.05 : 0); } if (plait) plait.mesh.visible = this.she && !A?.bare; prop.visible = !!gag?.show; if (gag) holdUp(gag, sock);
       for (let i = 0; i < 2; i++) {
         const S = i ? 'R' : 'L', ang = i ? 0.10 : -0.26; { const m = A?.deck ? toe0 : deck.matrix; toe.set(-Math.cos(ang), 0, Math.sin(-ang)).transformDirection(m); a.set(0, 1, 0).transformDirection(m); if (A?.step > 0) { toe.lerp(A.toes[i], A.step).normalize(); a.lerp(A.ups, A.step).normalize(); } } set('foot' + S, foot[i], a, toe); sock.copy(hip).addScaledVector(Z, (i ? -1 : 1) * leg0 * 0.95); get(30 + i * 3, pole).normalize(); if (A) pole.lerp(A.poles[i], ak).normalize(); joint(sock, foot[i], THIGH, SHIN, pole, knee); knees[i].copy(knee); shanks[i][0].copy(hip).lerp(knee, 0.35); shanks[i][1].copy(knee); shanks[i + 2][0].copy(knee); shanks[i + 2][1].copy(foot[i]);
         el.copy(pole); a.subVectors(knee, sock); b.subVectors(foot[i], knee); kb.setComponent(2 + i, soft(0.15, 1.5, a.angleTo(b))); lap += soft(-0.30, 0.45, a.dot(low3) / THIGH) * 0.5; set('thigh' + S, sock, a, el); set('shin' + S, knee, b.clone(), el);

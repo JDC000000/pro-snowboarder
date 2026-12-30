@@ -63,7 +63,7 @@ const did = (g) => (t) => t.grab === g || !!t.combo?.includes(g), IDEAS = [
   { id: 'twin11', met: did(11), say: (N, touch) => (touch ? 'Harder grab: tap *a spot* twice, hold' : `Tap *${N.grab}* twice, hold: chicken salad`) },
   { id: 'combo', met: (t) => !!t.combo, say: (N, touch) => (touch ? 'Hold *one grab*, then *another*: both count' : `Hold *${N.grab}*, then *${N.indy || N.melon}*: both count`) },
   { id: 'shifty', met: did(SHIFTY), say: (N, touch) => (touch ? 'No grab, *left thumb down*: a shifty' : `No grab, hold *${N.tweak}*: a shifty`) },
-  { id: 'wind', met: (t) => t.spin >= 720, say: (N, touch) => (touch ? '*Keep the swipe held*: he spins faster' : `Keep holding *${N.spinR}*: he spins faster`) },
+  { id: 'wind', met: (t) => t.spin >= 720, say: (N, touch) => (touch ? '*Keep the swipe held*: you spin faster' : `Keep holding *${N.spinR}*: you spin faster`) },
   ...TWINS.slice(1).map(([key, name, g]) => ({ id: `twin${g}`, met: did(g), say: (N, touch) => (touch || !N[key] ? '' : `Tap *${N[key]}* twice, hold: ${name}`) })),
 ];
 export function makeIdeas() {

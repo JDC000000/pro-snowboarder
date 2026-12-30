@@ -207,6 +207,7 @@ export function makeWeek({ mail = null, board, book = {}, ui = {}, now: clock = 
     button, refresh, panel, claim,
     get me() { const q = rider(); return { name: isIn() ? q.name : '', signedIn: isIn() }; }, get key() { return isIn() ? rider().key : ''; }, // key: for the page's own signals, never shown
     get active() { const w = cur(), t = now(), l = riders(), q = l.find(mine); return { c: w.c, code: w.code, day: w.day, open: !!w.open, state: stateOf(w, t), name: isIn() ? rider().name : '', rank: q ? rankIn(l, q) : 0, of: l.filter(totalOf).length, total: totalOf(q), left: (t < w.opens ? w.opens : w.closes) - t, link: linkOf(w), winner: stateOf(w, t) === 'over' && l[0]?.total ? l[0].name : '' }; },
+    get around() { if (!isIn() || stateOf(cur(), now()) !== 'on') return {}; const l = riders().filter(totalOf).sort((a, b) => b.total - a.total), i = l.findIndex(mine); return i < 0 ? {} : { ahead: l[i - 1]?.name || '', behind: l[i + 1]?.name || '' }; }, // whose names stand next to this rider's, as far as this device knows
     get arrived() { return (!!came && came.code !== OPEN) || !!bad || !!moved; }, // the page was opened from a private link, or with a name from another device: worth opening the panel once, on the menu
     moved: null, // after a save: { from, to, past: [names] } when it took a place
     onChange(f) { subs.add(f); return () => subs.delete(f); },

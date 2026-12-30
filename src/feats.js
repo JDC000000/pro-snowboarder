@@ -2,7 +2,7 @@
 // Models come from tools/things_build.py, surfaces are scans. Everything that moves is a function of the ride time and the recording.
 import * as THREE from 'three'; import { lendGeo, lendTex } from './lend.js';
 import { AIR_GLSL, LOOK, SUN, outdoors } from './shade.js';
-import { hash01, mulberry32 } from './rng.js'; import { PAY } from './beers.js'; import * as FILES from './files.js'; const { address, bytes, isLean, picture } = FILES, isLess = FILES.isLess || (() => false); // a page opened before an update has the older file
+import { hash01, mulberry32 } from './rng.js'; import { makeTrailSigns } from './trail-signs.js'; import { PAY } from './beers.js'; import * as FILES from './files.js'; const { address, bytes, isLean, picture } = FILES, isLess = FILES.isLess || (() => false); // a page opened before an update has the older file
 
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const at = (f) => new URL(address(f), document.baseURI);
@@ -51,12 +51,6 @@ function drawArt(family) {
   area(1024, 1680, 1024, 368, (w, h) => { sunset(w, h); peaks(60, 70, 420, 260, INK, CREAM); say('START', 710, 150, 190, T, CREAM, 520); say('SLOPESTYLE', 710, 285, 82, T, INK, 480); });
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-function drawNames(names) { // one row a name, white where the paint is
-  const c = document.createElement('canvas'), H = 256; c.width = 1024; c.height = H * Math.max(1, names.length); const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  names.forEach((n, i) => { const y = i * H; let s = 196; const w = (t) => { g.font = `800 ${s}px 'Things Trail'`; return g.measureText(t).width; }; const words = n.split(' '); let rows = [n]; if (w(n) > 940 && words.length > 1) { if (940 / w(n) < 0.62) { let best = 1e9; for (let k = 1; k < words.length; k++) { const a = words.slice(0, k).join(' '), b = words.slice(k).join(' '), l = Math.max(w(a), w(b)); if (l < best) { best = l; rows = [a, b]; } } s = 112; } } while (Math.max(...rows.map(w)) > 940) s -= 4; rows.forEach((t, k) => g.fillText(t, 512, y + H / 2 + 6 + (k - (rows.length - 1) / 2) * s * 1.02)); });
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; return t;
-}
-
 // ---- pieces put together into one mesh. list: [{ name, m, follow, tint, art }] ----
 function assemble(A, list) {
   let n = 0, k = 0; for (const q of list) { const p = q.geo || A.parts[q.name]; if (!p) throw new Error(`no part ${q.name}`); n += p.count; k += p.index.length; }
@@ -236,11 +230,8 @@ export const CHEER = [[-2.9, 1.5], [-1.5, 0.75], [0, 0.35], [1.5, 0.75], [2.9, 1
 export function railLine(q, ground) { // both ends of the mushroom rail's top: the scene's own, or worked out from the ground
   if (q.pts) return [V(...q.pts[0]), V(...q.pts[q.pts.length - 1])]; const L = q.len || 14, s = Math.sin(q.yaw || 0), c = Math.cos(q.yaw || 0), x1 = q.x + s * L, z1 = q.z + c * L; return [V(q.x, ground(q.x, q.z) + 0.75, q.z), V(x1, ground(x1, z1) + 1.75, z1)];
 }
-const quadRaw = (list) => { const R = { P: [], N: [], U: [], C: [], S: [], E: [], O: [] }, I = []; for (const [p, uv, c, s, e] of list) { const o = R.P.length / 3; p.forEach((v, i) => { R.P.push(...v); R.N.push(0, 0, 1); R.U.push(...uv[i]); R.C.push(...c); R.S.push(...s); R.E.push(0, 0, ...e[i]); }); I.push(o, o + 1, o + 2, o, o + 2, o + 3); } return { raw: R, count: R.P.length / 3, index: I }; };
-const signColour = (kind) => ({ blue: 0x1c5f9c, black: 0x1b1c20, double: 0x1b1c20, park: 0xb8451c, orange: 0xb8451c }[kind] || 0x23413d);
-export function sideOf(n, terrain) { const w = clamp((n.wide || 6) * 0.6 + 2, 4, 11); return n.side || (terrain.lineX && terrain.lineX(n.z) > n.x ? -1 : 1) * w; } // the sign stands on the side away from the line
 
-export function makeFeats(scene, terrain, kit, people = null, { family = false, sunAt = null } = {}) {
+export function makeFeats(scene, terrain, kit, people = null, { family = false, low = false, sunAt = null } = {}) {
   const group = new THREE.Group(), live = [], bin = [], cast = [], ground = (x, z) => terrain.height(x, z), seen = new THREE.Vector3(); let gone = false, glory = null, taken = null, A = null; const when = new Map(), tmp = V(); let read = null, readN = -1; /* when: at what second each was taken */ scene.add(group);
   const keep = (m) => { bin.push(m); return m; }, hang = (root, geo, mat, o = {}) => { const m = keep(new THREE.Mesh(geo, mat)); Object.assign(m, o); root.add(m); return m; };
   const spot = (q, up = null) => { const c = Math.cos(q.yaw || 0), s = Math.sin(q.yaw || 0), Y = up ? Math.max(...up.map(([x, z]) => ground(q.x + x * c + z * s, q.z - x * s + z * c))) + 0.02 : q.y ?? ground(q.x, q.z), g = new THREE.Group(); g.position.set(q.x, Y, q.z); g.rotation.y = q.yaw || 0; group.add(g); g.updateMatrixWorld(true); return { root: g, sun: sunAt ? sunAt(q.x, q.z) : 1, low: (x, z) => ground(q.x + x * c + z * s, q.z - x * s + z * c) - Y }; };
@@ -284,11 +275,7 @@ export function makeFeats(scene, terrain, kit, people = null, { family = false, 
     },
   };
   const size = new THREE.Vector2(), made = [];
-  function signs() {
-    const all = (terrain.named || []).filter((n) => n.name); if (!all.length) return; const list = [], tex = drawNames(all.map((n) => n.name.replace(/^the /, 'The '))); keep({ texture: tex }); all.forEach((n, i) => { const x = n.x + sideOf(n, terrain), z = n.z - (n.back ?? 5), M = place(x, ground(x, z), z, Math.PI + (x > n.x ? 0.22 : -0.22), n.scale || 1.25); list.push({ name: 'sign', m: M, follow: (a, b) => ground(a, b) - ground(x, z) }); const c = new THREE.Color(signColour(terrain.mountain?.rating || n.kind)), rows = [1.78, 1.55, 1.32], v0 = i / all.length, dv = 1 / all.length, col = [c.r, c.g, c.b], face = [];
-      rows.forEach((y) => { const p = [[-1.03, y - 0.105], [1.03, y - 0.105], [1.03, y + 0.105], [-1.03, y + 0.105]], vv = (h) => v0 + dv * clamp((1.89 - h) / 0.68, 0.004, 0.996); face.push([p.map(([a, h]) => [a, h, 0.1092]), p.map(([a, h]) => [a, h]), col, [17, 0.7, 0, 0.18], p.map(([a, h]) => [(a + 1.03) / 2.06, vv(h)])]); }); list.push({ geo: quadRaw(face), m: M }); });
-    const m = solidMesh(A, keep({ geometry: assemble(A, list) }).geometry, keep({ material: mat(1, { tNames: { value: tex } }) }).material); m.frustumCulled = false; group.add(m); made.push({ type: 'signs', root: m });
-  }
+  let names = null; function signs() { try { names = makeTrailSigns(group, terrain, { low, sunAt }); if (names) made.push({ type: 'signs', root: names.mesh }); } catch (e) { console.error('feats', 'signs', e); } }
   // What can be picked up: a pint on its stand of snow, a fat joint, a bikini on a hoop (a scarf when the family is watching). Only those within sight are drawn, and they grow a little with distance, so forty metres off they are still what they are.
   const SEE = 230, HIDE = place(0, -1e4, 0, 0, 0.001), far1 = (p, eye) => (eye ? Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) : 0), PHONE = Math.min(globalThis.innerHeight || 900, globalThis.innerWidth || 900) < 500 ? 1.3 : 1, grow = (d) => PHONE + 0.35 * smooth(12, 40, d) + 1.35 * smooth(35, 150, d), face = (p, eye, sway) => (eye ? Math.atan2(eye.x - p.x, eye.z - p.z) : Math.PI) + sway, tilt = (p, eye) => (eye ? -Math.atan2(eye.y - p.y - 1, Math.hypot(eye.x - p.x, eye.z - p.z)) * 0.85 : 0); // face: turned to the lens, so nothing thin ever stands edge on
   function pickups() {
@@ -326,8 +313,8 @@ export function makeFeats(scene, terrain, kit, people = null, { family = false, 
     group, ready, made, get loaded() { return !!A; },
     glory(p, t = 0, scale = 1) { want = p ? { p, t, scale } : null; }, // show the mug at p, born at ride time t; null puts it away
     pickUp(set) { taken = set; }, // a Set of the entries of terrain.pickups that are gone
-    update(t, who, eye, o = {}) { if (!A) return; if (o.taken) taken = o.taken; { const E = o.rec?.events; if (E && (E !== read || E.length !== readN)) { read = E; readN = E.length; when.clear(); for (const e of E) if (/^(beer|joint|bikini)$/.test(e.type)) when.set(e.data.id, e.t); } } if (eye) seen.set(eye.x ?? eye[0], eye.y ?? eye[1], eye.z ?? eye[2]); for (const f of live) f(t, who, eye ? seen : null, o); beer?.show(want?.p, want?.t, t, want?.scale); for (const m of made) if (m.q && eye) m.root.visible = m.root.position.distanceToSquared(seen) < 420 * 420 && !(m.past && seen.z > m.q.z + m.past); }, // the caps are not drawn once he is far below them
-    dispose() { gone = true; scene.remove(group); for (const p of cast) p.dispose?.(); cast.length = 0; for (const m of bin) { m.geometry?.dispose(); m.material?.dispose(); m.texture?.dispose(); if (m.isInstancedMesh) m.dispose(); } group.clear(); live.length = 0; },
+    update(t, who, eye, o = {}) { if (!A) return; if (o.taken) taken = o.taken; { const E = o.rec?.events; if (E && (E !== read || E.length !== readN)) { read = E; readN = E.length; when.clear(); for (const e of E) if (/^(beer|joint|bikini)$/.test(e.type)) when.set(e.data.id, e.t); } } if (eye) seen.set(eye.x ?? eye[0], eye.y ?? eye[1], eye.z ?? eye[2]); for (const f of live) f(t, who, eye ? seen : null, o); names?.update(); beer?.show(want?.p, want?.t, t, want?.scale); for (const m of made) if (m.q && eye) m.root.visible = m.root.position.distanceToSquared(seen) < 420 * 420 && !(m.past && seen.z > m.q.z + m.past); }, // the caps are not drawn once he is far below them
+    dispose() { gone = true; names?.dispose(); scene.remove(group); for (const p of cast) p.dispose?.(); cast.length = 0; for (const m of bin) { m.geometry?.dispose(); m.material?.dispose(); m.texture?.dispose(); if (m.isInstancedMesh) m.dispose(); } group.clear(); live.length = 0; },
   };
 }
 
