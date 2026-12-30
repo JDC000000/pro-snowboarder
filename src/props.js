@@ -1,7 +1,7 @@
 // Things people have put on the mountain: rails, boxes, logs and walls to slide, a chairlift, a helicopter, a cabin, a snowcat, fences, flags and a crowd.
 // Everything fixed is one mesh with colours at its corners; chairs and people are instances. Where a thing is at time t depends on t alone.
 import * as THREE from 'three';
-import { hash01, mulberry32 } from './rng.js';
+import { hash01, mulberry32 } from './rng.js'; import { isLean } from './files.js';
 import { SUN, LOOK, AIR_GLSL, outdoors, mood } from './shade.js';
 import { BULB, BULB_GLSL, WARM, lampPlan, makeNight } from './night.js'; import { makeReels } from './reels.js'; import { drawFinish, drawMark, wheelLamps } from './marks.js';
 import { makeJokes } from './jokes.js';
@@ -16,7 +16,7 @@ const K = { plain: 0, paint: 1, wood: 2, plastic: 3, snow: 4, glass: 5, slide: 6
 // On a phone: the triangles put in order down the hill, and for each 20 m the first one still wanted once everything further up is left out.
 const byHill = (g) => { const I = g.index.array, P = g.attributes.position, n = I.length / 3, end = new Float32Array(n); for (let i = 0; i < n; i++) end[i] = Math.max(P.getZ(I[i * 3]), P.getZ(I[i * 3 + 1]), P.getZ(I[i * 3 + 2])); const order = Uint32Array.from(end, (q, i) => i).sort((a, b) => end[a] - end[b] || a - b), J = new I.constructor(I.length), first = []; order.forEach((o, i) => { for (let k = 0; k < 3; k++) J[i * 3 + k] = I[o * 3 + k]; while (first.length * 20 <= end[o]) first.push(i * 3); }); I.set(J); g.index.needsUpdate = true; return first; };
 export function mesher(flat = false) { // flat: boxes keep square edges, a quarter of the triangles
-  const P = [], N = [], C = [], S = [], U = [], A = [], L = [], I = [], col = new THREE.Color(), stack = [], v = V(), n = V(); let M = new THREE.Matrix4(), R = [0, 0, 0], st = [0.6, 0, 0, 0], ao = () => 1, sun = 1, bone = 0; const B = [];
+  const P = [], N = [], C = [], S = [], U = [], A = [], L = [], I = [], col = new THREE.Color(), stack = [], v = V(), n = V(); let M = new THREE.Matrix4(), R = [0, 0, 0], st = [0.6, 0, 0, 0], ao = () => 1, sun = 1, bone = 0, spent = null; const B = [];
   const put = (x, y, z, a, b, c, u, w, shade = 1) => { v.set(x, y, z).applyMatrix4(M); n.set(a, b, c).transformDirection(M); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(...R); S.push(...st); U.push(u, w); A.push(ao(x, y, z) * shade); L.push(sun); B.push(bone); return P.length / 3 - 1; };
   const tri = (a, b, c) => { // turned so that it faces the way its corners do
     const g = (i, k) => P[i * 3 + k], ux = g(b, 0) - g(a, 0), uy = g(b, 1) - g(a, 1), uz = g(b, 2) - g(a, 2), vx = g(c, 0) - g(a, 0), vy = g(c, 1) - g(a, 1), vz = g(c, 2) - g(a, 2), x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; if (x * x + y * y + z * z < 1e-16) return;
@@ -46,7 +46,7 @@ export function mesher(flat = false) { // flat: boxes keep square edges, a quart
     pillow(x, y, z, w, d, h, nu = 6, nv = 6, seed = 1) { const keep = [R, st]; m.style(0xeef2f7, 0.92, 0, K.snow); m.patch(nu, nv, (a, b) => { const p = a * 2 - 1, q = b * 2 - 1, f = (1 - Math.abs(p) ** 3.5) * (1 - Math.abs(q) ** 3.5), o = hash01(seed * 131 + Math.round(a * nu) * 17 + Math.round(b * nv)) - 0.5; return [x + p * w / 2 * (1 + o * 0.05), y + h * (f ** 0.55) * (1 + o * 0.35), z + q * d / 2 * (1 + o * 0.05)]; }, { out: UP, len: [w, d] }); [R, st] = keep; return m; }, // snow that has settled on something
     mound(t, x, z, r1, h, r2 = r1, yaw = 0, seg = 9) { // snow heaped on the ground, following its shape
       const keep = [R, st], c = Math.cos(yaw), s = Math.sin(yaw), nv = seg < 9 ? 2 : 3, k = x * 3.1 + z * 1.7; m.style(0xeef2f7, 0.92, 0, K.snow); m.patch(seg, nv, (a, b) => { const an = a * TAU, u = Math.cos(an) * b * r1 * (1 + 0.13 * Math.sin(an * 3 + k)), v = Math.sin(an) * b * r2 * (1 + 0.13 * Math.sin(an * 2 + k)), X = x + c * u + s * v, Z = z - s * u + c * v; return [X, t.height(X, Z) - 0.035 + h * (1 - b * b) ** 1.4, Z]; }, { out: UP, len: [r1 * 3, r1] }); [R, st] = keep; return m; },
-    geometry() { const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(d, s)); a('position', P, 3); a('normal', N, 3); a('color', C, 3); a('aSurf', S, 4); a('aUv', U, 2); a('aAO', A, 1); a('aSun', L, 1); a('aBone', B, 1); g.setIndex(I); return g; }, get tris() { return I.length / 3; }, verts: () => P.length / 3,
+    geometry() { const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(d, s)); a('position', P, 3); a('normal', N, 3); a('color', C, 3); a('aSurf', S, 4); a('aUv', U, 2); a('aAO', A, 1); a('aSun', L, 1); a('aBone', B, 1); g.setIndex(I); if (isLean()) { spent = [I.length / 3, P.length / 3]; for (const q of [P, N, C, S, U, A, L, B, I]) q.length = 0; } /* asked for once: a phone does not keep the plan beside the house */ return g; }, get tris() { return spent ? spent[0] : I.length / 3; }, verts: () => (spent ? spent[1] : P.length / 3),
   };
   return m;
 }

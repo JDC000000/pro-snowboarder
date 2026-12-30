@@ -52,14 +52,14 @@ export function makeInput(target, onPress, onPad = () => {}, { touch = null, han
   if (globalThis.window?.addEventListener && !globalThis.navigator?.keyboard?.getLayoutMap) window.addEventListener('keydown', (e) => { if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && /^Key[A-Z]$/.test(e.code) && /^\p{L}$/u.test(e.key) && letters?.get(e.code) !== e.key.toLowerCase()) { letters = (letters || new Map()).set(e.code, e.key.toLowerCase()); words = null; } }, true); // Safari and Firefox do not tell: learned from the keys as they are pressed
   const keep = () => { try { localStorage.setItem('video-part-keys', JSON.stringify(own)); } catch { /* storage may be blocked */ } };
   const saved = readSaved(), lows = new Map(), views = new Map(), busy = new Map(); let viewAt = 0, viewUsed = true, raw = null, only = true, ask = null, freshA = false, freshL = false;
-  const down = new Set(), inp = { steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0, back: 0, pump: 0 }; let flying = false; let grab = 0, pad = null, was = [], dev = hand ? 'touch' : 'keys', blocked = false, stick = 0, stickAt = 0;
+  const down = new Set(), inp = { steer: 0, tuck: 0, brake: 0, crouch: 0, grab: 0, tweak: 0, spin: 0, flip: 0, special: 0, back: 0, pump: 0 }; let flying = false, rightAt = -1e9; let grab = 0, pad = null, was = [], dev = hand ? 'touch' : 'keys', blocked = false, stick = 0, stickAt = 0;
   const typing = (e) => e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !(e.target.type === 'range' && !e.code.startsWith('Arrow'));
   target.addEventListener('keydown', (e) => {
     if (catching) { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const go = catching; catching = null; go(e.code === 'Escape' ? null : e.code); return; }
     if (/^(Meta|OS)/.test(e.code)) { down.clear(); grab = 0; } // a Mac never says a key came up while Command is down
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; only = false; use('keys');
-    const k = HELD[e.code]; if (k !== undefined) { down.add(e.code); if (typeof k === 'number') grab = k; if (e.target === document.body || !/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)) e.preventDefault(); }
-    if (!e.repeat) onPress(tells[e.code] || (k !== undefined && /^Key[BCFGHMNPRU]$/.test(e.code) ? 'Held' : /^Key[BPR]$/.test(e.code) ? 'None' : e.code), e);
+    const k = HELD[e.code]; if (k !== undefined) { down.add(e.code); if (typeof k === 'number') grab = k; if (typeof k === 'number' || k === 'crouch') rightAt = performance.now(); if (e.target === document.body || !/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)) e.preventDefault(); }
+    const slip = /^Key[MN]$/.test(e.code) && k === undefined && (performance.now() - rightAt < 500 || [...down].some((c) => typeof HELD[c] === 'number' || HELD[c] === 'crouch')); /* M and N lie between the jump and the grabs: hit along with one of them, nobody meant the music */ if (!e.repeat && !slip) onPress(tells[e.code] || (k !== undefined && /^Key[BCFGHMNPRU]$/.test(e.code) ? 'Held' : /^Key[BPR]$/.test(e.code) ? 'None' : e.code), e);
   });
   target.addEventListener('keyup', (e) => {
     down.delete(e.code); const k = HELD[e.code]; if (k === grab) { grab = 0; for (const c of down) if (typeof HELD[c] === 'number') grab = HELD[c]; }

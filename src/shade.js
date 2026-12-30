@@ -1,5 +1,5 @@
 // Light and air shared by everything outdoors: sun or moon, skylight, haze that thickens with distance, in six moods. All values are linear light.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { lendTex } from './lend.js';
 
 const AZ = Math.atan2(0.80, 0.44), EL = 15 * Math.PI / 180;
 export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)); // matches the sun in the sky photograph and the baked mountain shadows
@@ -33,6 +33,7 @@ export const LOOK = {
   uSunDir: { value: SUN }, uSunCol: { value: SUN_COL }, uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, uTime: { value: 0 },
   uHaze: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uAir: { value: new THREE.Vector4() }, uKeep: { value: new THREE.Vector3() }, uSky: { value: 0 }, // which sky: a place in MOODS
   uCloud: { value: 0 }, uSoft: { value: 0 }, uDrift: { value: 0 }, uLamp: { value: 0 }, uSea: { value: 0 }, uLocal: { value: 0 }, uFeet: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 1e6, 0, 0)) }, uDeep: { value: 0.7 }, uReach: { value: new THREE.Vector4(0, 0, 0, 26) }, // cloud lying in the valley, how deep and soft the snow is, where the sharp shadows reach. cloud shadows on the range, blurred shadows, snow blowing along the ground, lamps under the banners
+  uTrod: { value: new THREE.Vector4(0, -1e6, 1, 0) }, // where the party stands and how dark it is there (party.js sets it): snow many feet have gone over, and the light of the party on it
   uWho: { value: new THREE.Vector3(0, 1e6, 0) }, // where the rider is: trees between the lens and the rider thin out
   uRush: { value: new THREE.Vector4(0, 0, 1, 0) }, // riding fast: how fast, 0 to 1 (nothing below 70 km/h), then which way over the ground, and how far the snow running beside him has come
   uLens: { value: 1 }, uGrow: { value: 0 }, // while riding, far banners are drawn bigger so they can be seen
@@ -49,8 +50,9 @@ export function setFeet(list) { LOOK.uFeet.value.forEach((v, i) => { const q = l
 
 // Snow the wind has worked, as one tile: which way it leans (rg), how high the crest toward the sun stands (b: the light never turns, so small ridges can shade themselves), how open it lies (a).
 const TURN = 1.22; let RELIEF = null;
-function relief() {
-  if (RELIEF) return RELIEF; const S = 512, h = new Float32Array(S * S), out = new Uint8Array(S * S * 4), H = new Float32Array(4096); let r = 7; for (let i = 0; i < 4096; i++) H[i] = (r = (r * 16807) % 2147483647) / 2147483647;
+const reliefAgain = () => relief(true); // out here: made inside, it would keep all that lies in there
+function relief(again = false) {
+  if (RELIEF && !again) return RELIEF; const S = 512, h = new Float32Array(S * S), out = new Uint8Array(S * S * 4), H = new Float32Array(4096); let r = 7; for (let i = 0; i < 4096; i++) H[i] = (r = (r * 16807) % 2147483647) / 2147483647;
   const n = (x, y, p, q, k) => { const a = Math.floor(x), b = Math.floor(y); let u = x - a, v = y - b; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const g = (i, j) => H[((((i % p) + p) % p) * 131 + (((j % q) + q) % q) * 977 + k * 389) & 4095]; return (g(a, b) * (1 - u) + g(a + 1, b) * u) * (1 - v) + (g(a, b + 1) * (1 - u) + g(a + 1, b + 1) * u) * v; };
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { // tongues that run with the wind (along y), sharp on one side; then scoops, then crumbs
     const x = i / S, y = j / S, wx = x + 0.050 * (n(x * 4, y * 5, 4, 5, 1) - 0.5) + 0.020 * (n(x * 11, y * 9, 11, 9, 2) - 0.5), a = n(wx * 13, y * 6, 13, 6, 3), b = n(wx * 29, y * 14, 29, 14, 4), c = n(x * 7, y * 7, 7, 7, 5), ra = 1 - Math.abs(a * 2 - 1), rb = 1 - Math.abs(b * 2 - 1);
@@ -58,7 +60,7 @@ function relief() {
   const at = (i, j) => h[((j + S) % S) * S + (i + S) % S], sx = SUN.x * Math.cos(TURN) - SUN.z * Math.sin(TURN), sz = SUN.x * Math.sin(TURN) + SUN.z * Math.cos(TURN), sl = Math.hypot(sx, sz);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const o = (j * S + i) * 4, y = at(i, j); let up = 0, sum = 0; for (let k = 1; k < 34; k = Math.ceil(k * 1.45)) up = Math.max(up, (at(Math.round(i + sx / sl * k), Math.round(j + sz / sl * k)) - y) * S / k); for (const [a, b] of [[7, 0], [-7, 0], [0, 7], [0, -7], [3, 3], [-3, -3], [3, -3], [-3, 3]]) sum += at(i + a, j + b);
     out[o] = 127.5 + 127 * Math.max(-1, Math.min(1, (at(i - 1, j) - at(i + 1, j)) * S / 2)); out[o + 1] = 127.5 + 127 * Math.max(-1, Math.min(1, (at(i, j - 1) - at(i, j + 1)) * S / 2)); out[o + 2] = 255 * Math.min(1, up); out[o + 3] = 255 * Math.max(0, Math.min(1, 0.5 + (y - sum / 8) * 60)); }
-  RELIEF = new THREE.DataTexture(out, S, S); RELIEF.wrapS = RELIEF.wrapT = THREE.RepeatWrapping; RELIEF.magFilter = THREE.LinearFilter; RELIEF.minFilter = THREE.LinearMipmapLinearFilter; RELIEF.generateMipmaps = true; RELIEF.anisotropy = 8; RELIEF.needsUpdate = true; return RELIEF;
+  if (again) return out; RELIEF = lendTex(new THREE.DataTexture(out, S, S), reliefAgain); RELIEF.wrapS = RELIEF.wrapT = THREE.RepeatWrapping; RELIEF.magFilter = THREE.LinearFilter; RELIEF.minFilter = THREE.LinearMipmapLinearFilter; RELIEF.generateMipmaps = true; RELIEF.anisotropy = 8; RELIEF.needsUpdate = true; return RELIEF;
 }
 
 export const AIR_GLSL = /* glsl */`
@@ -153,15 +155,17 @@ void main() {
 const FRAG = /* glsl */`
 #ifdef OUTER
 #define KEEP 0.0
+#define TROD 0.0
 #else
 #define KEEP (vMix * 0.35)
+#define TROD trod
 #endif
 #include <common>
 #include <packing>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 ${AIR_GLSL}
-uniform vec3 uWho; uniform vec4 uRush; uniform vec4 uFeet[12]; uniform float uLocal; uniform float uLens, uCloud, uSoft, uDrift, uLamp, uSea, uDeep; uniform vec4 uReach, uFace; uniform vec3 uMap; uniform vec2 uKind; uniform sampler2D tSnow1, tSnow2, tRock, tRockN, tPine, tMap, tRelief, tFine; uniform vec4 uGrid;
+uniform vec3 uWho; uniform vec4 uRush, uTrod; uniform vec4 uFeet[12]; uniform float uLocal; uniform float uLens, uCloud, uSoft, uDrift, uLamp, uSea, uDeep; uniform vec4 uReach, uFace; uniform vec3 uMap; uniform vec2 uKind; uniform sampler2D tSnow1, tSnow2, tRock, tRockN, tPine, tMap, tRelief, tFine; uniform vec4 uGrid;
 centroid varying vec3 vPos; centroid varying vec3 vNor; centroid varying vec3 vLight; varying vec2 vMap;
 #ifdef OUTER
 varying float vHold; uniform vec4 uTurn, uVale; uniform vec3 uShift; // uVale: what lies in the valley, its height, the tree line, how ribbed the walls are
@@ -171,6 +175,9 @@ uniform vec3 uStone;
 varying vec2 vUv; varying float vKind; varying float vSeed;
 #else
 varying float vMix; varying vec3 vGear; varying vec2 vRide;
+#endif
+#if !defined(TREE) && !defined(OUTER)
+vec3 lump(vec2 p) { vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f); float a = h21(i), b = h21(i + vec2(1.0, 0.0)), c = h21(i + vec2(0.0, 1.0)), e = a - b - c + h21(i + 1.0); return vec3(a + (b - a) * u.x + (c - a) * u.y + e * u.x * u.y, d * (vec2(b - a, c - a) + e * u.yx)); } // a soft lump: how high, and which way it leans
 #endif
 #ifdef OUTER
 uniform vec3 uAxis;
@@ -313,8 +320,9 @@ void main() {
   const float groom = 0.0, ice = 0.0;
   #else
   float groom = vGear.x * smoothstep(0.72, 0.86, G.y), ice = vGear.y > 0.001 ? vGear.y * smoothstep(0.90, 0.74, G.y + (vn(vPos.xz * 0.9) - 0.5) * 0.14) : 0.0;
+  vec2 inP = vPos.xz - uTrod.xy; float trod = 0.0; if (abs(inP.x) < 42.0 && inP.y > -12.0 && inP.y < 70.0) { float rag = 9.0 * (vn(vPos.xz * 0.19) - 0.5); trod = smoothstep(34.0, 24.0, abs(inP.x) + rag) * smoothstep(-5.0, 3.0, inP.y + rag) * smoothstep(66.0, 54.0, inP.y + rag); groom *= 1.0 - trod; b *= 1.0 - 0.6 * trod; } // at the party no wind has worked the snow: feet have
   #endif
-  vec2 wx = dFdx(w), wy = dFdy(w); if (dist < 1500.0 && foot < 1.6) { float k = smoothstep(1500.0, 700.0, dist) * mix(0.22, 0.86, exp(-dist * 0.010)) * smoothstep(1.6, 0.25, foot) * mix(0.62, 0.42, uDeep) * (0.34 + 0.85 * smoothstep(0.34, 0.80, patchy * 0.6 + vn(vPos.xz * 0.043) * 0.4)) * (1.0 - 0.92 * groom) * (1.0 - 0.7 * ice);
+  vec2 wx = dFdx(w), wy = dFdy(w); if (dist < 1500.0 && foot < 1.6 && TROD < 0.98) { float k = smoothstep(1500.0, 700.0, dist) * mix(0.22, 0.86, exp(-dist * 0.010)) * smoothstep(1.6, 0.25, foot) * mix(0.62, 0.42, uDeep) * (0.34 + 0.85 * smoothstep(0.34, 0.80, patchy * 0.6 + vn(vPos.xz * 0.043) * 0.4)) * (1.0 - 0.92 * groom) * (1.0 - 0.7 * ice) * (1.0 - TROD);
     if (wall > 0.0) { vec2 side = abs(G.x) > abs(G.z) ? vec2(vPos.z, vPos.y) : vec2(vPos.x, vPos.y); vec2 sx = abs(G.x) > abs(G.z) ? dx.zy : dx.xy, sy = abs(G.x) > abs(G.z) ? dy.zy : dy.xy; vec4 q = worked(side / 9.0, sx / 9.0, sy / 9.0); b += q.xy * 0.45 * wall; open = mix(open, q.a, wall * 0.5); k *= 1.0 - 0.6 * wall; } // straight on to the wall, so nothing is stretched down it
     vec4 r1 = worked(w / 16.0, wx / 16.0, wy / 16.0); float k2 = smoothstep(0.42, 0.10, foot); vec2 lean = r1.xy * 0.92; crest = r1.b * k; open += (r1.a - 0.5) * k; if (k2 > 0.01) { vec4 r2 = worked(w / 4.3 + 0.37, wx / 4.3, wy / 4.3); lean += r2.xy * 0.44 * k2; crest = max(crest, r2.b * 0.75 * k * k2); open += (r2.a - 0.5) * 0.8 * k * k2; } // the small waves only where a pixel is narrower than they are, so the middle distance lies calm
   #if !defined(OUTER) && !defined(LOW)
@@ -340,6 +348,20 @@ void main() {
   float grain = 0.0; if (dist * uLens < 14.0) { float kg = smoothstep(14.0, 3.0, dist * uLens); vec2 g1 = vPos.xz / 0.021; grain = (vn(vPos.xz / 0.0085) - 0.5) * 0.9 * smoothstep(0.0085, 0.003, foot) + (vn(g1) - 0.5) * 1.1 * smoothstep(0.03, 0.008, foot) + (vn(vPos.xz / 0.062 + 5.0) - 0.5) * 0.5 * smoothstep(0.05, 0.015, foot); grain *= kg; b += (vec2(vn(g1 + 3.0), vn(g1 + 9.0)) - 0.5) * 0.12 * kg * smoothstep(0.02, 0.005, foot) + (bend(tSnow1, w / 1.9, 2.3) * 0.20 + bend(tSnow2, w / 0.67, 0.9) * 0.08) * kg; }
   #else
   const float grain = 0.0;
+  #endif
+  #ifndef OUTER
+  float dug = 0.0; if (trod > 0.01) { // lumps kicked up and trodden flat again, and boot prints that go every way
+    vec2 q = vPos.xz; vec3 l1 = lump(q * 0.9), l2 = lump(q * 2.7 + 7.0); float s2 = smoothstep(0.30, 0.08, foot), s3 = smoothstep(0.09, 0.025, foot), high = l1.x * 0.55 + 0.45 * mix(0.5, l2.x, s2); vec2 lean = -l1.yz * 0.13 - l2.yz * 0.17 * s2;
+  #ifndef LOW
+    if (s3 > 0.01) { vec3 l3 = lump(q * 7.9 + 3.0), l4 = lump(q * 21.0); lean -= (l3.yz * 0.13 + l4.yz * 0.07 * smoothstep(0.03, 0.01, foot)) * s3; high += (l3.x - 0.5) * 0.30 * s3; }
+    for (int j = 0; j < 2; j++) {
+  #else
+    if (s3 > 0.01) { vec3 l3 = lump(q * 7.9 + 3.0); lean -= l3.yz * 0.13 * s3; high += (l3.x - 0.5) * 0.30 * s3; } for (int j = 0; j < 1; j++) {
+  #endif
+      if (s3 < 0.01) break; vec2 g = q * (j == 0 ? 2.35 : 2.9) + float(j) * vec2(0.47, 0.31), cell = floor(g), jit = vec2(h21(cell + float(j) * 19.0), h21(cell + 7.3)), f = fract(g) - 0.5 - (jit - 0.5) * 0.32; f += 0.05 * (l2.yz * 0.4 + l1.yz * 0.3); if (jit.y < 0.30 + 0.45 * smoothstep(0.62, 0.34, l1.x)) continue; float an = jit.x * 6.283, ca = cos(an), sa = sin(an); f = vec2(ca * f.x - sa * f.y, sa * f.x + ca * f.y);
+      vec2 e1 = (f - vec2(0.0, 0.10)) / vec2(0.135, 0.215), e2 = (f + vec2(0.0, 0.225)) / vec2(0.108, 0.118); float d1 = length(e1), d2 = length(e2), d = min(d1, d2); vec2 out1 = d1 < d2 ? e1 / max(d1, 0.01) : e2 / max(d2, 0.01); out1 = vec2(ca * out1.x + sa * out1.y, -sa * out1.x + ca * out1.y);
+      float deep = (0.45 + 0.55 * jit.y) * s3, in1 = smoothstep(1.10, 0.62, d) * deep, wall1 = smoothstep(0.35, 0.90, d) * smoothstep(1.28, 0.96, d), lip = smoothstep(1.0, 1.25, d) * smoothstep(1.9, 1.3, d); lean *= 1.0 - 0.6 * in1; lean += out1 * (0.20 * lip - 0.62 * wall1) * deep; dug = max(dug, in1); high += 0.08 * lip * deep; }
+    b += lean * trod * (1.0 - 0.5 * smoothstep(30.0, 90.0, dist)); open += ((high - 0.5) * 0.95 - 0.50 * dug) * trod; }
   #endif
   N = normalize(N + vec3(b.x, 0.0, b.y) * 1.7 * mix(1.0, 0.66, smoothstep(0.22, 0.45, 1.0 - G.y)));
   { float up = dot(G, uSunDir), tall = up / sqrt(max(1.0 - up * up, 0.05)); sun *= mix(1.0, smoothstep(-0.20, 0.16, tall - crest * 0.60), 0.42 * (1.0 - uSoft)); ao *= clamp(0.78 + 0.46 * open, 0.50, 1.14) * (1.0 + 0.16 * grain); }
@@ -402,6 +424,9 @@ void main() {
     c += (uSunCol * lit * 5.0 + glow * 3.0) * spark * exp(-dist * uLens * 0.040) * smoothstep(1.6, 4.0, dist) * mix(1.35, 2.6, day); }
   #endif
   #ifndef OUTER
+  c *= 1.0 - trod * (0.07 + 0.16 * dug); if (uTrod.w > 0.0) { float far1 = dot(inP - vec2(0.0, 28.0), inP - vec2(0.0, 28.0)); if (far1 < 14000.0) { // after dark the party lights the hill round it, and every string of bulbs the snow of the way in
+    float rows = 0.0, face1 = 0.75 + 0.9 * b.y; if (inP.y < 6.0) { vec4 z = inP.yyyy + vec4(8.2, 20.0, 33.0, 46.0); z = exp(-z * z * 0.050); rows = (z.x * 1.3 + z.y + z.z + z.w) * exp(-vRide.x * vRide.x * 0.0085); }
+    c += uTrod.w * vec3(0.90, 0.92, 0.95) * ao * (vec3(1.0, 0.47, 0.20) * (0.85 * (1.0 - 0.86 * trod) * exp(-far1 * 0.00050)) + mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.30, 0.42), 0.5 + 0.5 * sin(vRide.x * 0.55 + inP.y * 0.16)) * rows * 0.60 * face1); } }
   if (ice > 0.01) { // old ice: every winter is a band, it breaks into flat faces, light goes in, loses its red and comes back blue; far down there is no light at all
     float along = dot(vPos.xz, normalize(vec2(-G.z, G.x) + 1e-4)), deep = min(1.0, vGear.z * 2.7); vec4 B = blocks(vPos, along, vec2(3.8, 5.2), foot), B2 = blocks(vPos.yxz * 1.0 + 31.0, along * 0.8 + vPos.y * 0.35, vec2(1.3, 1.9), foot); float near = smoothstep(0.9, 0.2, foot);
     float dip = vPos.y + 0.9 * vn(vPos.xz * 0.13) + 0.25 * vn(vPos.xz * 0.6), year = vn(vec2(dip * 1.15, 3.0)), dust = smoothstep(0.62, 0.80, vn(vec2(dip * 2.9, 9.0))) * smoothstep(1.2, 0.3, foot), scoop = vn(vec2(along * 0.75, vPos.y * 0.55)) - 0.5, pit = (vn(vec2(along * 3.1, vPos.y * 2.6)) - 0.5) * near;

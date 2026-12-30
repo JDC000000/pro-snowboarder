@@ -284,7 +284,7 @@ export function makeTerrain(seed = 1, mountain = HILLS[firstHill()]) {
   const jumps = features.filter((f) => /lip|cliff|hip|crevasse/.test(f.type) && f.kind !== 'sidehit'), course = features.filter((f) => !f.way && f.kind !== 'sidehit'); course.forEach((f, i) => { const q = course[i + 1] || { x: lineX(FINISH), z: FINISH }; f.next = { x: q.lipX ?? q.x, z: q.z }; });
   const near = (x, z) => { let d = Math.abs(x - lineX(z)); for (const q of forks) if (z > q.z0 && z < q.z1) d = Math.min(d, Math.abs(x - q.path.x(z)) + 3); return d; }; // metres to the nearest way down
   const at = SHAPES[mountain.face || kind](null, N, seed, lineX, near), rock = mountain.walls ? crags(mountain.walls, N, main, near) : null, row = (j, fn) => { for (let i = 0; i < nx; i++) fn(j * nx + i, x0 + i * cell); }, calm = kind === 'park' ? 0 : 0.8, zoneOf = (z) => zones.find((q) => z <= q.z1) || zones[zones.length - 1];
-  const bare = features.filter((f) => f.type === 'rock' || f.bare), stony = new Uint8Array(rock || bare.length ? nx * nz : 0), far = new Float32Array(nx * nz), B = broad(at, nx, nz, x0, cell); for (let j = 0; j < nz; j++) row(j, (k, x) => { far[k] = near(x, j * cell); });
+  const bare = features.filter((f) => f.type === 'rock' || f.bare), stony = new Uint8Array(rock || bare.length ? nx * nz : 0); let far = new Float32Array(nx * nz), B = broad(at, nx, nz, x0, cell); for (let j = 0; j < nz; j++) row(j, (k, x) => { far[k] = near(x, j * cell); });
   for (let j = 0; j < nz; j++) { const z = j * cell, hx = lineX(z), th = main.head(z), tilt = Math.sin(th) * Math.cos(th), bend = main.bend(z), out = -Math.sign(bend), bank = Math.min(1.5, Math.abs(bend) / 0.013) * smooth(30, 80, z) * (1 - smooth(1370, 1420, z)), here = calm ? jumps.filter((f) => z > f.z - f.run - 48 && z < f.z + (f.gap || 0) + 75) : [], mid = here.length ? at(hx, z) : 0;
     row(j, (k, x) => { const dx = x - hx, d = Math.abs(dx), q = dx * Math.cos(th) * out; let y = B[k], m = 0;
       for (const f of here) m = Math.max(m, (1 - smooth(14, 32, Math.abs(x - ways[f.way].x(z)))) * smooth(f.z - f.run - 48, f.z - f.run, z) * (1 - smooth(f.z + (f.gap || 0) + 26, f.z + (f.gap || 0) + 70, z))); if (m) y += (mid - y) * m * calm; // take-offs and landings are smoother than the ground round them
@@ -342,7 +342,7 @@ export function makeTerrain(seed = 1, mountain = HILLS[firstHill()]) {
   t.named = features.filter((f) => f.called && !f.way).map((f) => ({ name: f.name, z: f.z, x: f.lipX ?? f.x, kind: f.kind, type: f.type, len: lengthOf(f), wide: f.wide, yaw: f.yaw }));
   t.scenes = (mountain.scenes || []).map(([type, z, w = 0, len = 10, yaw = 0], i) => { const q = t.at(z, w), r = rails.find((o) => o.scene === i); return { type, x: q.x, y: t.height(q.x, q.z), z: q.z, yaw: r ? r.yaw : q.yaw + yaw, len, ...(r && { pts: r.pts, rail: r.id }) }; });
   for (const q of t.scenes.filter((o) => o.type === 'mushrooms')) for (const back of [14, 30, 46, 62]) { const z = q.z - back, x = t.lineX(z) + q.x - t.lineX(q.z); t.scenes.push({ type: 'clear', x, y: t.height(x, z), z, yaw: 0, len: 0 }); } // the giant mushrooms are to be seen from the way: no hoarding stands in front of them
-  t.pickups = treats(t, features, forks, seed); return t;
+  far = B = null; t.pickups = treats(t, features, forks, seed); return t; // only the shaping needed those two: what is kept of a hill lives as long as the hill
 }
 // The bare hill on every second point, and between them a curve through the four nearest.
 function broad(at, nx, nz, x0, cell) {

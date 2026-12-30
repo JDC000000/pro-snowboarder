@@ -186,11 +186,18 @@ function cloth(o, e, uniforms) {
 
 // The six printed bases on one sheet, fetched when a rider is first made; half the size on light machines. Until it is here the plain ground shows.
 let sheet6 = null; function prints(kit) {
-  if (sheet6) return sheet6; const one = new THREE.DataTexture(new Uint8Array([90, 70, 110, 255]), 1, 1); one.needsUpdate = true; sheet6 = { value: one }; if (typeof Image === 'undefined') return sheet6;
+  if (sheet6 && !isLean()) return sheet6; const one = new THREE.DataTexture(new Uint8Array([90, 70, 110, 255]), 1, 1); one.needsUpdate = true; sheet6 = { value: one }; if (typeof Image === 'undefined' || isLean()) return sheet6;
   picture('washed-boards.webp').then(({ image: im }) => { let src = im; if (!isLean() && globalThis.matchMedia?.('(pointer: coarse)').matches) { src = document.createElement('canvas'); src.width = im.width / 2; src.height = im.height / 2; src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); } const t = new THREE.Texture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; sheet6.value = t; }).catch((e) => console.warn(e.message)); return sheet6;
 }
+// On a phone each board has its own two small pictures in assets/boards/ (tools/phone.py): the two sheets for all ten took twenty-seven megabytes of the graphics card, these take five. The ones not worn wait as files, still squeezed.
+function wardrobe(tArt, tDeck, U) {
+  const have = {}, get = (f, srgb) => (have[f] ||= picture(`boards/${f}.webp`).then((t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }).catch((e) => { delete have[f]; throw e; })), worn = new Map();
+  const wear = (u, f, srgb, then) => { if (worn.get(u) === f) return; worn.set(u, f); get(f, srgb).then((t) => { if (worn.get(u) !== f) return; const was = u.value; u.value = t; if (was !== t) was?.dispose(); then?.(); }).catch((e) => { if (worn.get(u) === f) worn.delete(u); console.warn(e.message); }); };
+  if (typeof setTimeout === 'function') setTimeout(async () => { for (const [i, b] of BOARDS.entries()) await (b.print >= 0 ? get(`deck-${b.print}`, true) : get(`art-${i}`)).catch(() => {}); }, 6000); // the others, one after another, so that changing boards works without a network
+  return (b) => { if (b.print >= 0) wear(tDeck, `deck-${b.print}`, true); wear(tArt, b.print >= 0 ? 'art' : `art-${BOARDS.indexOf(b)}`, false, () => { U.uArt.value.z = 1; }); };
+}
 function materials(kit, U) {
-  const uni = { ...U, tFab: { value: kit.fabric }, tCrease: { value: kit.crease }, tArt: { value: kit.art || null }, tLogo: { value: kit.logo || kit.art || null }, tDeck: prints(kit) };
+  const uni = { ...U, tFab: { value: kit.fabric }, tCrease: { value: kit.crease }, tArt: { value: kit.art || null }, tLogo: { value: kit.logo || kit.art || null }, tDeck: prints(kit) }; if (isLean() && typeof Image !== 'undefined') U.wear = wardrobe(uni.tArt, uni.tDeck, U);
   const flutter = (at) => `{ float g = kn(vec3(position.xy * 9.0, uTime * 5.0)) - 0.5, w = uWind * ${at}; transformed += normal * w * (0.010 * g + 0.0035 * sin(uTime * 41.0 + position.y * 37.0 + position.x * 23.0)); }`;
   const seam = (d) => `{ float q = ${d}, l = line(q, 0.0009), st = line(abs(q) - 0.0042, 0.0005) * step(0.35, fract((r.x + r.y + r.z) * 210.0)); bumpH(-0.0011 * l - 0.0003 * st); c *= 1.0 - 0.42 * l - 0.10 * st; }`;
   // a water-tight zip: two welded lips, a dark line between them; d across, a along, h half its length
@@ -278,10 +285,11 @@ function materials(kit, U) {
       vec3 snow = up * 0.60 + uSunCol * uSunK * (0.20 + 0.22 * vn(vec2(az * 14.0, R.y * 40.0))); vec3 m = mix(hill, sky, smoothstep(-w, w, R.y - top)); m = mix(snow * mix(0.75, 1.0, smoothstep(-0.9, 0.0, R.y)), m, smoothstep(-w, w, R.y - near_));
       float shift = clamp(0.55 * F * 2.2 + 0.55 * smoothstep(0.55, 1.05, abs(vPat.x * 10.0) ) + 0.42 * smoothstep(-0.01, 0.045, vPat.y) + 0.10 * (vn(vPat.xy * 30.0) - 0.5), 0.0, 1.0); vec3 coat = mix(uC[9], uC[10], smoothstep(0.15, 0.95, shift)); coat = mix(coat, coat.gbr, 0.10 * sin(shift * 9.0) + 0.06); coat = mix(coat, vec3(dot(coat, vec3(0.33))), 0.12 + 0.22 * smoothstep(0.1, 0.4, abs(R.y)));
       float edge = pow(abs(vPat.x) / 0.124, 3.6) + pow(abs(vPat.y) / 0.0465, 3.2); m *= 1.0 - 0.75 * smoothstep(0.80, 0.97, edge); float sd = max(dot(R0, uSunDir), 0.0); vec3 sun = uSunCol * uSunK * (smoothstep(0.9975, 0.9990, sd) * 14.0 + pow(sd, 260.0) * 2.2 + pow(sd, 24.0) * 0.30); outgoingLight = m * coat * (1.15 + 0.5 * coat) + m * (0.05 + 0.75 * F) + sun * mix(vec3(1.0), coat, 0.35) + coat * 0.012; }` };
+  const own = isLean(), SHEET = own ? 'vec2(1024.0, 576.0)' : 'vec2(2048.0, 1456.0)', STICK = own ? 'vec4(0.0, 240.0, 660.0, 336.0)' : 'vec4(0.0, 1120.0, 660.0, 336.0)', WORD = own ? 'vec4(0.0, 0.0, 1024.0, 224.0)' : 'vec4(mod(cell, 2.0) * 1024.0, floor(cell * 0.5) * 224.0, 1024.0, 224.0)', COLUMN = own ? '0.0' : 'uArt.w * 682.0', ACROSS = own ? '682.0' : '4096.0'; // where the pieces lie: on the big sheets, or on the board's own
   const deck = { pars: `
     uniform sampler2D tArt, tLogo, tDeck; uniform vec4 uArt; uniform vec3 uInk[4]; // uArt: board, mirror (a goofy rider is a mirror image, his lettering must not be), sheet is there
     // the sheet holds distances to edges, so one fetch gives crisp letters at any size. g: the piece's place on it, top left and size in pixels; p: metres from its middle, reading right and up
-    vec3 sheet(vec2 p, vec4 g, float k) { const vec2 S = vec2(2048.0, 1456.0); vec2 q = p * vec2(1.0, -1.0) * k, dx = dFdx(q), dy = dFdy(q); vec2 on = step(abs(q), g.zw * 0.5 - 1.0); q += g.xy + g.zw * 0.5; return textureGrad(tArt, vec2(q.x, S.y - q.y) / S, dx * vec2(1.0, -1.0) / S, dy * vec2(1.0, -1.0) / S).rgb * on.x * on.y * uArt.z; }
+    vec3 sheet(vec2 p, vec4 g, float k) { const vec2 S = ${SHEET}; vec2 q = p * vec2(1.0, -1.0) * k, dx = dFdx(q), dy = dFdy(q); vec2 on = step(abs(q), g.zw * 0.5 - 1.0); q += g.xy + g.zw * 0.5; return textureGrad(tArt, vec2(q.x, S.y - q.y) / S, dx * vec2(1.0, -1.0) / S, dy * vec2(1.0, -1.0) / S).rgb * on.x * on.y * uArt.z; }
     float ink(float s, float at) { float f = max(fwidth(s), 0.004) * 0.7; return smoothstep(at - f, at + f, s); }
     // the band's sticker: printed vinyl in the band's colours with a white rim, cut round the drawing, a hair thicker than the board. p: metres from its middle; on the sheet the drawing is 304 pixels tall
     vec3 sticker(vec3 c, vec3 s, vec2 p, float k) { vec2 q = p * k / vec2(553.0, 304.0) + 0.5; vec4 L = texture2D(tLogo, q); float rim = ink(s.g, 0.5 - 0.0038 * k / 28.0); c = mix(c, vec3(0.80), rim); c = mix(c, c * (1.0 - L.a) + L.rgb * 0.86, step(0.01, s.g) * uArt.z); bumpH(0.0004 * rim); gloss = mix(gloss, 0.20, rim); return c; }
@@ -306,15 +314,15 @@ function materials(kit, U) {
         float cap = nr - z - 0.055 - 0.030 * abs(fract(x * 26.0) - 0.5); c = mix(c, uC[11], fill(nr - z) * fill(-cap) * step(-0.055, x) * step(x, 0.115)); c = mix(c, uC[11] * 0.70, fill(nr - z) * fill(-cap) * step(0.030 + 0.10 * (0.165 - z), x) * step(x, 0.115));
         if (z < -0.05) { float q = kn(vec3(x * 7.0, 3.0, z * 5.0)) * 5.0 + z * 2.0, con = line(fract(q) - 0.5, 0.035, 9.0); c = mix(c, uC[12], con); } float tail = length(vec2(x, z + 0.60)) - 0.052; c = mix(c, uC[14], fill(-tail)); c = mix(c, uC[13], fill(-tail) * fill(0.012 - abs(x + z + 0.60)) ); }
         else c = art(int(uCut.w + 0.5), x, z, u);
-        c = sticker(c, sheet(vec2(z * uArt.y, x), vec4(0.0, 1120.0, 660.0, 336.0), 1652.0), vec2(z * uArt.y, x), 1652.0);
-        for (int e = 0; e < 2; e++) { vec2 q = vec2((z - (e == 0 ? 0.565 : -0.565)) * uArt.y, x); c = sticker(c, sheet(q, vec4(0.0, 1120.0, 660.0, 336.0), 2700.0), q, 2700.0); } // and one on each end, where the feet do not hide it
+        c = sticker(c, sheet(vec2(z * uArt.y, x), ${STICK}, 1652.0), vec2(z * uArt.y, x), 1652.0);
+        for (int e = 0; e < 2; e++) { vec2 q = vec2((z - (e == 0 ? 0.565 : -0.565)) * uArt.y, x); c = sticker(c, sheet(q, ${STICK}, 2700.0), q, 2700.0); } // and one on each end, where the feet do not hide it
         c = mix(c, vec3(0.012), fill(abs(u) - 0.972, 8.0)); float feet = exp(-pow((abs(z) - 0.27) / 0.16, 2.0)); c = powder(c, r, 0.14 + 0.24 * feet); }
       else if (vRestN.y < -0.35) { // base: big words along the board and the sticker behind them, the right way up when the heel edge is (a method)
         vec2 p = vec2(-z * uArt.y, x); bool art_ = p.x > 0.35; float cell = uArt.x, k = art_ ? 2090.0 : 1028.0; p.x -= art_ ? 0.515 : -0.165;
         float tip = abs(z) - 0.715 + x * x * 1.6; c = mix(uInk[0], uInk[2], aa(tip)); c = mix(c, uInk[3], aa(0.004 - abs(tip + 0.012)));
-        vec3 s = sheet(p, art_ ? vec4(0.0, 1120.0, 660.0, 336.0) : vec4(mod(cell, 2.0) * 1024.0, floor(cell * 0.5) * 224.0, 1024.0, 224.0), k);
+        vec3 s = sheet(p, art_ ? ${STICK} : ${WORD}, k);
         gloss = 0.22;
-        if (uArt.w > -0.5) c = texture2D(tDeck, vec2(1.0 + uArt.w * 682.0 + (0.5 + x * uArt.y / 0.290) * 680.0, 3680.0 - 11.0 - (0.5 - z / 1.58) * 3658.0) / vec2(4096.0, 3680.0)).rgb;
+        if (uArt.w > -0.5) c = texture2D(tDeck, vec2(1.0 + ${COLUMN} + (0.5 + x * uArt.y / 0.290) * 680.0, 3680.0 - 11.0 - (0.5 - z / 1.58) * 3658.0) / vec2(${ACROSS}, 3680.0)).rgb;
         else if (art_) c = sticker(c, s, p, k); else { c = mix(c, uInk[2], ink(s.g, 0.5)); c = mix(c, uInk[1], ink(s.r, 0.5)); c = mix(c, uInk[3], ink(s.b, 0.5)); }
         if (abs(u) > 0.968) { c = vec3(0.62, 0.64, 0.67); metal = 1.0; gloss = 0.24; } c *= 0.96 + 0.08 * kn(vec3(x * 900.0, 0.0, z * 9.0)); }
       else { float m = fill(0.30 - vPat.y, 90.0); c = mix(uC[14] * 0.8, vec3(0.70, 0.72, 0.75), m); metal = m; gloss = mix(0.45, 0.20, m); }
@@ -427,7 +435,7 @@ export function makeRider(scene, kit) {
   // how far out the hand swings on its way to each grab and back, leading hand and trailing hand: outward, forward, up. It goes round the legs, or over them and down between
   const by = V(), WAY = [[[0, 0, 0], [0, 0, 0]], [[0.4, -0.3, 0.5], [0, 0, 0]], [[0, 0, 0], [0.48, 0.09, 0.28]], [[0, 0, 0], [0, 0, 0]], [[0.18, 0.34, 0.7], [0, 0, 0]], [[0.67, 0.36, 0.7], [0, 0, 0]], [[0, 0, 0], [0.7, -0.49, 0.45]], [[0.7, 0.09, 0.7], [0, 0, 0]], [[0.7, -0.62, 0.25], [0, 0, 0]], [[-0.26, 0.7, 0.56], [0.7, 0.7, 0.7]], [[0, 0, 0], [-0.07, 0.7, 0.42]], [[-0.7, 0.7, 0.43], [0, 0, 0]], [[0, 0, 0], [-0.7, 0.7, 0.43]], [[0.3, 0.3, 0.3], [0, 0, 0]], [[0, 0, 0], [0, 0, 0]], [[0.4, 0.4, 0.2], [-0.2, -0.15, -0.2]], [[0, 0, 0], [0.7, 0.7, 0.17]], [[0, 0, 0], [0, 0, 0]]];
   const clear = (p, s, R, out, k) => { const d = near(p, s, hv); if (d >= R || k < 0.001) return; const u = hv.dot(out), far = Math.sqrt(Math.max(0, u * u + R * R - d * d)) - u, q = soft(-0.85, 0.15, u / R) * k; p.addScaledVector(out, far * q).addScaledVector(hv, (R - d) / Math.max(0.05, d) * (k - q)); };
-  let look = OUTFITS[0], plank = BOARDS[0]; const paint = () => { const c = U.uC.value, o = look; [...o.shell, ...o.legs, o.hat, o.mask, ...o.pack, ...o.lens, ...(plank.deck || o.deck), o.glove ?? 0x1a1c21, o.boot ?? 0x24272d, o.bind ?? o.shell[2]].forEach((h, k) => c[k].setHex(h)); U.uCut.value.set(o.cut || 0, 0, +(o.wear === 'hood'), BOARDS.indexOf(plank)); U.uArt.value.x = BOARDS.indexOf(plank); U.uArt.value.w = plank.print ?? -1;
+  let look = OUTFITS[0], plank = BOARDS[0]; const paint = () => { const c = U.uC.value, o = look; [...o.shell, ...o.legs, o.hat, o.mask, ...o.pack, ...o.lens, ...(plank.deck || o.deck), o.glove ?? 0x1a1c21, o.boot ?? 0x24272d, o.bind ?? o.shell[2]].forEach((h, k) => c[k].setHex(h)); U.uCut.value.set(o.cut || 0, 0, +(o.wear === 'hood'), BOARDS.indexOf(plank)); U.uArt.value.x = BOARDS.indexOf(plank); U.uArt.value.w = plank.print ?? -1; U.wear?.(plank);
     const ink = plank.ink || inkOf(o.deck); U.uInk.value.forEach((v, k) => v.setHex(ink[k])); };
   // for low quality: the lettering at half size, before it is sent to the graphics chip
   const light = () => { const t = kit.art, m = t?.image; if (!m || m.width <= 2048 || typeof document === 'undefined') return; const c = document.createElement('canvas'); c.width = m.width / 2; c.height = m.height / 2; c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); t.image = c; t.anisotropy = 2; t.needsUpdate = true; };

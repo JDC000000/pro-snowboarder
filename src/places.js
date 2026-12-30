@@ -35,6 +35,8 @@ export function loadPlace(id, kit = null) {
 }
 // The files of every other place, asked for quietly while somebody looks at the menu, so that changing zone finds them already here. One at a time, and nothing is kept in memory.
 export async function warmPlaces(ids, busy = () => false) { for (const id of ids) { if (!REAL[id] || held.has(id)) continue; for (const f of [`place-${id}.bin`, `place-${id}-near.webp`, `place-${id}-far.webp`]) { while (busy()) await new Promise((r) => setTimeout(r, 1500)); try { await (await fetch(address(f), { priority: 'low' })).arrayBuffer(); } catch { return; } } } }
+// Only this place stays in memory: a phone calls it once the new hill stands and nothing drawn wants the old pictures.
+export function onlyPlace(id) { for (const [k, q] of held) if (k !== id && q.data) { held.delete(k); q.data.nearMap.dispose(); q.data.farMap.dispose(); } }
 export const placeReady = (id) => !REAL[id] || !!held.get(id)?.data;
 const fill = (r, id, d, kit) => Object.assign(r, { S: { own: true, vale: 0, ...REAL[id] }, near: d.near, far: d.far, nearMap: d.nearMap, farMap: d.farMap, map: [1, 0, 0, 1, 0, 0], own: true, waiting: false });
 // ---- the mountain of the day: one survey, but every day looks at another part of it, turned or mirrored, with its own walls, summits and valley. ----

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 import { makeRange } from './places.js'; export { makeRange };
-import { ownOf } from './terrain.js'; import { isLean } from './files.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
+import { ownOf } from './terrain.js'; import { isLean, isLess } from './files.js'; import { lendGeo, lendNet, lendTex, one } from './lend.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -34,12 +34,13 @@ const lampAt = (feet, x, z) => { let k = 0; for (const f of feet) { const d = (x
 function bakeLamps(t, feet) { const out = new Float32Array(t.nx * t.nz); for (const f of feet) { const i0 = Math.round((f[0] - t.x0) / t.cell), j0 = Math.round(f[2] / t.cell), R = Math.ceil(35 / t.cell); for (let j = Math.max(0, j0 - R); j <= Math.min(t.nz - 1, j0 + R); j++) for (let i = Math.max(0, i0 - R); i <= Math.min(t.nx - 1, i0 + R); i++) out[j * t.nx + i] = lampAt(feet, t.x0 + i * t.cell, j * t.cell); } return out; }
 function bakeTrees(t, open) { for (const q of t.trees) { const gx = (q.x - t.x0) / t.cell, gz = q.z / t.cell, i0 = gx | 0, j0 = gz | 0; for (let j = j0; j < j0 + 2 && j < t.nz; j++) for (let i = i0; i < i0 + 2 && i < t.nx; i++) if (i >= 0 && j >= 0) open[j * t.nx + i] *= 1 - 0.30 * Math.max(0, 1 - Math.hypot(i - gx, j - gz)); } }
 // Tree shadows out to the horizon, painted once: for each patch of snow, which part of which tree stands between it and the sun. Half a metre a dot.
-function paintShade(t, low) {
+const shadeAgain = (t, low) => () => paintShade(t, low, true);
+function paintShade(t, low, again = false) {
   const W = (t.nx - 1) * t.cell, L = (t.nz - 1) * t.cell, w = low ? 512 : 1024, h = low ? 1536 : 3072, out = new Uint8Array(w * h), hl = Math.hypot(SUN.x, SUN.z), ux = -SUN.x / hl, uz = -SUN.z / hl, rise = SUN.y / hl, sx = w / W, sz = h / L;
   for (const q of t.trees) { const tall = 7 * q.s * 1.1, far = Math.min(46, tall / rise * 1.7), wide = 1.75 * q.s, X = q.x - t.x0, Z = q.z, x0 = Math.max(0, Math.floor((Math.min(X, X + ux * far) - wide) * sx)), x1 = Math.min(w - 1, Math.ceil((Math.max(X, X + ux * far) + wide) * sx)), z0 = Math.max(0, Math.floor((Math.min(Z, Z + uz * far) - wide) * sz)), z1 = Math.min(h - 1, Math.ceil((Math.max(Z, Z + uz * far) + wide) * sz));
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const dx = (i + 0.5) / sx - X, dz = (j + 0.5) / sz - Z, d = dx * ux + dz * uz, a = Math.abs(dx * uz - dz * ux); if (d < -wide || d > far || a > wide) continue; const f = (t.height(X + dx + t.x0, Z + dz) + d * rise - q.y) / tall; if (f > 1 || f < 0.02) continue;
       const rim = wide * (1 - f) ** 0.85 * (f < 0.1 ? 0.25 : 1) * (0.86 + 0.22 * Math.sin(f * 40 + q.r)) + 0.12, k = Math.max(0, Math.min(1, (rim - a) / 0.45 + 0.5)) * (0.93 - 0.35 * f) * smooth(far, far * 0.7, d) * 255, o = j * w + i; if (k > out[o]) out[o] = k; } }
-  const m = new THREE.DataTexture(out, w, h, THREE.RedFormat); m.magFilter = THREE.LinearFilter; m.minFilter = THREE.LinearMipmapLinearFilter; m.generateMipmaps = true; m.anisotropy = 4; m.unpackAlignment = 1; m.needsUpdate = true; return { map: m, face: [t.x0, 0, 1 / W, 1 / L] };
+  if (again) return out; const m = lendTex(new THREE.DataTexture(out, w, h, THREE.RedFormat), shadeAgain(t, low)); m.magFilter = THREE.LinearFilter; m.minFilter = THREE.LinearMipmapLinearFilter; m.generateMipmaps = true; m.anisotropy = 4; m.unpackAlignment = 1; m.needsUpdate = true; return { map: m, face: [t.x0, 0, 1 / W, 1 / L] };
 }
 function bakeGear(t) { // where a snowcat has been, where the ice is blue, and how far down a hole each point lies
   if (!t.groom && !t.ice) return null; const { nx, nz, h } = t, out = new Float32Array(nx * nz * 3); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = t.x0 + i * t.cell, z = j * t.cell, ice = t.ice?.(x, z) || 0; out[k * 3] = t.groom?.(x, z) || 0; out[k * 3 + 1] = ice; if (ice > 0 && t.rim) out[k * 3 + 2] = Math.max(0, Math.min(1, (t.rim(x, z) - h[k]) / 16)); else if (ice > 0) { let rim = 0, n = 0; for (const [a, b] of [[5, 0], [-5, 0], [0, 5], [0, -5], [8, 0], [-8, 0], [0, 8], [0, -8]]) { const I = i + a, J = j + b; if (I >= 0 && J >= 0 && I < nx && J < nz) { rim += h[J * nx + I]; n++; } } out[k * 3 + 2] = Math.max(0, Math.min(1, (rim / n - h[k]) / 11)); } }
@@ -57,12 +58,13 @@ function faceStrips(t, geo) {
   const { nx, nz, h, cell } = t, bx = (nx - 1) >> 1, bz = (nz - 1) >> 1, big = new Uint8Array(bx * bz), out = [], ROWS = 50;
   for (let j = 0; j < bz; j++) for (let i = 0; i < bx; i++) { const a = 2 * j * nx + 2 * i, x = t.x0 + (2 * i + 1) * cell, z = (2 * j + 1) * cell; if (!t.near || t.near(x, z) < 30 || t.rocky && t.rocky(x, z) > 0.2) continue; const A = h[a], B = h[a + 2], C = h[a + 2 * nx], D = h[a + 2 * nx + 2], e = 0.09; if (Math.abs(h[a + 1] - (A + B) / 2) < e && Math.abs(h[a + nx] - (A + C) / 2) < e && Math.abs(h[a + nx + 2] - (B + D) / 2) < e && Math.abs(h[a + 2 * nx + 1] - (C + D) / 2) < e && Math.abs(h[a + nx + 1] - (B + C) / 2) < e) big[j * bx + i] = 1; }
   const fine = (i, j) => i >= 0 && j >= 0 && i < bx && j < bz && !big[j * bx + i];
-  for (let j0 = 0; j0 < bz; j0 += ROWS) { const I = [], j1 = Math.min(bz, j0 + ROWS), cellAt = (a) => I.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
+  const rowsOf = (j0) => { const I = [], j1 = Math.min(bz, j0 + ROWS), cellAt = (a) => I.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
     for (let j = j0; j < j1; j++) { for (let i = 0; i < bx; i++) { const a = 2 * j * nx + 2 * i; if (!big[j * bx + i]) { cellAt(a); cellAt(a + 1); cellAt(a + nx); cellAt(a + nx + 1); continue; } const l = fine(i - 1, j), r = fine(i + 1, j), u = fine(i, j - 1), d = fine(i, j + 1); if (!l && !r && !u && !d) { I.push(a, a + 2 * nx, a + 2, a + 2, a + 2 * nx, a + 2 * nx + 2); continue; }
         const q = [a]; if (l) q.push(a + nx); q.push(a + 2 * nx); if (d) q.push(a + 2 * nx + 1); q.push(a + 2 * nx + 2); if (r) q.push(a + nx + 2); q.push(a + 2); if (u) q.push(a + 1); for (let k = 0; k < q.length; k++) I.push(a + nx + 1, q[k], q[(k + 1) % q.length]); }
       if (nx % 2 === 0) { cellAt((2 * j + 1) * nx - 2); cellAt((2 * j + 2) * nx - 2); } }
-    if (nz % 2 === 0 && j1 === bz) for (let i = 0; i < nx - 1; i++) cellAt((nz - 2) * nx + i);
-    const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); let lo = 1e9, hi = -1e9; for (let k = 2 * j0 * nx; k < Math.min(h.length, (2 * j1 + 2) * nx); k += 7) { lo = Math.min(lo, h[k]); hi = Math.max(hi, h[k]); } const zl = 2 * (j1 - j0) * cell, w = (nx - 1) * cell; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x0 + w / 2, (lo + hi) / 2, 2 * j0 * cell + zl / 2), Math.hypot(w, zl + 3, hi - lo + 8) / 2); out.push(g); }
+    if (nz % 2 === 0 && j1 === bz) for (let i = 0; i < nx - 1; i++) cellAt((nz - 2) * nx + i); return new Uint32Array(I); };
+  for (let j0 = 0; j0 < bz; j0 += ROWS) { const j1 = Math.min(bz, j0 + ROWS);
+    const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(lendNet(new THREE.BufferAttribute(rowsOf(j0), 1), () => rowsOf(j0))); let lo = 1e9, hi = -1e9; for (let k = 2 * j0 * nx; k < Math.min(h.length, (2 * j1 + 2) * nx); k += 7) { lo = Math.min(lo, h[k]); hi = Math.max(hi, h[k]); } const zl = 2 * (j1 - j0) * cell, w = (nx - 1) * cell; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x0 + w / 2, (lo + hi) / 2, 2 * j0 * cell + zl / 2), Math.hypot(w, zl + 3, hi - lo + 8) / 2); out.push(g); }
   return out;
 }
 
@@ -184,7 +186,7 @@ export function makeSky() {
 const envs = new Map(); let studio = null;
 function envOf(renderer, name) { // what the rider's jacket and goggles reflect: built the first time a mood is used, then kept
   if (!studio || studio.renderer !== renderer) { envs.clear(); const sky = makeSky(), scene = new THREE.Scene(); sky.material.uniforms.uEnv.value = 1; sky.material.depthTest = false; scene.add(sky); studio = { renderer, scene, gen: new THREE.PMREMGenerator(renderer) }; }
-  let e = envs.get(name); envs.delete(name); if (!e) { if (isLean()) for (const [k, q] of envs) if (envs.size > 1) { q.dispose(); envs.delete(k); } e = studio.gen.fromScene(studio.scene, 0, 1, 40000); if (isLean()) studio.gen.dispose(); } envs.set(name, e); return e.texture; // 9 MB each: a phone keeps two
+  let e = envs.get(name); envs.delete(name); if (!e) { if (isLean()) { for (const q of envs.values()) q.dispose(); envs.clear(); } e = studio.gen.fromScene(studio.scene, 0, 1, 40000); if (isLean()) studio.gen.dispose(); } envs.set(name, e); return e.texture; // 9 MB each: a phone keeps the one in use
 }
 export const forgetEnvs = () => { envs.clear(); studio = null; }; // the graphics card was taken away and came back empty
 
@@ -206,26 +208,32 @@ export function makeCity(place, seed, height, { low = false } = {}) {
   if (hull.length) { const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(hull, 3)); h.setAttribute('aK', new THREE.Float32BufferAttribute(shade1, 1)); h.setIndex(idx); const m = new THREE.Mesh(h, new THREE.ShaderMaterial({ uniforms: LOOK, side: THREE.DoubleSide, vertexShader: 'attribute float aK; varying float vK; varying vec3 vP; void main(){ vK = aK; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: `${AIR_GLSL} varying float vK; varying vec3 vP; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); if (dot(n, cameraPosition - vP) < 0.0) n = -n; gl_FragColor = vec4(air(vK * (skylight(n) + uSunCol * max(dot(n, uSunDir), 0.0)), vP, cameraPosition), 1.0); }` })); m.matrixAutoUpdate = false; m.frustumCulled = false; G.add(m); }
   return G;
 }
+const idly = () => {}; // out here: made inside a hill it would keep that whole hill
 const seen = new Map(); // the last few places, so going back to one costs nothing
+// The same net in two thirds of the room: normals and light in half precision, where a snowcat has been in whole 255ths. Nobody can tell, and the graphics card holds six megabytes less.
+function slim(g) {
+  const half = THREE.DataUtils.toHalfFloat, wide = (a, make, f) => { const n = a.count, k = a.itemSize, A = a.array, o = make(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) o[i * 4 + c] = f(A[i * k + c]); return o; };
+  for (const k of ['normal', 'aLight']) { const a = new THREE.BufferAttribute(wide(g.attributes[k], (n) => new Uint16Array(n), half), 4); a.isFloat16BufferAttribute = true; /* the class of that name would copy it once more */ g.setAttribute(k, a); } if (g.attributes.aGear) g.setAttribute('aGear', new THREE.BufferAttribute(wide(g.attributes.aGear, (n) => new Uint8Array(n), (v) => Math.round(Math.max(0, Math.min(1, v)) * 255)), 4, true)); return g;
+}
 export function makeWorld(scene, terrain, kit, { low = false } = {}) {
-  const known = seen.get(kit) || seen.set(kit, new Map()).get(kit), key = terrain.mountain?.id || 'own'; if (!known.has(key)) { if (known.size > 2) known.delete(known.keys().next().value); known.set(key, makeRange(terrain, kit)); }
+  const known = seen.get(kit) || seen.set(kit, new Map()).get(kit), key = terrain.mountain?.id || 'own'; if (!known.has(key)) { while (known.size > (isLean() ? 0 : 2)) known.delete(known.keys().next().value); known.set(key, makeRange(terrain, kit)); }
   const range = known.get(key), place = range.waiting ? { ...range.S, city: false } : range.S; if (range.waiting) known.delete(key); kit = { ...kit, near: range.near, far: range.far, nearMap: range.nearMap || kit.nearMap, farMap: range.farMap || kit.farMap }; // a true place that has not arrived yet: await loadPlace(id, kit) from places.js before building
-  const t = terrain, group = new THREE.Group(), ground = groundOf(t, kit.near), sun = bakeSun(t, ground), open = bakeOpen(t), B = t.bounds; scene.add(group);
+  const t = terrain, group = new THREE.Group(), ground = groundOf(t, kit.near), sun = bakeSun(t, ground), B = t.bounds; scene.add(group);
   const add = (geo, mat, opt = {}) => { const m = new THREE.Mesh(geo, mat); Object.assign(m, opt); m.matrixAutoUpdate = false; group.add(m); return m; };
   const light = (n, f) => { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(f(i), i * 3); return new THREE.BufferAttribute(a, 3); }; // sun, open sky, lamp
-  const flags = gates(t), glow = bakeLamps(t, flags.feet); bakeTrees(t, open);
-
+  const flags = gates(t), shades = one(() => { const open = bakeOpen(t), glow = bakeLamps(t, flags.feet); bakeTrees(t, open);
   for (const [z0, z1] of t.mountain?.walls || []) for (let j = 0; j < t.nz; j++) { const k = smooth(z0 - 20, z0 + 20, j * t.cell) * (1 - smooth(z1 - 10, z1 + 30, j * t.cell)); if (k > 0) for (let i = 0; i < t.nx; i++) open[j * t.nx + i] *= 1 + 0.75 * k; } // snow light thrown back and forth between the walls: blue shade you can still read
-  const face = new THREE.BufferGeometry(); { const p = new Float32Array(t.nx * t.nz * 3); for (let j = 0, k = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) { p[k++] = t.x0 + i * t.cell; p[k++] = t.h[j * t.nx + i]; p[k++] = j * t.cell; } face.setAttribute('position', new THREE.BufferAttribute(p, 3)); }
+    return { open, glow }; }), bare = () => { const { open, glow } = shades(), face = new THREE.BufferGeometry(); { const p = new Float32Array(t.nx * t.nz * 3); for (let j = 0, k = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) { p[k++] = t.x0 + i * t.cell; p[k++] = t.h[j * t.nx + i]; p[k++] = j * t.cell; } face.setAttribute('position', new THREE.BufferAttribute(p, 3)); }
   face.setAttribute('normal', new THREE.BufferAttribute(t.normals, 3)); face.setAttribute('aLight', light(t.nx * t.nz, (i) => [sun[i], open[i], glow[i]])); const keep = new Float32Array(t.nx * t.nz); // the line itself holds snow; bare rock stays on cliff faces and beside it
   if (t.lineX) for (let j = 0; j < t.nz; j++) { const z = j * t.cell, x0 = t.lineX(z), drop = t.features.some((f) => /cliff|waterfall/.test(f.kind || f.type) && !f.way && z > f.z - 2 && z < f.z + 26); if (!drop) for (let i = 0; i < t.nx; i++) keep[j * t.nx + i] = smooth(17, 7, Math.abs(t.x0 + i * t.cell - x0)); }
   if (t.rocky) for (let k = 0; k < keep.length; k++) if (t.rocky(t.x0 + (k % t.nx) * t.cell, Math.floor(k / t.nx) * t.cell) > 0.5) keep[k] = -0.7;
   face.setAttribute('aMix', new THREE.BufferAttribute(keep, 1));
   { const ride = new Float32Array(t.nx * t.nz * 2), groom = t.groom; for (let j = 0; j < t.nz; j++) { const z = j * t.cell, x0 = t.lineX ? t.lineX(z) : 0; let draw = 0; for (const f of t.features) if (/lip|cliff|hip|quarter/.test(f.type) && !f.way) draw = Math.max(draw, smooth(f.z - 48, f.z - 14, z) * (1 - smooth(f.z + 34, f.z + 62, z))); // how far across from the usual line, and how many have ridden here
       for (let i = 0; i < t.nx; i++) { const x = t.x0 + i * t.cell, k = (j * t.nx + i) * 2, off = x - x0; ride[k] = off; ride[k + 1] = t.lineX ? Math.max(smooth(26, 8, Math.abs(off)) * 0.42, draw * smooth(13, 4, Math.abs(off))) * (1 - 0.55 * (groom?.(x, z) || 0)) : 0; } } face.setAttribute('aRide', new THREE.BufferAttribute(ride, 2)); }
-  const gear = bakeGear(t), painted = paintShade(t, low), kind = t.mountain?.face === 'couloir' ? [0.7, -0.04] : t.mountain?.kind === 'alaska' ? [1, 0.18] : [0, 0]; if (gear) face.setAttribute('aGear', gear);
-  const fine = new Uint16Array(t.nx * t.nz * 4), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < t.nx * t.nz; i++) { fine[i * 4] = half(t.normals[i * 3]); fine[i * 4 + 1] = half(t.normals[i * 3 + 2]); fine[i * 4 + 2] = half(sun[i]); fine[i * 4 + 3] = half(open[i]); }
-  const lean = new THREE.DataTexture(fine, t.nx, t.nz, THREE.RGBAFormat, THREE.HalfFloatType); lean.magFilter = lean.minFilter = THREE.LinearFilter; lean.needsUpdate = true;
+    const gear = bakeGear(t); if (gear) face.setAttribute('aGear', gear); return isLean() ? slim(face) : face; }, face = lendGeo(bare(), bare);
+  const { open } = shades(), painted = paintShade(t, low), kind = t.mountain?.face === 'couloir' ? [0.7, -0.04] : t.mountain?.kind === 'alaska' ? [1, 0.18] : [0, 0];
+  const finely = (open) => { const fine = new Uint16Array(t.nx * t.nz * 4), half = THREE.DataUtils.toHalfFloat; for (let i = 0; i < t.nx * t.nz; i++) { fine[i * 4] = half(t.normals[i * 3]); fine[i * 4 + 1] = half(t.normals[i * 3 + 2]); fine[i * 4 + 2] = half(sun[i]); fine[i * 4 + 3] = half(open[i]); } return fine; };
+  const lean = low ? null /* the light picture never reads it */ : new THREE.DataTexture(finely(open), t.nx, t.nz, THREE.RGBAFormat, THREE.HalfFloatType); if (lean) { lean.magFilter = lean.minFilter = THREE.LinearFilter; lean.needsUpdate = true; }
   { const M = makeMat({ ...painted, kind, low, fine: lean, grid: [(t.nx - 1) / t.nx, (t.nz - 1) / t.nz, 0.5 / t.nx, 0.5 / t.nz], place }); for (const g of faceStrips(t, face)) add(g, M, { receiveShadow: true }); }
 
   for (const g of [cornices(t, sun, open)]) if (g) add(g, group.children.at(-1).material, { receiveShadow: true });
@@ -233,13 +241,13 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
   // the surveyed range, near and far, each tucked under the finer one inside it
   const inside = (x, z, m) => x > B.x0 + m && x < B.x1 - m && z > m && z < B.z1 - m;
   const S = kit.near, L = kit.far, st = low ? 2 : 1, sn = (S.n - 1) / st + 1, ln = (L.n - 1) / st + 1, of = (R, n) => (i) => Math.floor(i / n) * st * R.n + (i % n) * st; // phones get every other point of the range
-  { const sc = S.cell * st, at = of(S, sn), X = (i) => S.x0 + i * sc, Z = (j) => S.z0 + j * sc, g = gridGeo(sn, sn, (i, j, p, k) => { const x = X(i), z = Z(j); p[k] = x; p[k + 2] = z; p[k + 1] = ground(x, z) - (inside(x, z, -1) ? 10 : 0.2); }, (i, j) => inside(X(i), Z(j), sc) && inside(X(i + 1), Z(j + 1), sc));
+  { const sc = S.cell * st, at = of(S, sn), X = (i) => S.x0 + i * sc, Z = (j) => S.z0 + j * sc, make = () => { const g = gridGeo(sn, sn, (i, j, p, k) => { const x = X(i), z = Z(j); p[k] = x; p[k + 2] = z; p[k + 1] = ground(x, z) - (inside(x, z, -1) ? 10 : 0.2); }, (i, j) => inside(X(i), Z(j), sc) && inside(X(i + 1), Z(j + 1), sc));
     g.computeVertexNormals(); { const n = g.attributes.normal, v = new THREE.Vector3(); for (let j = 0; j < sn; j++) for (let i = 0; i < sn; i++) { const x = X(i), z = Z(j); if (!inside(x, z, -45) || inside(x, z, 45)) continue; n.setXYZ(j * sn + i, ...v.set(ground(x - 8, z) - ground(x + 8, z), 16, ground(x, z - 8) - ground(x, z + 8)).normalize().toArray()); } } // no crease where the two nets meet
     g.setAttribute('aLight', light(sn * sn, (i) => { const x = Math.max(B.x0, Math.min(B.x1, X(i % sn))), z = Math.max(0, Math.min(B.z1, Z(Math.floor(i / sn)))); const edge = sun[Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round((x - t.x0) / t.cell))], k = smooth(20, 160, Math.hypot(x - X(i % sn), z - Z(Math.floor(i / sn)))); return [S.sun ? edge + (S.sun[at(i)] - edge) * k : edge, S.ao[at(i)] / 255, 0]; })); const mix = new Float32Array(sn * sn); for (let j = 0; j < sn; j++) for (let i = 0; i < sn; i++) { const x = X(i), z = Z(j), cx = Math.max(B.x0, Math.min(B.x1, x)), cz = Math.max(0, Math.min(B.z1, z)); mix[j * sn + i] = smooth(120, 560, Math.hypot(x - cx, z - cz)); }
-    g.setAttribute('aMix', new THREE.BufferAttribute(mix, 1)); add(g, makeMat({ low, outer: true, map: kit.nearMap, mapAt: [0, 750, S.size], place, mapped: range.own ? [1, 0, 0, 1, 0, 0, 1] : [1, 0, 0, 1, 0, 0, 0] })); }
+    g.setAttribute('aMix', new THREE.BufferAttribute(mix, 1)); return g; }, g = lendGeo(make(), make); g.computeBoundingSphere(); add(g, makeMat({ low, outer: true, map: kit.nearMap, mapAt: [0, 750, S.size], place, mapped: range.own ? [1, 0, 0, 1, 0, 0, 1] : [1, 0, 0, 1, 0, 0, 0] })); }
   { const m = 90, at = of(L, ln), X = (i) => L.x0 + i * L.cell * st, Z = (j) => L.z0 + j * L.cell * st, inN = (x, z, e) => Math.abs(x) < S.size / 2 - e && Math.abs(z - 750) < S.size / 2 - e;
-    const g = gridGeo(ln, ln, (i, j, p, k) => { const x = X(i), z = Z(j); p[k] = x; p[k + 2] = z; p[k + 1] = L.h[(j * L.n + i) * st] - (inN(x, z, 0) ? 60 : 0); }, (i, j) => inN(X(i), Z(j), m) && inN(X(i + 1), Z(j + 1), m));
-    g.computeVertexNormals(); g.setAttribute('aLight', light(ln * ln, (i) => [L.sun ? L.sun[at(i)] : 1, L.ao[at(i)] / 255, 0])); g.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(ln * ln).fill(1), 1)); if (L.hold) g.setAttribute('aHold', new THREE.BufferAttribute(Float32Array.from({ length: ln * ln }, (_, i) => L.hold[at(i)]), 1)); add(g, makeMat({ low, outer: true, map: kit.farMap, mapAt: [0, 750, L.size], place, mapped: [...range.map, range.own ? 1 : 2] }), { frustumCulled: false }); }
+    const make = () => { const g = gridGeo(ln, ln, (i, j, p, k) => { const x = X(i), z = Z(j); p[k] = x; p[k + 2] = z; p[k + 1] = L.h[(j * L.n + i) * st] - (inN(x, z, 0) ? 60 : 0); }, (i, j) => inN(X(i), Z(j), m) && inN(X(i + 1), Z(j + 1), m));
+    g.computeVertexNormals(); g.setAttribute('aLight', light(ln * ln, (i) => [L.sun ? L.sun[at(i)] : 1, L.ao[at(i)] / 255, 0])); g.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(ln * ln).fill(1), 1)); if (L.hold) g.setAttribute('aHold', new THREE.BufferAttribute(Float32Array.from({ length: ln * ln }, (_, i) => L.hold[at(i)]), 1)); return g; }; add(lendGeo(make(), make), makeMat({ low, outer: true, map: kit.farMap, mapAt: [0, 750, L.size], place, mapped: [...range.map, range.own ? 1 : 2] }), { frustumCulled: false }); }
 
   const far0 = (x, z) => { const N1 = kit.near, inN = Math.abs(x) < N1.size / 2 - 60 && Math.abs(z - 750) < N1.size / 2 - 60; if (inN) return ground(x, z); const n = L.n, gx = Math.max(0, Math.min(n - 1.001, (x - L.x0) / L.cell)), gz = Math.max(0, Math.min(n - 1.001, (z - L.z0) / L.cell)), i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, o = j * n + i, h = L.h; return (h[o] * (1 - u) + h[o + 1] * u) * (1 - v) + (h[o + n] * (1 - u) + h[o + n + 1] * u) * v; };
   if (place.tusk) { // the black tooth itself: the survey has a point every hundred metres and wears it down to a pimple
@@ -267,7 +275,7 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
   if (!low) { const g = plumes(t, sun); if (g) add(g, plumeMat(), { frustumCulled: false, renderOrder: 4 }); }
   const sky = makeSky(); group.add(sky);
   const lamp = new THREE.DirectionalLight(SUN_COL, Math.PI); lamp.castShadow = true; // three divides by pi, our own shaders do not
-  const DOTS = low ? 1024 : 3072; lamp.shadow.mapSize.set(DOTS, DOTS); lamp.shadow.bias = -0.00022; lamp.shadow.normalBias = 0.018; lamp.shadow.radius = 2; let wide = 0;
+  const DOTS = isLess() ? 512 : low ? 1024 : 3072; lamp.shadow.mapSize.set(DOTS, DOTS); lamp.shadow.bias = -0.00022; lamp.shadow.normalBias = 0.018; lamp.shadow.radius = 2; let wide = 0;
   const reach = (r) => { if ((low ? Math.min(r, 9) : r) === wide) return; wide = low ? Math.min(r, 9) : r; r = wide; Object.assign(lamp.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 420 }); lamp.shadow.camera.updateProjectionMatrix(); }; reach(26);
   group.add(lamp, lamp.target);
 
@@ -276,7 +284,7 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
     setMood(name) { const now = setMood(name); if (place.city) { LOOK.uLamp.value = Math.max(LOOK.uLamp.value, /sunset|dawn/.test(now) ? 0.62 : 0); LOOK.uAir.value.x *= 0.60; LOOK.uAir.value.y *= 0.55; } lamp.color.copy(SUN_COL).multiplyScalar(1 + 0.7 * LOOK.uLamp.value); return now; }, // the caller then sets scene.environment = world.env(renderer)
     env: (renderer) => envOf(renderer, mood),
     lampAt: (x, z) => lampAt(flags.feet, x, z) * LOOK.uLamp.value, // how much lamplight falls on something standing here
-    dispose() { if (scene.onBeforeRender === before) scene.onBeforeRender = () => {}; scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.customDepthMaterial?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); painted.map.dispose(); lean.dispose(); lamp.dispose(); group.clear(); }, // scans and range belong to the kit and stay
+    dispose() { if (scene.onBeforeRender === before) scene.onBeforeRender = idly; scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.customDepthMaterial?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); painted.map.dispose(); lean?.dispose(); lamp.dispose(); group.clear(); }, // scans and range belong to the kit and stay
     sunAt(x, z) { const gi = Math.max(0, Math.min(t.nx - 1, Math.round((x - t.x0) / t.cell))), gj = Math.max(0, Math.min(t.nz - 1, Math.round(z / t.cell))); return sun[gj * t.nx + gi]; },
     follow(x, y, z, time) {
       const q = wide * 2 / DOTS * 4, X = Math.round(x / q) * q, Z = Math.round(z / q) * q; // whole steps, so shadow edges do not crawl

@@ -1,20 +1,21 @@
 // The set pieces of a run: the champagne waterfall, the sofa and its smoke, the mushroom rail, the cheerleaders' place, the glory beer, what can be picked up, and the signs of the named jumps.
 // Models come from tools/things_build.py, surfaces are scans. Everything that moves is a function of the ride time and the recording.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { lendGeo, lendTex } from './lend.js';
 import { AIR_GLSL, LOOK, SUN, outdoors } from './shade.js';
-import { hash01, mulberry32 } from './rng.js'; import { PAY } from './beers.js'; import { address, bytes, isLean, picture } from './files.js';
+import { hash01, mulberry32 } from './rng.js'; import { PAY } from './beers.js'; import * as FILES from './files.js'; const { address, bytes, isLean, picture } = FILES, isLess = FILES.isLess || (() => false); // a page opened before an update has the older file
 
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const at = (f) => new URL(address(f), document.baseURI);
 const place = (x = 0, y = 0, z = 0, yaw = 0, s = 1, pitch = 0, roll = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), typeof s === 'number' ? V(s, s, s) : V(...s));
 
 // ---- what is loaded once ----
-let STUFF = null; const LAYERS = 5, SIDE = 512;
+let STUFF = null; const LAYERS = 5, side = () => (isLess() ? 256 : 512);
 export const loadFeats = (renderer) => (STUFF ||= load(renderer).catch((e) => { STUFF = null; throw e; }));
-async function strip(file, srgb, mean) { // a tall picture into a stack of tiles
-  const m = (await picture(file)).image, c = document.createElement('canvas'); c.width = SIDE; c.height = SIDE * LAYERS; const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, SIDE, SIDE * LAYERS).data;
+const stripAgain = (t, file, srgb) => { const n = side() ** 2 * LAYERS * 4; return () => { strip(file, srgb, null, true).then((q) => { t.image.data = q; t.needsUpdate = true; }).catch(() => {}); return new Uint8Array(n); }; }; // the card came back empty: plain until the picture is read again
+async function strip(file, srgb, mean, again = false) { // a tall picture into a stack of tiles
+  const SIDE = side(), m = (await picture(file)).image, c = document.createElement('canvas'); c.width = SIDE; c.height = SIDE * LAYERS; const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); g.drawImage(m, 0, 0, SIDE, SIDE * LAYERS); const d = g.getImageData(0, 0, SIDE, SIDE * LAYERS).data;
   if (mean) for (let l = 0; l < LAYERS; l++) { let r = 0, q = 0, b = 0, n = 0; for (let i = l * SIDE * SIDE * 4; i < (l + 1) * SIDE * SIDE * 4; i += 28) { r += (d[i] / 255) ** 2.2; q += (d[i + 1] / 255) ** 2.2; b += (d[i + 2] / 255) ** 2.2; n++; } mean.push(V(r / n, q / n, b / n)); }
-  const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer.slice(0)), SIDE, SIDE, LAYERS); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+  if (again) return new Uint8Array(d.buffer); const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer), SIDE, SIDE, LAYERS); lendTex(t, stripAgain(t, file, srgb)); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 function noise3() { // soft lumps in a cube that repeats: r broad, g finer
   const S = 32, out = new Uint8Array(S * S * S * 4), r = mulberry32(5), grid = (n) => Float32Array.from({ length: n * n * n }, () => r()), A = [4, 8, 16, 32].map((n) => [n, grid(n)]);
@@ -32,7 +33,7 @@ async function load(renderer) {
 // ---- printed matter, drawn here: labels, a banner painted by hand, flags. None of it is anybody's brand ----
 const PINK = '#ff2f7e', ORANGE = '#ff8a1f', INK = '#1b1022', CREAM = '#fff3df', TEAL = '#0f8f94', PURPLE = '#5b2a86', GOLD = '#c99a3b';
 function drawArt(family) {
-  const c = document.createElement('canvas'); c.width = c.height = isLean() ? 1024 : 2048; const g = c.getContext('2d'), r = mulberry32(21); g.scale(c.width / 2048, c.width / 2048); g.fillStyle = CREAM; g.fillRect(0, 0, 2048, 2048); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const c = document.createElement('canvas'); c.width = c.height = isLess() ? 512 : isLean() ? 1024 : 2048; const g = c.getContext('2d'), r = mulberry32(21); g.scale(c.width / 2048, c.width / 2048); g.fillStyle = CREAM; g.fillRect(0, 0, 2048, 2048); g.textAlign = 'center'; g.textBaseline = 'middle';
   const area = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); }, say = (t, x, y, size, font, fill, most) => { g.font = `${size}px ${font}`; g.fillStyle = fill; g.fillText(t, x, y, most); }, S = "'Things Script'", T = "'Things Trail'", B = "'Things Brush'";
   const peaks = (x, y, w, h, fill, snow) => { const p = [[0, 1], [0.18, 0.42], [0.27, 0.58], [0.46, 0.04], [0.60, 0.46], [0.72, 0.28], [1, 1]]; g.fillStyle = fill; g.beginPath(); p.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * w, y + b * h)); g.fill(); g.fillStyle = snow; g.beginPath(); for (const [a, b] of [[0.46, 0.04], [0.53, 0.26], [0.49, 0.22], [0.455, 0.32], [0.42, 0.22], [0.375, 0.28]]) g.lineTo(x + a * w, y + b * h); g.fill(); g.beginPath(); for (const [a, b] of [[0.72, 0.28], [0.785, 0.44], [0.74, 0.40], [0.70, 0.47], [0.665, 0.37]]) g.lineTo(x + a * w, y + b * h); g.fill(); };
   const sunset = (w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, PURPLE); q.addColorStop(0.45, PINK); q.addColorStop(0.8, ORANGE); q.addColorStop(1, '#ffc24d'); g.fillStyle = q; g.fillRect(0, 0, w, h); };
@@ -65,7 +66,7 @@ function assemble(A, list) {
     for (let i = 0; i < p.count; i++, o++) { const s = i * 16, y = i * 32; v.set(b[0] + p.pos[s] / 65535 * b[3], b[1] + p.pos[s + 1] / 65535 * b[4], b[2] + p.pos[s + 2] / 65535 * b[5]).applyMatrix4(M); if (q.follow) v.y += p.pos[s + 3] / 65535 * q.follow(v.x, v.z); w.set(p.nor[y + 8], p.nor[y + 9], p.nor[y + 10]).applyMatrix3(nm).normalize(); P.set([v.x, v.y, v.z], o * 3); N.set([w.x, w.y, w.z], o * 3);
       O[o] = p.byte[y + 11] / 255; U[o * 2] = half(p.pos[s + 6]); U[o * 2 + 1] = half(p.pos[s + 7]); for (let c = 0; c < 3; c++) C[o * 3 + c] = (p.byte[y + 16 + c] / 255) ** 2 * (q.dye && p.byte[y + 20] !== q.dye ? no : t)[c]; S[o * 4] = q.kind ?? p.byte[y + 20]; for (let c = 1; c < 4; c++) S[o * 4 + c] = p.byte[y + 20 + c] / 255; for (let c = 0; c < 4; c++) E[o * 4 + c] = p.pos[s + 12 + c] / 65535 * (c < 2 ? 2 : 1); }
     for (let i = 0; i < p.index.length; i++) I[i0++] = p.index[i] + o - p.count; }
-  const g = new THREE.BufferGeometry(), a = (name, d, s) => g.setAttribute(name, new THREE.BufferAttribute(d, s)); a('position', P, 3); a('normal', N, 3); a('color', C, 3); a('aUv', U, 2); a('aSurf', S, 4); a('aEx', E, 4); a('aAO', O, 1); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
+  const g = new THREE.BufferGeometry(), a = (name, d, s) => g.setAttribute(name, new THREE.BufferAttribute(d, s)); a('position', P, 3); a('normal', N, 3); a('color', C, 3); a('aUv', U, 2); a('aSurf', S, 4); a('aEx', E, 4); a('aAO', O, 1); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return lendGeo(g, () => assemble(A, list));
 }
 
 // ---- one material for all that is solid ----

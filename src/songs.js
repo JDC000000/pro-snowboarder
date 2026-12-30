@@ -7,11 +7,14 @@
 //   beat   seconds to the first strong beat
 //   film   seconds to a chorus, on a strong beat: the film at the end of a ride starts there. Leave it out for the start of the song
 //   level  how loud, 1 as it is
-// The first line is the one a new player hears. Lines with `made` are played by music.js and need no file.
+// The first line is the one a new player hears. The game plays the Royal Sundowners and nobody else.
 export const SONGS = [
   { id: 'lucky', title: 'Lucky Ticket', by: 'Royal Sundowners', file: 'lucky.mp3', bpm: 102, beat: 0.6815, film: 57.1525, level: 0.85 }, // more choruses at 123.035, 141.859 and 179.506
   { id: 'asking', title: "I'm Asking You", by: 'Royal Sundowners', file: 'asking.mp3', bpm: 128, beat: 1.615, film: 16.615, level: 0.85 },
   { id: 'togo', title: 'Take It To Go', by: 'Royal Sundowners', file: 'togo.mp3', bpm: 120, beat: 1.625, film: 33.625, level: 0.85 },
+];
+// Four pieces the game once had of its own, played by music.js. They are in no list the player sees; the sound tests measure with them.
+export const MADE = [
   { id: 'cornice', title: 'Cornice', by: 'Made for this game', made: true, level: 1.05 },
   { id: 'lift', title: 'Last Lift Home', by: 'Made for this game', made: true, level: 0.9 },
   { id: 'serac', title: 'Blue Ice', by: 'Made for this game', made: true, level: 0.85 },
@@ -43,9 +46,9 @@ export function mp3Slice(buf, row, from, secs) { // { data, skip }: a small mp3,
   const n = row.at.length - 1, s = from * row.rate + LATE, a = Math.max(0, Math.min(n - 1, Math.floor(s / SPP) - 4)), b = Math.max(a + 1, Math.min(n, Math.ceil((s + secs * row.rate) / SPP) + 2)); return { data: buf.slice(row.at[a], row.at[b]), skip: (s - a * SPP) / row.rate };
 }
 // The piece the film is cut to. The whole song is opened for a moment and only this piece is kept, so 200 seconds do not stay in memory.
-export async function filmPiece(s, lean = false) { // lean: on a phone only the piece itself is opened
+export async function filmPiece(s, lean = false) { // lean: on a phone only the piece itself is cut out, still squeezed, and opened each time a film asks: open, it is sixteen megabytes
   const raw = lean ? await (await fetch(await addressOf(s))).arrayBuffer() : null, row = raw && mp3Row(raw), all = row ? null : await decode(s, 44100), b = 60 / s.bpm, last = (row ? row.secs : all.duration) - 60 * b - 1; let from = s.film ?? s.beat ?? 0; while (from > last && from - 4 * b >= (s.beat || 0)) from -= 4 * b; // a song too short past its chorus starts whole bars earlier
-  const lead = Math.min(LEAD, from); if (row) { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, q = mp3Slice(raw, row, from - lead, FILM); return { buffer: await new C(2, 1, row.rate).decodeAudioData(q.data), lead, from: from - lead, skip: q.skip }; }
+  const lead = Math.min(LEAD, from); if (row) { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, q = mp3Slice(raw, row, from - lead, FILM); return { open: () => new C(2, 1, row.rate).decodeAudioData(q.data.slice(0)), lead, from: from - lead, skip: q.skip }; }
   const a = Math.round((from - lead) * all.sampleRate), n = Math.max(1, Math.min(all.length - a, Math.round(FILM * all.sampleRate))), out = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(2, 1, all.sampleRate).createBuffer(2, n, all.sampleRate);
   for (const k of [0, 1]) out.getChannelData(k).set(all.getChannelData(Math.min(k, all.numberOfChannels - 1)).subarray(a, a + n)); return { buffer: out, lead, from: from - lead };
 }

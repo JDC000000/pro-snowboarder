@@ -1,6 +1,6 @@
 // The slope lets go: a slab avalanche, the powder it throws up, and falling snow.
 // Everything here is worked out from the slab event and the time alone, so the film can visit any moment in any order.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { lendTex } from './lend.js';
 import { hash01, mulberry32, makeNoise } from './rng.js';
 import { LOOK, AIR_GLSL, SUN } from './shade.js';
 
@@ -9,9 +9,9 @@ export { slabEvent, slabFront, slabReach } from './slabpath.js';
 const { c01, smooth, END, slabEvent, frontAt, tongue, ran, lifeOf, fingers, reachOf, burialAt } = PATH;
 
 // ---- textures made once: billows with their own bumps, and a tiling wisp ----
-let BILLOW = null, WISP = null;
-function billows() { // 8 cauliflower heads, 2 rows of 4: rg = slope of the surface, b = how open a crease is, a = how much snow
-  if (BILLOW) return BILLOW; const S = 192, W = S * 4, H = S * 2, out = new Uint8Array(W * H * 4), h = new Float32Array(S * S), low = new Float32Array(S * S);
+let BILLOW = null, WISP = null; const billowsAgain = () => billows(true), wispAgain = () => wisp(true);
+function billows(again = false) { // 8 cauliflower heads, 2 rows of 4: rg = slope of the surface, b = how open a crease is, a = how much snow
+  if (BILLOW && !again) return BILLOW; const S = 192, W = S * 4, H = S * 2, out = new Uint8Array(W * H * 4), h = new Float32Array(S * S), low = new Float32Array(S * S);
   for (let v = 0; v < 8; v++) {
     const rnd = mulberry32(911 + v * 77); h.fill(0);
     const ball = (x, y, z, r) => { const R = r * S, X = x * S, Y = y * S, x0 = Math.max(0, Math.floor(X - R)), x1 = Math.min(S - 1, Math.ceil(X + R)), y0 = Math.max(0, Math.floor(Y - R)), y1 = Math.min(S - 1, Math.ceil(Y + R)); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const d = R * R - (i - X) ** 2 - (j - Y) ** 2; if (d > 0) { const q = z + Math.sqrt(d) / S; if (q > h[j * S + i]) h[j * S + i] = q; } } };
@@ -25,13 +25,13 @@ function billows() { // 8 cauliflower heads, 2 rows of 4: rg = slope of the surf
       out[o] = 127.5 - gx * m * 127; out[o + 1] = 127.5 - gy * m * 127; out[o + 2] = open * 255; out[o + 3] = a * 255;
     }
   }
-  BILLOW = new THREE.DataTexture(out, W, H); BILLOW.magFilter = THREE.LinearFilter; BILLOW.minFilter = THREE.LinearMipmapLinearFilter; BILLOW.generateMipmaps = true; BILLOW.needsUpdate = true; return BILLOW;
+  if (again) return out; BILLOW = lendTex(new THREE.DataTexture(out, W, H), billowsAgain); BILLOW.magFilter = THREE.LinearFilter; BILLOW.minFilter = THREE.LinearMipmapLinearFilter; BILLOW.generateMipmaps = true; BILLOW.needsUpdate = true; return BILLOW;
 }
-export function wisp() { // soft noise that tiles, four sizes, in one channel and its slopes in two more
-  if (WISP) return WISP; const S = 128, f = new Float32Array(S * S), out = new Uint8Array(S * S * 4); let amp = 0.5;
+export function wisp(again = false) { // soft noise that tiles, four sizes, in one channel and its slopes in two more
+  if (WISP && !again) return WISP; const S = 128, f = new Float32Array(S * S), out = new Uint8Array(S * S * 4); let amp = 0.5;
   for (let n = 4, k = 1; n <= 32; n *= 2, k++) { for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const x = i / S * n, y = j / S * n, a = Math.floor(x), b = Math.floor(y), u = smooth(0, 1, x - a), v = smooth(0, 1, y - b), g = (p, q) => hash01((p % n) * 57 + (q % n) * 1301 + k * 9973); f[j * S + i] += amp * ((g(a, b) * (1 - u) + g(a + 1, b) * u) * (1 - v) + (g(a, b + 1) * (1 - u) + g(a + 1, b + 1) * u) * v); } amp *= 0.55; }
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const g = (a, b) => f[((b + S) % S) * S + (a + S) % S], o = (j * S + i) * 4; out[o] = 127.5 + (g(i - 1, j) - g(i + 1, j)) * 900; out[o + 1] = 127.5 + (g(i, j - 1) - g(i, j + 1)) * 900; out[o + 2] = g(i, j) / 1.05 * 255; out[o + 3] = 255; }
-  WISP = new THREE.DataTexture(out, S, S); WISP.wrapS = WISP.wrapT = THREE.RepeatWrapping; WISP.magFilter = THREE.LinearFilter; WISP.minFilter = THREE.LinearMipmapLinearFilter; WISP.generateMipmaps = true; WISP.needsUpdate = true; return WISP;
+  if (again) return out; WISP = lendTex(new THREE.DataTexture(out, S, S), wispAgain); WISP.wrapS = WISP.wrapT = THREE.RepeatWrapping; WISP.magFilter = THREE.LinearFilter; WISP.minFilter = THREE.LinearMipmapLinearFilter; WISP.generateMipmaps = true; WISP.needsUpdate = true; return WISP;
 }
 const MIX = { transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 

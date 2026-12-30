@@ -1,6 +1,6 @@
 // All the sound: wind, snow under the board, the hits, and a soundtrack that follows the ride. Everything here is made in code except the band's song.
 // Every long sound is one looped source that is turned up and down; one-shots are drawn once into small buffers and played from there.
-import { Svf, struck, rand, echo, fill, curve, render, SCORES } from './music.js'; import { SONGS, LEAD, addressOf, filmPiece, mp3Row, mp3Slice } from './songs.js';
+import { Svf, struck, rand, echo, fill, curve, render, SCORES } from './music.js'; import { SONGS, MADE, LEAD, addressOf, filmPiece, mp3Row, mp3Slice } from './songs.js';
 const mixd = (x, y) => x * .8 + y * .6, TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, +x || 0)), mix = (a, b, k) => a + (b - a) * k;
 
 // ---- one-shots: [seconds, room send, peak, painter(L, R, sr, r)] ----
@@ -107,7 +107,7 @@ const SNOWS = { plain: { flat: 1, tear: 1, chat: 1, crunch: 0.9, hush: 0.25, slu
 const METAL = { rail: 'steel', box: 'plastic', log: 'timber', wall: 'timber' };
 
 // lean: for a phone. The made sounds are kept at 32000 a second, which its speaker cannot tell, and the hosts' lines and the film's song are opened a piece at a time.
-export function makeSound({ ctx: given = null, lean = false } = {}) {
+export function makeSound({ ctx: given = null, lean = false, less = false } = {}) {
   let ctx = null, muted = false, dead = false, late = [], film, gate, fx, music, wet, N = null; const last = new Map(), shots = {}, tracks = {}, still = !!given?.startRendering; // still: an offline context, for tests
   const now = () => ctx.currentTime, live = () => ctx && (still || ctx.state === 'running');
   const to = (p, v, tc) => { const o = last.get(p); if (o !== undefined && Math.abs(o - v) <= Math.abs(o) * 0.004 + 1e-5) return; last.set(p, v); p.setTargetAtTime(v, now(), tc); }; // only when it really changed, so the queues stay short
@@ -139,8 +139,8 @@ export function makeSound({ ctx: given = null, lean = false } = {}) {
     N = { wind, body, hiss, hissG, wh, wh2, whG, gF, side, gS, gG, cS, cF, cG, sS, sG, rG, ten, tf, own, shelf, slide, dull, rush, rushG };
   }
   let volume = 1, warm = null, spoken = null, voiceBuf = null, opening = null, saying = null, bus_ = null;
-  const hearHer = () => { if (voiceBuf || !spoken || !ctx) return; if (lean) { opening ||= spoken.then((b) => { const row = b && mp3Row(b); voiceBuf = row ? { row, raw: b } : null; }).catch(() => {}); return; } opening ||= spoken.then((b) => b && new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0))).then((b) => { voiceBuf = b || null; }).catch(() => {}); }, swell = () => music.talk.gain.setTargetAtTime(1, now(), 0.22);
-  const fine = (name) => (lean && name !== 'hall' ? Math.min(32000, ctx.sampleRate) : ctx.sampleRate); // the room has to have the rate of the sound card
+  const hearHer = () => { if (voiceBuf || !spoken || !ctx) return; if (lean) { opening ||= spoken.then((b) => { const row = b && mp3Row(b); voiceBuf = row ? { row, raw: new Blob([b]) } : null; if (row) spoken = Promise.resolve(null); /* the browser keeps it, outside this page's own memory */ }).catch(() => {}); return; } opening ||= spoken.then((b) => b && new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0))).then((b) => { voiceBuf = b || null; }).catch(() => {}); }, swell = () => music.talk.gain.setTargetAtTime(1, now(), 0.22);
+  const fine = (name) => (lean && name !== 'hall' ? Math.min(less ? 16000 : 32000, ctx.sampleRate) : ctx.sampleRate); // the room has to have the rate of the sound card
   // Buffers come from a worker a moment after start(); a hit that cannot wait paints its own.
   const take = (name, chans) => { if (shots[name] || !ctx) return; shots[name] = fill(ctx, chans, name === 'gust' ? GUST : fine(name)); for (const [n, use] of late) if (n === name) use(shots[name]); }, sample = (name) => { take(name, paint(name, fine(name))); return shots[name]; };
   function shoot(kind, vol = 1, rate = 1, side = 0) {
@@ -154,12 +154,12 @@ export function makeSound({ ctx: given = null, lean = false } = {}) {
 
   // ---- soundtrack ----
   // A made song is a loop drawn once by music.js. A recorded one plays from its file on a deck: it comes in while it plays, so nothing waits for it and it is never all in memory. Both carry on where they were when they come back.
-  const stations = [...SONGS], find = (i) => (typeof i === 'string' ? stations.find((q) => q.id === i) : stations[((Math.trunc(i) || 0) % stations.length + stations.length) % stations.length]) || stations[0];
+  const stations = [...SONGS], find = (i) => (typeof i === 'string' ? stations.find((q) => q.id === i) || MADE.find((q) => q.id === i) : stations[((Math.trunc(i) || 0) % stations.length + stations.length) % stations.length]) || stations[0];
   let want = null, playing = null, queue = Promise.resolve(), ahead = null, bad = () => {}, over = () => false, piece = null; const spots = {}, decks = {}; const st = { air: 0, slow: 1, hype: 0, chain: 0, danger: 0, chase: 0, paused: false, down: false, party: 0 }; let flew = false;
   const work = (f) => (queue = queue.then(f, f)); // one render at a time
   const track = (s) => { if (tracks[s.id]) return tracks[s.id]; if (!s.made) return null; const p = tracks[s.id] = work(() => render(s.id)); p.catch((e) => { delete tracks[s.id]; console.warn('no music for', s.id, e); }); return p; };
   function deck(s) {
-    if (decks[s.id]) return decks[s.id]; const el = new Audio(), g = gain(0, music.in), d = decks[s.id] = { el, g, s, stop: 0 }; el.addEventListener('ended', () => { if (want !== s || playing?.d !== d) return; if (over(s)) return; el.currentTime = 0; el.play().catch(() => {}); }); el.preload = 'auto'; ctx.createMediaElementSource(el).connect(g);
+    if (decks[s.id]) return decks[s.id]; const el = new Audio(), g = gain(0, music.in), d = decks[s.id] = { el, g, s, stop: 0 }; el.addEventListener('ended', () => { if (want !== s || playing?.d !== d) return; if (over(s)) return; el.currentTime = 0; el.play().catch(() => {}); }); el.preload = 'auto'; let again = 0, since = 0; el.addEventListener('pause', () => { if (playing?.d !== d || want !== s || el.ended || document.hidden) return; const t = performance.now(); if (t - since > 60000) { since = t; again = 0; } if (++again < 6) setTimeout(() => { if (playing?.d === d && want === s && el.paused && !el.ended && !document.hidden && ctx.state === 'running') el.play().catch(() => {}); }, 250); }); /* nobody here paused it: a media key, a headset, another page. It comes back */ ctx.createMediaElementSource(el).connect(g);
     el.addEventListener('error', () => { if (!el.getAttribute('src')) return; delete decks[s.id]; g.disconnect(); if (playing?.d === d) playing = null; bad(s); }); d.set = addressOf(s).then((u) => { el.src = u; }); return d;
   }
   const cutOff = (fade) => {
@@ -230,7 +230,7 @@ export function makeSound({ ctx: given = null, lean = false } = {}) {
     loadVoice(url) { spoken ||= fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => null); if (ctx) hearHer(); },
     voice(from, secs, given2 = null) { // given2: the piece itself, already opened
       if (saying) { const v = saying; saying = null; if (v.s) { v.g.gain.setTargetAtTime(0, now(), 0.04); v.s.stop(now() + 0.25); } swell(); } if (from == null || !live()) return false; if (!voiceBuf) { hearHer(); return false; }
-      if (voiceBuf.row && !given2) { const me = saying = { s: null, g: null }, q = mp3Slice(voiceBuf.raw, voiceBuf.row, from, secs); new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(q.data).then((b) => { if (saying !== me) return; saying = null; if (live()) api.voice(q.skip, secs, b); }, () => { if (saying === me) saying = null; }); return true; }
+      if (voiceBuf.row && !given2) { const me = saying = { s: null, g: null }, q = mp3Slice(voiceBuf.raw, voiceBuf.row, from, secs), C = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(1, 1, 24000); q.data.arrayBuffer().then((d) => C.decodeAudioData(d)).then((b) => { if (saying !== me) return; saying = null; if (live()) api.voice(q.skip, secs, b); }, () => { if (saying === me) saying = null; }); return true; }
       const s = ctx.createBufferSource(), g = gain(0.95), me = saying = { s, g }, t = now(); s.buffer = given2 || voiceBuf; s.connect(g).connect(bus_); g.connect(gain(0.07, wet)); music.talk.gain.cancelScheduledValues(t); music.talk.gain.setTargetAtTime(0.7, t, 0.05); s.start(t + 0.12, from, secs); s.onended = () => { g.disconnect(); if (saying === me) { saying = null; swell(); } }; return true; },
     ui(kind = 'move') { if (live() && (kind === 'move' || kind === 'ok' || kind === 'back')) shoot(kind); },
     thump(k) { if (k >= 10) api.hit('slam', 1); else api.hit('land', k / 9); }, // the old call: metres a second into the snow
@@ -246,9 +246,9 @@ export function makeSound({ ctx: given = null, lean = false } = {}) {
       add(s) { if (!stations.some((q) => q.id === s.id)) stations.push(s); }, remove(s) { const i = stations.indexOf(s); if (i < 0) return; if (want === s) api.music.stop(0.1); stations.splice(i, 1); const d = decks[s.id]; if (d) { delete decks[s.id]; d.el.pause(); d.el.removeAttribute('src'); d.g.disconnect(); } if (piece?.s === s) piece = null; },
       song(b, id = 'lucky') { if (!b?.duration || tracks[id]) return; tracks[id] = Promise.resolve(b); if (want?.id === id) begin(); }, // a recorded song already opened, for the tests: an offline context has no decks
       play(i = 0) { want = find(i); begin(); return want; }, // a place in the list, or an id
-      // The song for a film. Clip time 0 is `lead` seconds after src.start(when, from); loop between loopStart and loopEnd. A recorded song gives its chorus; if it cannot, one of ours stands in.
-      async film(i = want) {
-        const s = typeof i === 'object' && i ? i : find(i ?? 0); if (!s.made) { if (piece?.s !== s) piece = { s, p: filmPiece(s, lean) }; try { const { buffer, lead, skip = 0 } = await piece.p, bar = 240 / s.bpm; return { id: s.id, buffer, bpm: s.bpm, lead, from: skip, loopStart: skip + lead, loopEnd: skip + lead + Math.max(1, Math.floor((buffer.duration - skip - lead) / bar)) * bar, gain: Math.min(1, s.level / 0.85) }; } catch (e) { piece = null; console.warn('no film music from', s.id, e); return api.music.film('cornice'); } }
+      // The song for a film. Clip time 0 is `lead` seconds after src.start(when, from); loop between loopStart and loopEnd. A recorded song gives its chorus; if it cannot, the film has none.
+      async film(i = want, ready = false) { // ready: only see to it that the piece is at hand
+        const s = typeof i === 'object' && i ? i : find(i ?? 0); if (!s.made) { if (piece?.s !== s) piece = { s, p: filmPiece(s, lean) }; try { const { open, lead, skip = 0, ...q } = await piece.p, bar = 240 / s.bpm; if (ready && open) return null; const buffer = open ? await open() : q.buffer; return { id: s.id, buffer, bpm: s.bpm, lead, from: skip, loopStart: skip + lead, loopEnd: skip + lead + Math.max(1, Math.floor((buffer.duration - skip - lead) / bar)) * bar, gain: Math.min(1, s.level / 0.85) }; } catch (e) { piece = null; console.warn('no film music from', s.id, e); return null; } }
         if (!ctx) return null; const buf = await track(s), bpm = SCORES[s.id].bpm, lead = LEAD; return { id: s.id, buffer: buf, bpm: bpm > 130 ? bpm / 2 : bpm, lead, from: 8 * 240 / bpm - lead, loopStart: 0, loopEnd: buf.duration, gain: s.level * 0.8 }; // from the bar where the tune comes in
       },
       next() { return api.music.play(stations.indexOf(want) + 1); },
