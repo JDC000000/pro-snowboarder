@@ -1,8 +1,8 @@
 // The floor of the party, zone by zone: where a rider usually comes to rest, where the tub and the round track for the bike lie from there, and what has to stay free of people. All in metres of the party: x to the side of the stage, z down the hill from the line.
 // Only numbers, no drawing, so that the finale can read it too.
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-export const ZONES = { // stop: how far down he stops; tub, ring: the middle of each
-  'x-games': { stop: 26.8, tub: [-9.75, 36.0], ring: [9.4, 31.2] }, seymour: { stop: 30.2, tub: [-9.8, 40.6], ring: [9.4, 34.6] }, callahan: { stop: 17.7, tub: [-9.75, 27.6], ring: [9.4, 24.4] }, 'peak-chair': { stop: 21.3, tub: [-9.75, 31.0], ring: [10.2, 27.6] }, backcountry: { stop: 16.8, tub: [-9.75, 26.8], ring: [9.4, 23.6] } };
+export const ZONES = { // stop: how far down he stops; tub, ring: the middle of each; close: the ribs of the whale stand over the floor, and no lens looks from behind them
+  'x-games': { stop: 26.8, tub: [-9.75, 36.0], ring: [9.4, 31.2] }, seymour: { stop: 30.2, tub: [-9.8, 40.6], ring: [9.4, 34.6] }, callahan: { stop: 17.7, tub: [-9.75, 27.6], ring: [9.4, 24.4] }, 'peak-chair': { close: true, stop: 21.3, tub: [-9.75, 31.0], ring: [10.2, 27.6] }, backcountry: { stop: 16.8, tub: [-9.75, 26.8], ring: [9.4, 23.6] } };
 export const planOf = (id) => ZONES[id] || ZONES['x-games'];
 export const TUB_R = 1.32, TUB_RIM = 1.08, TUB_WATER = 0.80, LANE = 1.35, RING = { r: 3.4, wide: 3.0, in: 1.9, out: 4.9 }; // half the width of the way to the tub; the middle line of the track and its width
 export const KICK = { long: 1.9, wide: 1.5, high: 0.46 }; // where a little ramp may stand at the top of the ring, thrown towards the middle of the floor: the finale builds its own, so there is none in the party
@@ -28,3 +28,9 @@ export function partyLanes(terrain, place, who = null) {
     way: 1, // he rides with a growing: up past the stage, over the ramp at a = pi, back across the floor
     kicker: { party: [p.ring[0], p.ring[1] - RING.r], ...at(p.ring[0], p.ring[1] - RING.r), a: Math.PI, ...KICK } };
 }
+// On an upright phone the stage is far behind him and the band no bigger than a thumb. So once in every such ending the film goes over to them, close enough to know them by: [from, to] on the act's clock, where he does nothing but go from one thing to the next. In and out are clean cuts.
+// bike: the way from the doughnuts to the ramp; tub: between the shake of his hair and the first pint; surf: they pass him along on his back. (The rockstar plays with them himself, and the jet hangs over their stage: end-jet.js looks at both through a longer lens.)
+export const BAND_AT = { bike: [6.12, 7.62], tub: [6.92, 8.42], surf: [6.49, 8.00] };
+export const bandLook = (ending, w) => { const q = BAND_AT[ending]; return q && w >= q[0] && w < q[1] ? (w - q[0]) / (q[1] - q[0]) : -1; }; // how far through it, or -1
+// Metres from the middle of the stage (x across the party, up over the boards, z down the hill): the lens, first and last, what it looks at, and the name on its balloons.
+export const BAND_EYE = { from: [[5.1, 2.5, -13.1], [4.8, 2.3, -12.3]], at: [[0.50, 3.35, 0], [0.45, 3.3, 0]], fov: 54, name: [2.86, 4.3, -5.34, 2.25, -0.30] };
