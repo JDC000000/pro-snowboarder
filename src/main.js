@@ -43,7 +43,7 @@ import { WATCH, follow, watchPage } from './watch.js'; import { makeFair } from 
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 28';
+const VERSION = 'Washed 29';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });
@@ -212,7 +212,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
     const N = keys.names, T = keys.device === 'touch', live = keys.read(s.mode === 'air' || s.mode === 'rail'), q0 = near2(s); if (keys.device === 'keys' && !coach.has('pop') && s.mode === 'ground' && !s.hold && !(q0.on && q0.eta < 4) && s.t > 7 && (s.t - 7) % 16 < 3.2 && run.end !== 'buried') return `Hold *${N.pop}*, let go to jump. *${N.pause}* shows every key`; if (s.mode === 'ground' && q0.on && q0.eta < LIP && q0.few && coach.id !== 'pop' && (rides < 4 || !coach.done) && run.end !== 'buried') return s.hold > 0 && q0.eta < NOW ? 'Let go' : T ? 'Hold *the right side*. Let go at the lip' : `Hold *${N.pop}*. Let go at the lip`; // still new to jumping: at a take-off nothing goes before it
     { const d = coach.drift(s, T); if (d && run.end !== 'buried') return d; }
     if (s.mode === 'ground' && quietT > 5 && !run.danger && !run.chaser && (!moved && s.p[2] < 400 || s.speed < 3)) return idleSay(s, N, T); if (run.danger > 0 && !run.escaped && s.mode === 'ground' && s.speed > 4 && rides < 4 && set.slid < 4) return T ? 'Point it down. *The eye* looks back' : `Point it down. *${N.look}* looks back`;
-    if (run.end === 'buried') return ''; if (s.mode === 'bail') return run.canRewind ? `${T ? '*◂◂*' : `*${N.rewind}*`} rewinds the fall. ${3 - run.rewinds} left` : run.chase ? 'It is still coming' : T ? '*II* to start over' : `*${N.retry}* starts over`;
+    if (run.end === 'buried') return ''; if (s.mode === 'bail') return run.canRewind ? `${T ? '*◂◂*' : `*${N.rewind}*`} rewinds the fall. ${3 - run.rewinds} left` : run.chase ? 'It is still coming' : T ? '*II* to start over' : '*Esc* to start over';
     if ((coach.done || coach.has('grab')) && !(s.mode === 'air' && airSaid && clues.id !== 'count') && !run.danger && !(sigSay && run.hype.ready)) { const q = clues.how(s, run.hype, near2(s), { chaser: run.chaser, again: repeated }); repeated = false; if (q) return q; }
     { const h = coach.done || s.mode === 'rail' ? '' : coach.how(s, N, T, { ...near2(s), stomp: !ideas.knows('stomp') }); if (h) return h; if ((coach.done || coach.has('grab') && coach.has('spin') && !/pop|grab|spin|flip/.test(coach.id || '')) && !(sigSay && run.hype.ready) && !run.danger && !run.chaser) { const q = ideas.how(s, N, T, near2(s)); if (q) return q; } if (!coach.done && s.mode === 'air') return ''; }
     if (s.mode === 'rail') return railsSeen < 3 ? (T ? 'Swipe to turn. *Hold and let go* pops off' : `Hold *${N.spinR}* to turn. *${N.pop}* pops off`) : '';
@@ -526,7 +526,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
     if (keys.listening) { if (code === 'Escape') padStop(); return; }
     skipShow(); unroll(); if (gag && state === 'ride' && !paused) calm1('gags', () => gags.skip()); { const o = overlay(); if (o) { if (code === 'Escape' || (/^(pads|guide)$/.test(o) && ends(code) && !(o === 'guide' && document.activeElement?.id === 'guideAll'))) { e.preventDefault(); shutOver(o); } else if (/^Arrow/.test(code)) { e.preventDefault(); overStep(o, ARROW[code]); } return; } }
     if (code === 'Backquote') { if (TEST || Q.has('tune')) panel.toggle(); return; }
-    if (code === 'KeyR' && state !== 'menu') { e.preventDefault(); retry(); return; }
+    if (code === 'KeyR' && state !== 'menu') { e.preventDefault(); if (state === 'ride' && !paused) { if (!e.repeat) nudge(`Esc, then ${keys.words.retry}, to start over`, 2400); return; } /* it lies beside the spin: one slip of a finger threw the ride away */ retry(); return; }
     if (state === 'duel') { if (/^Arrow/.test(code)) { e.preventDefault(); uiStep('duel', ARROW[code]); } else if (code === 'Escape') { e.preventDefault(); toMenu('pass'); } else if (ends(code) && e.target.tagName !== 'BUTTON' && performance.now() - cardAt > 500) { e.preventDefault(); $('duelGo').click(); } return; }
     if (code === 'KeyF' && (TEST || Q.has('tune') || Q.has('fps'))) { fpsOn = !fpsOn; show('fps', fpsOn); return; }
     if (state === 'photo') { if (code === 'Enter' || code === 'Space') { e.preventDefault(); shoot(); } else if (code === 'Escape' || code === 'KeyP') photo(false); return; }
