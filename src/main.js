@@ -43,7 +43,7 @@ import { WATCH, follow, watchPage } from './watch.js'; import { makeFair } from 
 import { pickType, startRecording, saveClip, canShare, shareClip, RECORD } from './export.js';
 
 const { makeTerrain, loadHeightmap, MOUNTAINS } = LAND, { makeRun, rideBot } = RUN, { makeRider, OUTFITS } = RIDER, BOARDS = RIDER.BOARDS || [{ name: 'With the outfit' }], STYLES = RIDER.STYLES || [{ name: 'Smooth' }], SNOWS = RUN.SNOWS || [{ id: 'powder', name: 'Deep powder' }, { id: 'packed', name: 'Packed' }, { id: 'spring', name: 'Spring slush' }, { id: 'ice', name: 'Hard and fast' }];
-const VERSION = 'Washed 27';
+const VERSION = 'Washed 28';
 const PROPS = await import('./props.js');
 // What comes after the first picture: the people, the things on the hill, the crew and the host. Any of them may fail and the ride goes on.
 const late = (f) => import(f).catch((e) => { console.warn(`${f} is not here`, e.message); return null; });
@@ -432,7 +432,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
   const fair = makeFair({ on: WATCH ? false : SHARED ? FAIR : TEST && Q.has('board'), rider: () => ({ key: week?.key, name: riderName() }), device: () => keys.device, invited: Q.has('c') || /beat=|me=/.test(location.hash) }), mail = makeMail((k, m) => fair.mail(k, m)), mailBox = mail.box(); $('saveline').after(mailBox); setTimeout(() => { if (SHARED && !WATCH) mail.late(); }, 9000);
   // The one place on the card that says what this ride did for the week. A rider with a name has it saved at once; a new one is asked for a name, once.
   function offer() {
-    const r = run, q = r.saved, can = !q && r.hype.points > 0, n = riderName(); show('savebox', can && !n); show('counted', !can || !!n); show('mine', can || !!q); show('miniboard', !!q && !panel1); $('cardAt').replaceChildren(rateTag(place), place.name);
+    const r = run, q = r.saved, can = !q && r.hype.points > 0, n = riderName(); show('savebox', can && !n); show('counted', !can || !!n); show('mine', can || !!q); show('miniboard', !!q && !panel1); alsoPhone(); $('cardAt').replaceChildren(rateTag(place), place.name);
     if (can && n) { counted(`Saving it for ${n}`); saveScore(n); return; }
     if (can) { $('rankSay').textContent = ''; $('saveScore').disabled = false; $('saveSay').textContent = saveWords(board.shared);
       board.list(...boardOf(place)).then((t) => { if (run !== r || r.saved || saving || riderName()) return; const at = rankIn(t.scores, r.hype.points); $('rankSay').textContent = !t.scores.length && board.shared && !t.online ? 'Save it now, it goes up later' : !t.scores.length ? `Nobody has a score on ${place.name} yet. Be the first` : at > 50 ? `Put your name on ${TICK(r.hype.points)}` : `${nth(at)} best ever on ${place.name}. Put a name on it`; if (!t.online) $('saveSay').textContent = board.shared ? `The board cannot be reached. Your score is kept on this ${HERE} and sent when it can be.` : saveWords(false); }); }
@@ -440,6 +440,8 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
   }
   // The name was somebody else's, and has been settled since: the score went up under another, or the rider connected the device he is known on. The card says how it stands now, and not that it waits.
   function named() { const q = run?.saved, g = q?.group, n = riderName(); if (!/^(taken|names)$/.test(g?.no || '') || !n || board.held(week.active.c)) return; const l = week.rows; if (!l.some((o) => o.name === n && o.best?.[place.id]?.[0] >= q.me.points)) return; run.saved = { ...q, me: { ...q.me, name: n }, group: { week: { riders: l } } }; $('note').textContent = ''; offer(); }
+  // One quiet line on a computer, once a score is up: the same rider on the phone. Gone when he is there already.
+  function alsoPhone() { const q = run?.saved; show('alsoPhone', HERE === 'computer' && !!q?.online && !!riderName() && !!week?.showCode && !week.paired && !q.group?.no); } $('alsoPhone').addEventListener('click', () => week?.showCode?.());
   const saveWords = (shared) => (shared ? 'Once is enough. After this every run saves itself.' : `Once is enough. Your best scores are kept on this ${HERE}.`);
   const counted = (text, more = []) => { const p = document.createElement('p'); p.className = 'say'; p.append(...[text].flat()); $('counted').replaceChildren(...more, p); };
   // Where the week stands after this ride, from the answer to the save itself: { rank, of, total, best, added, up, down, passed }. up: the rider next above; down: the one next below.
@@ -563,7 +565,7 @@ renderer.debug.checkShaderErrors = TEST; const SCREEN = Math.min(window.devicePi
   $('weekRow').append(standIn({ shared: board.shared })); late('./week.js').then((m) => {
     week = calm1('week', () => m?.makeWeek?.({ mail, board, book, ui: { show, toast } })) || null; const b = week?.button || week?.el; panel1 = calm1('week', () => week?.panel?.({ rows: rowsHere() })) || null; const bare = $('weekRow').querySelector('[aria-busy]'), tall = bare?.getBoundingClientRect().height; bare?.remove(); if (panel1) { if (tall && state !== 'card' && W <= H) panel1.style.minHeight = `${tall}px`; (state === 'card' ? $('cardWeek') : $('weekRow')).append(panel1); }
     if (b && !b.isConnected) { if (panel1) { b.className = 'row to'; $('goMountains').before(b); } else { b.classList.add('sign'); $('weekRow').append(b); } } // with the standings on the first page, this is only a line in the menu
-    calm1('week', () => week?.onChange?.(() => { riderSay(); if (state === 'card' && !saving && riderName() && !run.saved) offer(); else if (state === 'card') named(); })); riderSay(); if (state === 'card') offer(); if (week?.arrived && state === 'menu') calm1('week', () => week.open());
+    calm1('week', () => week?.onChange?.(() => { riderSay(); if (state === 'card' && !saving && riderName() && !run.saved) offer(); else if (state === 'card') { named(); alsoPhone(); } })); riderSay(); if (state === 'card') offer(); if (week?.arrived && state === 'menu') calm1('week', () => week.open());
   });
   // Who is riding: the name the week knows; without a week the one the last score was saved under. Once there is one, every ride saves itself.
   const riderName = () => { const me = calm1('week', () => week?.me); return (me ? me.signedIn && me.name : board.name) || ''; };
