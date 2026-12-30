@@ -133,6 +133,10 @@ export function makeTable(store, clock = Date.now) {
       const now = clock(), w = q.c && weekFor(q.c, now); if (w) { const r = await change(w.id, 10, (f) => { const me = f?.riders?.find((o) => hers({ ...w, name: q.n }, q.h)(o) && o.best[q.z]?.[0] === q.p); if (!me) return { file: f, changed: false }; const best = { ...me.best }; delete best[q.z]; if (left) best[q.z] = left; return { file: { ...f, riders: f.riders.map((o) => (o === me ? { ...me, best } : o)), news: (f.news || []).filter((o) => o.who !== me.name || Math.abs(o.at - q.at) > 6e4), rev: (f.rev | 0) + 1 }, changed: true }; }); if (!r) return { no: 'The store was busy. Press it again' }; await ended(w); }
       if (q.z) { const r = await change(q.z, 10, (f) => { const rows = (f?.rows || []).filter((o) => !(o.points === q.p && o.secs === q.secs && key(o.name) === key(q.n))); return rows.length === (f?.rows || []).length ? { file: f, changed: false } : { file: { ...f, rows }, changed: true }; }); if (!r) return { no: 'The store was busy. Press it again' }; } return { ok: true };
     },
+    async nameOf(k, c) { // the name a key has on everybody's board, or in the private challenge c when he only rides there. { name, c }: c when he is in it
+      const t = clock(), h = hashOf(k), w = c === undefined ? null : weekFor(c, t), all = weekFor(`${OPEN.code}-${openDay(t).replaceAll('-', '')}`, t), look = async (v) => { if (!v) return ''; const q = near.get(v.id), is = (o) => o.key === h; let m = q && clock() - q.t < KEEP && (q.file?.riders || []).find(is); if (!m) { if (day.reads >= LIMITS.reads) return ''; let { file } = await read(v.id); if (!file && v.open) file = await birth(v); m = (file?.riders || []).find(is) || (file?.held || []).find(is); } return m ? m.name : ''; };
+      const his = await look(all), in1 = w && !w.open ? await look(w) : ''; return in1 ? { name: his || in1, c } : { name: his }; // in a challenge anybody may call himself Kit: the name on everybody's board goes first
+    },
     knock: (who = '') => busy(who), // counts one question, true when it is one too many
     async get(m, on, who = '') {
       if (busy(who)) return LATER; const id = boardFor(m, on, clock()); if (!id) return [400, { error: 'no such board' }, 3600];
@@ -155,7 +159,7 @@ export function makeTable(store, clock = Date.now) {
 // ---- Staying signed in. Safari empties a page's own storage after seven days without a visit, so the riders of a browser are kept in a cookie as well: key.name~key.name, the one riding now first.
 // The page's scripts cannot read it, no other rider ever sees it, and ?who=1 gives it back only to the game itself.
 export const COOKIE = 'washed_riders', HELD = 8, YEARISH = 400 * 86400;
-const isKey = (k) => typeof k === 'string' && /^[a-z0-9]{16,40}$/.test(k);
+export const isKey = (k) => typeof k === 'string' && /^[a-z0-9]{16,40}$/.test(k);
 export function ridersIn(header) { // the cookie as it came in, made safe
   const v = String(header || '').split(/;\s*/).find((q) => q.startsWith(`${COOKIE}=`)); if (!v) return []; const out = []; for (const q of v.slice(COOKIE.length + 1).split('~').slice(0, HELD)) { const at = q.indexOf('.'), k = q.slice(0, at); let name = ''; try { name = cleanName(decodeURIComponent(q.slice(at + 1))); } catch { /* not ours */ } if (at > 0 && isKey(k) && name && !out.some((o) => o.k === k)) out.push({ k, name }); } return out;
 }
@@ -164,7 +168,7 @@ export const cookieOf = (l) => `${COOKIE}=${l.map((q) => `${q.k}.${encodeURIComp
 // The two doors to all this: what comes in as a Request goes out as a Response. api/scores.js brings the table and the store.
 // One line in the private log for each visit, each name and each score, so that somebody can see that it works: the kind of device, and what the board shows to everybody anyway. No address, no key.
 const familyOf = (ua = '') => { ua = ua || ''; return `${/iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'other'} ${/Edg/.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'other'}`; };
-export function makeDoor(table, { log: tell = () => {}, fair = null } = {}) { // fair: makeFair's (server/fair.js); without it every score is believed
+export function makeDoor(table, { log: tell = () => {}, fair = null, pairs = null } = {}) { // pairs: makePairs' (server/pair.js). fair: makeFair's (server/fair.js); without it every score is believed
   const log = (o) => { try { tell(JSON.stringify({ washed: 'board', ...o })); } catch { /* never in the way */ } };
   const say = ([status, body, keep], riders) => Response.json(body, { status, headers: { 'cache-control': keep && !riders ? `public, max-age=0, s-maxage=${keep}, stale-while-revalidate=${keep < 20 ? 5 : 60}` : 'private, no-store', ...(riders?.length && { 'set-cookie': cookieOf(riders), vary: 'cookie' }) } });
   const who = (req) => (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim(); // set by Vercel, not by the sender; used only to count, never kept
@@ -188,6 +192,7 @@ export function makeDoor(table, { log: tell = () => {}, fair = null } = {}) { //
         const from = req.headers.get('origin'), host = req.headers.get('host'); if (!from || !URL.canParse(from) || new URL(from).host !== host) return say([400, { error: 'only from the game' }, 0]); // keeps other pages out; it does not stop someone determined
         const text = await req.text(); if (text.length > (fair ? 300000 : 600)) return say([400, { error: 'too long' }, 0]); let b; try { b = JSON.parse(text); } catch { return say([400, { error: 'not a score' }, 0]); } const had = ridersIn(req.headers.get('cookie'));
         if (b?.who === 1) { const name = cleanName(b.name); if (table.knock(who(req))) return say(LATER); if (!isKey(b.k) || !name) return say([400, { error: 'not a rider' }, 0]); const l = withRider(had, b.k, name); return say([200, { ok: true, riders: l }, 0], l); }
+        if (b?.pair !== undefined) { if (table.knock(who(req))) return say(LATER); if (!pairs || text.length > 300) return say([400, { error: 'not a code' }, 0]); const r = b.pair === 1 ? await pairs.make(b, who(req)) : b.pair === 2 ? await pairs.used(b, who(req)) : b.pair === 3 ? await pairs.name(b, who(req)) : await pairs.use(b.pair, b.n, who(req)); if (b.pair !== 2) log({ pair: b.pair === 1 ? 'made' : b.pair === 3 ? 'asked' : 'used', said: r[0], on: familyOf(req.headers.get('user-agent')) }); return say(r); } // never a word about the code or the key in the log
         const t0 = Date.now(), r = fair && b?.join !== 1 ? await checked(b, who(req)) : await table.post(b, who(req)), g = r[1]?.group || r[1]; log({ [b?.join === 1 ? 'join' : 'save']: cleanName(b?.name), board: String(b?.c || '').slice(0, 24), ...(b?.join !== 1 && { zone: String(b?.m || '').slice(0, 16), points: +b?.points || 0 }), said: r[0], ...(g?.no && { no: g.no }), ...(r[1]?.held && { held: 1 }), riders: g?.week?.riders?.length, ms: Date.now() - t0 }); return say(r, g?.name && isKey(b.k) ? withRider(had, b.k, g.name) : undefined); // the board took the name with this key: that is who is riding here
       } catch (e) { return down(e); }
     },

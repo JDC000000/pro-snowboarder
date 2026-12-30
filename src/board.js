@@ -39,6 +39,7 @@ export function makeBoard({ online = true, origin = globalThis.location?.origin,
     shared: can, talk, onGroup: null, key: null, week: () => '', onName: null, onWait: null, // set by src/week.js: what a week said, the key for a name, the week that is on (or was on at some moment), a name that was typed on the score card, and that a score was sent or is waiting
     // Scores a week would not take under one name, sent again under another; only to the week, the open board has them. from: the key they were tried with.
     async again(c, name, from) { for (const q of all().filter((o) => o.c === c && o.hold && (!from || !o.k || o.k === from))) { q.as = cleanName(name).trim(); delete q.by; if (!q.wait) q.wait = q.up = 1; LATE.delete(q); delete q.hold; delete q.k; } keep(); await busy; return api.flush(); },
+    heldFor: (keys) => [...new Map(all().filter((q) => q.c && q.hold && keys.includes(q.k)).map((q) => [`${q.c} ${q.k}`, [q.c, q.k]])).values()], // [week, key] of those that were refused under these keys, in whatever week
     held: (c) => all().filter((q) => q.c === c && q.hold).length, // how many wait for another name
     get name() { try { return cleanName(store.getItem(NAME)); } catch { return ''; } }, set name(v) { try { store.setItem(NAME, cleanName(v).trim()); } catch { /* asked again next time */ } },
     get waiting() { return all().filter((q) => q.wait).length; }, here,
