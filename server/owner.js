@@ -1,7 +1,7 @@
 // The door of api/kpi.js.
-import { makeLock, report } from './kpi.js'; import { PEOPLE, MAIL } from './count.js'; import { FILE } from './fair.js'; import { OPEN, weekFor, dayOf } from './table.js';
+import { makeLock, report } from './kpi.js'; import { PEOPLE, MAIL } from './count.js'; import { FILE } from './fair.js'; import { OPEN, weekFor, openDay, dayOf } from './table.js';
 const say = (status, body) => Response.json(body, { status, headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } }), who = (req) => (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
-const weekNow = (now) => { const first = Date.parse(`${OPEN.first}T07:00:00Z`), n = Math.max(0, Math.floor((now - first) / (7 * 864e5))), day = dayOf(first + n * 7 * 864e5 + 6e4); return weekFor(`${OPEN.code}-${day.replaceAll('-', '')}`, now); };
+const weekNow = (now) => weekFor(`${OPEN.code}-${openDay(now).replaceAll('-', '')}`, now);
 export function makeOwner(store, fair, hash, clock = Date.now, table = fair.table) {
   const lock = makeLock(hash, clock), file = async (p) => (await store.read(p)).file;
   return async (req) => {
