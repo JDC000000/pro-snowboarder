@@ -86,6 +86,7 @@ ${low ? '' : '      c += texture2D(tG, vUv).rgb;\n'}      c = mix(c, c * 0.30, u
   }
   return {
     U: last.uniforms, resize, setMood, again() { W = H = 0; },
+    rest() { for (const t of [shot, a, b, glow, ...mips]) t?.dispose(); shot?.depthTexture?.dispose(); shot = a = b = glow = null; mips = []; W = H = 0; }, // nobody is looking: made again by the next resize()
     // o: { prev: view-projection a shutter ago, who, move, shutter, focus, aperture, film, fish }
     render(world, camera, o = {}) {
       renderer.setRenderTarget(shot); renderer.render(world, camera); tris.calls = renderer.info.render.calls; tris.triangles = renderer.info.render.triangles;

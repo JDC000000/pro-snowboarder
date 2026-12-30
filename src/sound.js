@@ -147,8 +147,8 @@ export function makeSound({ ctx: given = null, lean = false, less = false } = {}
     if (!live()) return; const [g, dip] = PLAY[kind], s = ctx.createBufferSource(), v = gain(g * vol), send = SHOTS[kind][1]; s.buffer = sample(kind); s.playbackRate.value = rate; s.connect(v); if (side) { const p = pan(); if (p.pan) p.pan.value = side; v.connect(p).connect(fx); } else v.connect(fx); if (send) v.connect(gain(send, wet)); s.start(); s.onended = () => v.disconnect();
     if (dip) { const t = now(), d = music.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - dip * Math.min(1, vol), t, 0.012); d.setTargetAtTime(1, t + (kind === 'signature' ? 1.3 : 0.14), 0.28); }
   }
-  const warmUp = () => new Promise((ok) => {
-    let w; const all = [...Object.keys(LOOPS), 'hall', ...Object.keys(SHOTS)], plain = () => { w?.terminate(); w = null; const step = () => { const q = all.find((n) => !shots[n]); if (!q || !ctx) return ok(); sample(q); setTimeout(step, 20); }; step(); };
+  let painting = false; const warmUp = () => new Promise((done) => {
+    painting = true; let w; const ok = () => { painting = false; done(); }, all = [...Object.keys(LOOPS), 'hall', ...Object.keys(SHOTS)].filter((n) => !shots[n]), plain = () => { w?.terminate(); w = null; const step = () => { const q = all.find((n) => !shots[n]); if (!q || !ctx) return ok(); sample(q); setTimeout(step, 20); }; step(); };
     try { w = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' }); w.onerror = (e) => { e.preventDefault?.(); plain(); }; w.onmessage = (e) => { if (e.data) { if (e.data[1][0]?.length) take(...e.data); /* one that came empty is painted here */ } else if (ctx && all.some((n) => !shots[n])) plain(); else { w.terminate(); ok(); } }; w.postMessage({ all, sr: fine(''), hall: ctx.sampleRate }); } catch { plain(); }
   });
 
@@ -194,7 +194,10 @@ export function makeSound({ ctx: given = null, lean = false, less = false } = {}
     // Call this on every key, tap and pad press until it returns true: it is cheap, and it wakes a sound the phone has put to sleep.
     unlock() {
       session(); api.start(); if (!ctx || still) return !!ctx; if (!opened) { try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start(0); } catch { /* next press */ } if (ctx.state === 'running') opened = true; } return ctx.state === 'running';
-    }, get running() { return !!ctx && ctx.state === 'running'; },
+    },
+    // A phone's page that nobody looks at lets the short sounds go, twenty megabytes of them, and paints them again when it is looked at. The loops stay: a buffer that plays cannot be taken back.
+    rest() { if (!ctx || still || !lean || painting) return false; for (const n in SHOTS) delete shots[n]; return true; }, wake() { if (ctx && !still && !painting && Object.keys(SHOTS).some((n) => !shots[n])) warm = warmUp(); },
+    get running() { return !!ctx && ctx.state === 'running'; },
     get ctx() { return ctx; }, get fx() { return fx; }, get out() { return film; }, get muted() { return muted; }, get ready() { return warm; },
     start() {
       if (dead) return; session();

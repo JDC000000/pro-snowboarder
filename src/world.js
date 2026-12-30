@@ -284,6 +284,7 @@ export function makeWorld(scene, terrain, kit, { low = false } = {}) {
     setMood(name) { const now = setMood(name); if (place.city) { LOOK.uLamp.value = Math.max(LOOK.uLamp.value, /sunset|dawn/.test(now) ? 0.62 : 0); LOOK.uAir.value.x *= 0.60; LOOK.uAir.value.y *= 0.55; } lamp.color.copy(SUN_COL).multiplyScalar(1 + 0.7 * LOOK.uLamp.value); return now; }, // the caller then sets scene.environment = world.env(renderer)
     env: (renderer) => envOf(renderer, mood),
     lampAt: (x, z) => lampAt(flags.feet, x, z) * LOOK.uLamp.value, // how much lamplight falls on something standing here
+    rest() { lamp.shadow.map?.dispose(); lamp.shadow.map = null; }, // three makes it again with the next picture
     dispose() { if (scene.onBeforeRender === before) scene.onBeforeRender = idly; scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.customDepthMaterial?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); painted.map.dispose(); lean?.dispose(); lamp.dispose(); group.clear(); }, // scans and range belong to the kit and stay
     sunAt(x, z) { const gi = Math.max(0, Math.min(t.nx - 1, Math.round((x - t.x0) / t.cell))), gj = Math.max(0, Math.min(t.nz - 1, Math.round(z / t.cell))); return sun[gj * t.nx + gi]; },
     follow(x, y, z, time) {
