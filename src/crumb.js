@@ -10,6 +10,7 @@ export function makeCrumb({ store = (() => { try { return globalThis.localStorag
   return {
     level: n, gone, // level: how much lighter to start, 0 to 3. gone: { at, zone, secs, n } when the last page ended by itself
     get line() { return gone && `The page was closed by the phone during ${gone.at}${gone.zone ? ` on ${gone.zone}` : ''} after ${gone.secs} s. Time ${gone.n} in a day, started lighter`; },
+    lighter() { n = Math.min(3, n + 1); last = now(); write(); }, // the phone took the picture away: it holds too much, so the next start holds less
     say(a, z = zone) { if (a === at && z === zone) return; at = a; zone = z; write(); }, beat: write, // beat: still here, now and then
     away(on = true) { away = on; write(); }, // out of sight or closed: what happens to it now is nobody's fault
   };
