@@ -1,5 +1,5 @@
 // The plait under the helmet of a rider who is a woman: a rope of three strands from the nape down the back, laid anew for every picture from where head and chest are, how fast it goes and the clock, so it is the same forwards, backwards and in the film. One draw call; not made at all until somebody wants it.
-import * as THREE from 'three'; import { outdoors } from './shade.js';
+import * as THREE from 'three'; import { outdoors, painted } from './shade.js';
 const N = 60, K = 10, TAU = Math.PI * 2, V = () => new THREE.Vector3(), ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // how high the rope is at u along and a round it: strands that cross in the middle, left and right by turns (a = 0 is one side, a quarter turn is its back)
 const weave = (u, a) => { const c = Math.cos(a); return Math.sqrt(Math.abs(Math.sin(Math.PI * (u * 9 + (c > 0 ? 0.5 : 0) + 0.55 * Math.abs(c))))); };
@@ -7,7 +7,7 @@ export function makePlait(parent, sun) {
   const g = new THREE.BufferGeometry(), P = new Float32Array(N * K * 3), M = new Float32Array(N * K * 3), C = new Float32Array(N * K * 3), I = [], root = new THREE.Color(0.062, 0.032, 0.013), tip = new THREE.Color(0.17, 0.09, 0.034), col = new THREE.Color();
   for (let i = 0; i < N; i++) for (let j = 0; j < K; j++) { const u = i / (N - 1), a = j / K * TAU, w = weave(u, a + 0.3); col.copy(root).lerp(tip, u); if (u > 0.80 && u < 0.88) col.setRGB(0.75, 0.10, 0.07); else col.multiplyScalar(0.30 + 0.95 * w); col.toArray(C, (i * K + j) * 3); if (i < N - 1) { const p = i * K + j, q = i * K + (j + 1) % K; I.push(p, q, p + K, q, q + K, p + K); } }
   const at = (k, a) => { const b = new THREE.BufferAttribute(a, 3); g.setAttribute(k, b); return b; }, pos = at('position', P), nor = at('normal', M); at('color', C); g.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(N * K).fill(1), 1)); g.setIndex(I); pos.setUsage(THREE.DynamicDrawUsage); nor.setUsage(THREE.DynamicDrawUsage);
-  const mesh = new THREE.Mesh(g, outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), { uniforms: { uSunK: sun, uWind: { value: 0 } } })); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'plait'; parent.add(mesh);
+  const mesh = new THREE.Mesh(g, painted(outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), { uniforms: { uSunK: sun, uWind: { value: 0 } } }), 'thing')); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'plait'; parent.add(mesh);
   const A = V(), B = V(), D = V(), E = V(), p = V(), t = V(), x = V(), y = V();
   // neck, up, fwd: the root of the head and how it is held; chest, c, face: the ribs, which way they are up and which way they look; wind: which way the air goes past, stronger the faster; out: how far the back stands out (a rucksack)
   return { mesh, set(neck, up, fwd, chest, c, face, wind, out) {

@@ -1,5 +1,5 @@
 // Light and air shared by everything outdoors: sun or moon, skylight, haze that thickens with distance, in six moods. All values are linear light.
-import * as THREE from 'three'; import { lendTex } from './lend.js';
+import * as THREE from 'three'; import { lendTex } from './lend.js'; import { PAINT, BEHIND } from './paint.js';
 
 const AZ = Math.atan2(0.80, 0.44), EL = 15 * Math.PI / 180;
 export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)); // matches the sun in the sky photograph and the baked mountain shadows
@@ -27,7 +27,7 @@ const MOOD = {
   floodlit: { sky: 7, sun: [1.62, 1.82, 2.05], tint: [1, 1, 1], haze: [[0.050, 0.070, 0.135], [0.110, 0.130, 0.215], [0.20, 0.23, 0.29]], air: [0.00130, 0.000060, 260, 0.35], keep: [0.92, 1.0, 1.10], cloud: 0, soft: 0, drift: 0.12, lamp: 1, sea: 0.4, local: 1,
     sh: [[0.560, 0.700, 0.980], [-0.040, -0.040, -0.060], [0.020, 0.030, 0.030], [0.040, 0.046, 0.050], [0.004, 0.004, 0.004], [0.004, 0.006, 0.006], [0, 0, 0], [0.003, 0.003, 0.003], [0.004, 0.004, 0.005]] },
 };
-export const MOODS = Object.keys(MOOD);
+export const MOODS = Object.keys(MOOD), FILM = { sunset: 0.485, bluebird: 0.382, storm: 0.62, night: 0.62, dawn: 0.60, dusk: 0.76, floodlit: 0.60, clearing: 0.53 }; // the exposure of each mood in post.js: a painted colour is chosen as it is to be seen
 
 export const LOOK = {
   uSunDir: { value: SUN }, uSunCol: { value: SUN_COL }, uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, uTime: { value: 0 },
@@ -36,13 +36,14 @@ export const LOOK = {
   uTrod: { value: new THREE.Vector4(0, -1e6, 1, 0) }, // where the party stands and how dark it is there (party.js sets it): snow many feet have gone over, and the light of the party on it
   uWho: { value: new THREE.Vector3(0, 1e6, 0) }, // where the rider is: trees between the lens and the rider thin out
   uRush: { value: new THREE.Vector4(0, 0, 1, 0) }, // riding fast: how fast, 0 to 1 (nothing below 70 km/h), then which way over the ground, and how far the snow running beside him has come
+  uPaint: PAINT, uBack: BEHIND, uFilmX: { value: 1.25 }, // the painted party: how far, the one colour behind it (world.js sets it), and what undoes the film's exposure
   uLens: { value: 1 }, uGrow: { value: 0 }, // while riding, far banners are drawn bigger so they can be seen
   tSky: { value: null }, tSnow1: { value: null }, tSnow2: { value: null }, tRock: { value: null }, tRockN: { value: null }, tPine: { value: null }, tRelief: { value: null },
 };
 export let mood = 'sunset';
 export function setMood(name) { // only numbers change, so it takes effect on the next frame
   const m = MOOD[name] || MOOD.sunset; mood = MOODS[m.sky]; SUN_COL.setRGB(...m.sun); m.sh.forEach((c, i) => LOOK.uSH.value[i].set(c[0] * m.tint[0], c[1] * m.tint[1], c[2] * m.tint[2])); m.haze.forEach((c, i) => LOOK.uHaze.value[i].set(...c));
-  LOOK.uAir.value.set(...m.air); LOOK.uKeep.value.set(...m.keep); LOOK.uSky.value = m.sky; LOOK.uCloud.value = m.cloud; LOOK.uSoft.value = m.soft; LOOK.uDrift.value = m.drift; LOOK.uLamp.value = m.lamp; LOOK.uSea.value = m.sea; LOOK.uLocal.value = m.local || 0; return mood;
+  LOOK.uAir.value.set(...m.air); LOOK.uKeep.value.set(...m.keep); LOOK.uSky.value = m.sky; LOOK.uCloud.value = m.cloud; LOOK.uSoft.value = m.soft; LOOK.uDrift.value = m.drift; LOOK.uLamp.value = m.lamp; LOOK.uSea.value = m.sea; LOOK.uLocal.value = m.local || 0; LOOK.uFilmX.value = 1 / (1.65 * (FILM[mood] ?? 0.485)); return mood;
 }
 setMood('sunset');
 // Soft dark spots where someone or something meets the snow: [{ x, y, z, r }], y the snow under it, r about half its width. The rider has one of their own. Call it each frame with the nearest dozen.
@@ -108,6 +109,69 @@ ${HERO.replace('uGrow * (', '0.8 * uGrow * (')}
 gl_FragColor.rgb = air(gl_FragColor.rgb, vW, cameraPosition);`);
   };
   mat.customProgramCacheKey = () => JSON.stringify([extra.vert, extra.color, extra.normal, extra.rough, extra.pars]); return mat;
+}
+
+// ---- the painted people ----
+// Everybody at the party is painted over what the light made of them: three or four flat steps with crisp borders, shadows in the colour behind, a hard rim from there too, a small hot highlight, and on a face what a painter would put there. The key stands beside the lens, up and to the left, wherever the sun is, so nobody is ever a black shape against the snow.
+// kind: how a material says what each dot is. pSkin, pEye, pGlass, pMetal: how much of each. pFold: how deep cloth is folded. pAt: a place on the resting body, metres.
+const KIND = {
+  body: 'int pk = int(vX.w + 0.5); pSkin = clamp(gSkin, 0.0, 1.0); pEye = pk == 14 ? 1.0 : 0.0; pGlass = pk == 8 || pk == 21 ? 1.0 : 0.0; pMetal = PMETAL; pFold = pSkin > 0.5 || pEye > 0.5 || pk > 13 ? 0.0 : pk == 12 ? 0.30 + 0.70 * PSUIT : 0.25; pWool = pk == 7 || pk == 16 || pk == 17 || pk == 20 ? 1.0 : 0.0;',
+  skin: 'pSkin = 1.0;', cloth: 'pFold = 0.8; int pk = int(vX.w + 0.5); pWool = pk == 7 ? 1.0 : 0.0; pGlass = pk == 8 ? 1.0 : 0.0;', kit: 'pFold = 1.0;', eye: 'pEye = 1.0;', hair: '', thing: 'pFold = 0.0;', gear: 'pMetal = step(0.5, gM);' };
+const PAINT_PARS = /* glsl */`uniform float uPaint, uFilmX; uniform vec3 uBack;
+float pStep(float x, float e, float w) { return smoothstep(e - w, e + w, x); }
+vec3 unfilm(vec3 y) { y = clamp(y, 0.0, 0.76); vec3 a = 1.0 - 0.983729 * y, b = 0.0245786 - 0.432951 * y; return (sqrt(b * b + 0.952324 * a * y) - b) / (2.0 * a); } // the film curve of post.js backwards: what is written here is what is seen
+`;
+// What a painter does to a face, on the resting head in half eye distances from the middle of the eyes: x out from the nose, y up. Dark: how much light it loses there. Ink: lines. uFace: height of the eyes, half their distance, how far forward, a woman's (1) or a man's proportions
+const PAINT_FACE = /* glsl */`uniform vec4 uFace; uniform vec3 uBrow;
+void painter(vec3 at, float k, inout float dark, inout float ink, inout float red, inout float brow, inout float lip) {
+  vec2 q = vec2(at.x, at.y - uFace.x) / uFace.y; float x = abs(q.x), y = q.y, w = max(fwidth(y), 0.02), z = (at.z - uFace.z) / uFace.y, she = uFace.w; if (y > 2.6 || y < -8.5 || x > 4.2) return;
+  float front = smoothstep(-2.4, -1.6, z), nose = mix(-1.55, -1.18, she), mouth = mix(-2.44, -2.16, she), chin = mix(-3.75, -3.4, she);
+  float jaw = chin - 0.12 + 0.55 * max(0.0, 0.55 - z); if (y > jaw || z > 0.3) { // the head
+    float t = clamp((x - 0.42) / 1.35, 0.0, 1.0), by = mix(0.52 + 0.42 * t - 0.30 * t * t, 0.62 + 0.62 * t - 0.44 * t * t, she), th = mix(mix(0.20, 0.14, she), 0.04, t * t); brow = pStep(th - abs(y - by), 0.0, w) * pStep(x, 0.40, w) * pStep(1.80 - x, 0.0, w) * front;
+    vec2 e = vec2((x - 1.0) / 0.60, (y - 0.0) / (y > 0.0 ? 0.36 : 0.30)); float r = length(e); 
+    ink += front * (y > 0.0 ? 1.0 : 0.28) * pStep(1.02 + 0.16 * she + 0.16 * e.x, r, w * 1.5) * step(0.62, r) * pStep(x, 0.46, w); // lids and lashes
+    dark += front * mix(0.22, 0.13, she) * pStep(by - 0.02, y, w) * pStep(y, 0.02, w) * pStep(1.15 - 0.4 * y, x, 0.12); // under the brow, beside the nose
+    dark += front * 0.10 * smoothstep(0.5, 0.0, abs(y + 0.55 + 0.25 * x)) * smoothstep(1.7, 1.0, x);
+    float hole = length((vec2(x, y) - vec2(0.27, nose + 0.02)) / vec2(0.17, 0.085)), wing = length((vec2(x, y) - vec2(0.26, nose + 0.20)) / vec2(0.30, 0.27)); ink += front * (0.75 * pStep(1.0, hole, 0.12) + 0.55 * pStep(0.10, abs(wing - 1.0), 0.06) * step(0.40, x) * pStep(nose + 0.24, y, 0.05)); // the wings of the nose
+    dark += front * mix(0.20, 0.10, she) * pStep(0.40 - 0.55 * (nose - y), x, w * 2.0) * pStep(nose - 0.02, y, w) * pStep(y, mouth + 0.50, w); // what the nose throws on the lip
+    float ml = mouth + 0.10 * x * x * 0.5; ink += front * 0.9 * pStep(mix(0.055, 0.015, x), abs(y - ml), w) * pStep(1.02, x, w); lip = front * pStep(mix(0.92, 0.86, she) - x, 0.0, w) * pStep(y, ml - 0.42 * (1.0 - x * x), w) * pStep(ml + (0.30 + 0.05 * she) * (1.0 - 0.9 * x * x), y, w);
+    dark += front * mix(0.22, 0.14, she) * lip * step(ml, y); dark += front * mix(0.20, 0.09, she) * pStep(1.0, length(vec2(x / 0.58, (y - ml + 0.50 + 0.10 * x * x) / 0.13)), 0.08); // the upper lip, and the hollow under the lower one
+    float hy = -1.15 - 0.80 * (2.5 - x), hl = clamp((x - 1.0) / 1.5, 0.0, 1.0); dark += mix(0.17, 0.09, she) * pStep(hy, y, 0.05) * smoothstep(hy - 1.0, hy - 0.5, y) * hl * smoothstep(2.6, 2.2, x); // under the cheekbone
+    red = front * (0.9 * exp(-2.2 * dot(vec2(x - 1.55, y + 1.05), vec2(x - 1.55, y + 1.05))) + 0.9 * exp(-7.0 * dot(vec2(x, y - nose - 0.35), vec2(x, y - nose - 0.35)))) + 0.8 * smoothstep(2.25, 2.5, x) * smoothstep(-2.0, -1.5, y) * smoothstep(0.7, 0.2, y);
+  } else dark += 0.34 * pStep(y, -5.7 - 0.45 * q.x, 0.05) * smoothstep(3.6, 2.8, x); // the shadow of the jaw on the neck
+  dark *= k; ink = min(ink, 1.0) * k; red *= k; brow *= k; lip *= k; }
+`;
+const PAINT_MAIN = /* glsl */`if (uPaint > 0.0) { float pSkin = 0.0, pEye = 0.0, pGlass = 0.0, pMetal = 0.0, pFold = 0.0, pWool = 0.0; vec3 pAt = vRest; PKIND
+  float pd = length(vViewPosition), near1 = smoothstep(24.0, 7.0, pd); float pBare = pSkin > 0.5 ? PBARE : 0.55; vec3 pE = vViewPosition / pd, pS = normalize(vNormal) * (dot(vNormal, vViewPosition) < 0.0 ? -1.0 : 1.0), pN = normalize(mix(normal, pS, pBare)), base = diffuseColor.rgb / mix(0.80, 1.0, vAO); const vec3 K = vec3(-0.530, 0.545, 0.650); float nv = dot(pS, pE);
+  float dark = 0.0, ink = 0.0, red = 0.0, brow = 0.0, lip = 0.0; PFACE
+  
+  #ifdef USE_MAP
+  if (pSkin > 0.5 && pEye < 0.5) { vec3 one = texture2D(map, vMapUv).rgb, many = texture2D(map, vMapUv, 2.4).rgb; base *= mix(vec3(1.0), clamp(many / max(one, vec3(0.02)), 0.4, 2.2), 0.85); } // a painter leaves the pores and the single hairs out
+  #endif
+  float bl = dot(base, vec3(0.30, 0.55, 0.15)); base = max(mix(vec3(bl), base, mix(1.22, 1.14, pSkin)), 0.0); if (pSkin > 0.01) { base = mix(base, base * vec3(1.16, 0.70, 0.62), clamp(red, 0.0, 1.0) * 0.55); base = mix(base, base * vec3(0.92, 0.46, 0.44), lip * 0.8); base *= mix(1.0, 1.0 + 1.1 * smoothstep(0.38, 0.03, bl), pSkin); }
+  float v = dot(pN, K) * 0.5 + 0.5; if (pFold > 0.01) { vec2 f = vec2(pAt.x * 9.0 + pAt.y * 5.0 + pAt.z * 4.0, pAt.y * 21.0 - abs(pAt.x) * 11.0 + pAt.z * 9.0); float r = 1.0 - abs(2.0 * vn(f) - 1.0), r2 = vn(f * 0.43 + 7.0); v += pFold * smoothstep(18.0, 5.0, pd) * (0.30 * (r * r - 0.30) + 0.24 * (r2 - 0.5)); }
+  PSHADE v = v * mix(0.62, 1.0, vAO) - dark; float w = clamp(fwidth(v) * mix(1.0, 0.7, pSkin), mix(0.010, 0.026, pSkin), 0.10), s1 = pStep(v, 0.36, w), s2 = pStep(v, 0.545, w), s3 = pStep(v, mix(0.80, pBare > 0.7 ? 0.752 : 0.775, pSkin), w);
+  vec3 tint = uBack / max(uBack.r, max(uBack.g, uBack.b)), rimC = mix(tint, vec3(1.0, 0.94, 0.84), 0.62), pc; 
+  vec3 deep = mix(base * mix(vec3(0.20), vec3(0.26, 0.13, 0.13), pSkin), tint * (0.012 + 0.10 * bl), mix(0.34, 0.20, pSkin)), sh = mix(base * mix(vec3(0.40, 0.40, 0.44), vec3(0.48, 0.25, 0.20), pSkin), tint * (0.02 + 0.30 * bl), mix(0.26, 0.15, pSkin)), half1 = base * mix(vec3(0.74, 0.72, 0.74), vec3(0.82, 0.58, 0.47), pSkin), lite = base * mix(vec3(1.10, 1.06, 1.0), vec3(1.16, 0.99, 0.85), pSkin);
+  pc = mix(mix(mix(deep, sh, s1), half1, s2), lite, s3);
+  PHAIR
+  float ph = dot(normalize(mix(pN, pS, pSkin * 0.8)), normalize(K + pE)), hw = max(fwidth(ph), 0.002); pc += pSkin * s2 * near1 * pStep(ph, pBare > 0.7 ? 0.991 : 0.9945, hw) * (pBare > 0.7 ? 1.0 : 0.7) * (base * 0.32 + vec3(0.15, 0.115, 0.075)); pc += (1.0 - pSkin) * (1.0 - pWool) * (1.0 - pEye) * s2 * near1 * pStep(ph, 0.965, hw) * (base * 0.30 + 0.05);
+  if (pMetal > 0.5) { vec3 R = reflect(-pE, normal); float m = R.y + 0.25 * R.x; pc = base * (0.18 + 0.75 * pStep(m, -0.10, 0.03) - 0.5 * pStep(m, 0.18, 0.03) + 1.1 * pStep(m, 0.48, 0.03)); }
+  if (pGlass > 0.5) { vec3 R = reflect(-pE, pS); float m = R.y + 0.35 * R.x; pc = base * 0.35 + mix(vec3(0.0), rimC * 0.22 + base * 0.5, pStep(m, 0.12, 0.02)) + vec3(0.75) * pStep(m, 0.40, 0.02) * pStep(0.52, m, 0.02) + vec3(0.4) * pStep(m, 0.57, 0.02) * pStep(0.60, m, 0.02); }
+  float rm = dot(pS, normalize(vec3(0.84, 0.26, -0.48))), rw = max(fwidth(rm), 0.01), rim = pStep(rm, 0.71 + 0.12 * (1.0 - near1) + PHAIRY, rw) * smoothstep(0.35, 0.7, vAO) * (1.0 - pEye) * (1.0 - pGlass); pc = mix(pc, rimC * (0.30 + 0.55 * sqrt(bl)) + base * 0.28, rim * (0.85 - PHAIRY * 2.0));
+  if (pEye > 0.5) { pc = base * PEYE; PTEETH pc *= mix(0.42, 1.0, smoothstep(13.0, 5.0, pd)); vec3 R = reflect(-pE, normal); pc += vec3(0.9) * smoothstep(0.962, 0.980, dot(R, normalize(vec3(-0.35, 0.50, 0.79)))) * PCATCH * smoothstep(9.0, 3.0, pd); }
+  pc = mix(pc, uBrowC * (0.55 + 0.75 * s2), brow * 0.86); ink = max(ink, near1 * (1.0 - pEye) * (1.0 - rim) * max(pStep(0.20, nv, max(fwidth(nv), 0.02)) * smoothstep(0.6, 0.2, abs(fwidth(nv))) * 0.8, PCREASE)); pc = mix(pc, vec3(0.010, 0.004, 0.012), ink * 0.92);
+  PGLOW pc = mix(pc, tint * (0.03 + 0.55 * dot(pc, vec3(0.3, 0.55, 0.15))), 0.45 * smoothstep(14.0, 60.0, pd)); // the far crowd sinks into the colour behind it
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, unfilm(pc) * uFilmX, uPaint); }
+`;
+// kind: a key of KIND; how: { hairy: a uniform, how the hair lies (0 combed back, 1 long, 2 curls), then the eyes' height and how far forward they are, face: a uniform vec4, brow: a uniform colour, shade: the sun's shadow is known (gShade), suit, metal: GLSL }
+export function painted(mat, kind, how = {}) {
+  const f = mat.onBeforeCompile, k = mat.customProgramCacheKey(), hair = kind === 'hair'; mat.onBeforeCompile = (s, g) => { f(s, g); if (hair) s.uniforms.uHairy = how.hairy; if (how.face) { s.uniforms.uFace = how.face; s.uniforms.uBrow = how.brow; }
+    const main = PAINT_MAIN.replace('PKIND', KIND[kind]).replace('PMETAL', how.metal || '0.0').replace('PSUIT', how.suit || '0.0').replace('PFACE', how.face ? 'if (pSkin > 0.5 || pEye > 0.5) painter(pAt, smoothstep(30.0, 14.0, pd), dark, ink, red, brow, lip); if (pEye > 0.5) { ink = 0.0; brow = 0.0; }' : '').replace('PBARE', how.face ? 'mix(0.35, 0.80, step(uFace.x - 6.0 * uFace.y, pAt.y))' : '0.75').replace(/uBrowC/, how.face ? 'uBrow' : 'vec3(0.02)')
+      .replaceAll('PHAIRY', hair ? '0.16' : '0.0').replace('PGLOW', kind === 'gear' ? 'pc += gG * 0.5;' : '').replace('PSHADE', how.shade ? 'v -= 0.20 * near1 * pStep(0.42, gShade, 0.40) * smoothstep(0.05, 0.25, dot(normal, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)));' : '').replace('PEYE', how.face ? '(0.86 - 0.40 * pStep((pAt.y - uFace.x) / uFace.y, 0.10, 0.04))' : '0.95').replace('PTEETH', kind === 'body' ? 'if (vMapUv.x < 0.11) pc = vec3(0.60, 0.55, 0.46) * mix(0.45, 1.0, pStep(vAO, 0.35, 0.10));' : '').replace('PCATCH', kind === 'eye' ? '1.0' : kind === 'body' ? 'smoothstep(0.10, 0.12, vMapUv.x)' : '0.0').replace('PCREASE', hair ? '0.0' : 'smoothstep(0.30, 0.12, vAO) * 0.8')
+      .replace('PHAIR', hair ? `{ float far1 = clamp(length(fwidth(vRest)) * 160.0, 0.0, 1.0), lock; vec2 lk; if (uHairy.x > 1.5) lk = vec2(vRest.x + vRest.z, vRest.y - 0.6 * vRest.z) * 62.0; else if (uHairy.x > 0.5) lk = vec2(atan(vRest.x, uHairy.z + 0.02 - vRest.z) * 9.0 + 7.0 * (vRest.y - uHairy.y) * vRest.x * 4.0, (vRest.y + vRest.z) * 9.0); else lk = vec2(vRest.x * 120.0, (vRest.z + 0.5 * vRest.y) * 15.0); lk.x += 1.2 * (vn(vRest.xy * 21.0 + vRest.z * 13.0) - 0.5); float pole = clamp(length(fwidth(lk)) * 1.6 - 0.35, 0.0, 1.0), l1 = mix(vn(lk), 0.5, pole), l2 = mix(vn(lk * vec2(2.7, 1.6) + 5.0), 0.5, max(far1, pole)); lock = l1; float st = mix(gS.r, 0.62, far1 * 0.5), hv = v + 0.22 * (st - 0.62) + 0.95 * (l1 - 0.5) + 0.62 * (l2 - 0.5), ww = max(fwidth(hv) * 0.6, 0.025), a = pStep(hv, 0.46, ww), b = pStep(hv, 0.80, ww); const vec3 warm1 = vec3(1.16, 0.95, 0.76); vec3 lo = uDark * 0.42 * warm1 + tint * 0.010, mi = mix(uRoot, uTip, 0.10 + 0.25 * vX.x) * 0.62 * warm1, hi = mix(uRoot, uTip, 0.55 + 0.25 * vX.x) * 0.84 * warm1; pc = mix(mix(lo, mi, a), hi, b); float hb = dot(normalize(normal + vec3(0.0, 0.16 * (lock - 0.5), 0.0)), normalize(K + pE)); pc += (uTip * 0.50 * warm1 + 0.03) * pStep(hb + 0.10 * (l1 - 0.5), 0.945, 0.012) * pStep(l2, 0.45, 0.10); pWool = 1.0; }` : '');
+    s.fragmentShader = s.fragmentShader.replace('varying vec3 vRest;', `varying vec3 vRest; ${PAINT_PARS}${hair ? 'uniform vec3 uHairy;' : ''}`).replace('void main() {', `${how.face ? PAINT_FACE : ''}\nvoid main() {`).replace('gl_FragColor.rgb = air(gl_FragColor.rgb, vW, cameraPosition);', `${main}\ngl_FragColor.rgb = air(gl_FragColor.rgb, vW, cameraPosition);`); };
+  mat.customProgramCacheKey = () => `paint-${kind}${JSON.stringify([!!how.face, how.shade, how.suit, how.metal])}${k}`; return mat;
 }
 
 const VERT = /* glsl */`

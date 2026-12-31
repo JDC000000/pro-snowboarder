@@ -27,7 +27,7 @@ const weekday = (day, n = 0) => new Date(Date.parse(`${day}T12:00:00Z`) + n * DA
 export const spanWords = (days, now) => { const day = dayAt(now + days * DAY); return `Starts ${days ? 'tomorrow' : 'today'}, ends ${weekday(day, 6)} at midnight`; };
 export const lateToday = (now) => new Date(now - ZERO).getUTCHours() >= 18; // after six in the evening in Vancouver there is not much of today left
 export const invite = (w, link, family = false) => `Seven days. Five zones. Loser buys the ${family ? 'root beer' : 'beer'}.\nWashed: Weekends in Whistler. Opens ${dayWords(w)}, best score in each zone counts.\n${link}`;
-export const inviteAll = (link, family = false, w = null) => `${w && w.closes - w.opens > 7 * DAY ? `Ends ${weekday(dayAt(w.closes - 1))} at midnight.` : 'Seven days.'} Five zones. Loser buys the ${family ? 'root beer' : 'beer'}.\nWashed: Weekends in Whistler. We are all on the same leaderboard: type your name once and ride.\n${link}`;
+export const inviteAll = (link, family = false, w = null) => `${w && w.closes - w.opens !== 7 * DAY ? `Ends ${weekday(dayAt(w.closes - 1))} at midnight.` : 'Seven days.'} Five zones. Loser buys the ${family ? 'root beer' : 'beer'}.\nWashed: Weekends in Whistler. We are all on the same leaderboard: type your name once and ride.\n${link}`;
 // The most useful thing to say to one rider: where nothing stands yet, else where the leader is furthest ahead.
 export function advice(riders, me, book = {}) {
   const q = riders.find((r) => r.name.toLowerCase() === String(me || '').toLowerCase()); if (!q) return ''; const none = ZONES.filter(([z]) => !q.best[z]); if (none.length === 5) return 'Nothing on the board yet. Any zone counts, so start with your best one.';

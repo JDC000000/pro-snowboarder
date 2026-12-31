@@ -1,11 +1,38 @@
 // Everything that does not move: the ridden face, the real range around it, trees, gates, sky and light.
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
-import { makeRange } from './places.js'; export { makeRange };
-import { ownOf } from './terrain.js'; import { isLean, isLess } from './files.js'; import { lendGeo, lendNet, lendTex, one } from './lend.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat, outdoors, setMood, mood } from './shade.js';
+import { makeRange } from './places.js'; export { makeRange }; import { PAINT, BEHIND, BACK, PAINT_GLSL } from './paint.js';
+import { ownOf } from './terrain.js'; import { isLean, isLess } from './files.js'; import { lendGeo, lendNet, lendTex, one } from './lend.js'; import { makeShards } from './shards.js'; import { wisp } from './slab.js'; import { SUN, SUN_COL, LOOK, AIR_GLSL, makeMat as plainMat, outdoors, setMood, mood } from './shade.js';
+Object.assign(LOOK, { uPaint: PAINT, uBack: BEHIND });
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// The party is a painting: the snow lies in crisp blue shapes and warm patches, and what is far away becomes flat planes of one colour. Added to the hill's own shader, and passed by while he rides.
+const SNOW_PAINT = /* glsl */`if (uPaint > 0.0 && ice < 0.01) {
+    vec2 p = vPos.xz; float st = vn(mat2(0.83, 0.55, -0.55, 0.83) * p * vec2(0.30, 1.25) + 3.0) * 0.62 + vn(mat2(0.93, -0.36, 0.36, 0.93) * p * vec2(0.75, 3.6)) * 0.38; st = mix(st, 0.50 * st + 0.50 * vn(mat2(0.96, 0.28, -0.28, 0.96) * p * vec2(1.5, 8.0)), 0.8 * smoothstep(11.0, 3.0, dist)); // strokes of a wide brush, and finer ones near the lens
+    vec3 up = skylight(vec3(0.0, 1.0, 0.0)); float soft = clamp(foot * 1.2, 0.03, 0.4), on = smoothstep(0.36 - 0.5 * soft, 0.52 + 0.5 * soft, lit + (st - 0.5) * 0.16), tilt = dot(b, normalize(uSunDir.xz)) * 0.05 + (st - 0.5) * 1.30, hi = pCut(0.24, tilt, 0.03), lo = 1.0 - pCut(-0.20, tilt, 0.03), wave = clamp(0.78 + 0.46 * open, 0.50, 1.14), hid = 1.0 - pCut(0.62, ao / wave, 0.05); extra /= wave;
+    vec3 cool = pLum(up) * mix(vec3(0.42, 0.60, 1.42), uBack / max(pLum(uBack), 1e-3), 0.22) * 0.92, warm = cool * 0.55 + sunS * max(dot(G, uSunDir), 0.0) * vec3(1.14, 1.0, 0.84) * 1.85 + up * 0.42; warm *= 1.0 - 0.45 * uLocal; cool *= 1.0 - 0.35 * uLocal;
+    vec3 q = mix(cool * (1.0 + 0.26 * hi - 0.24 * lo), mix(warm, warm * vec3(1.10, 1.07, 1.0), hi) * mix(vec3(1.0), vec3(0.74, 0.78, 0.96), lo), on) * mix(1.0, 0.52, hid) * vec3(0.90, 0.925, 0.95) + extra * 0.8;
+    { float near1 = smoothstep(26.0, 5.0, dist) * (1.0 - hid), s1 = vn(mat2(0.90, 0.44, -0.44, 0.90) * p * vec2(0.55, 3.4) + 17.0) * 0.60 + vn(mat2(0.97, 0.24, -0.24, 0.97) * p * vec2(1.7, 11.0)) * 0.40; q = mix(q, q * vec3(0.80, 0.85, 1.02), near1 * pCut(0.56, s1, 0.02)); q = mix(q, q * vec3(0.74, 0.86, 1.03), near1 * pCut(0.68, s1, 0.02)); q = mix(q, q * vec3(1.10, 1.07, 1.02), near1 * (1.0 - pCut(0.33, s1, 0.02))); } // near the lens the brush itself is seen: a half shadow, its core, and a light stroke
+    c = mix(c, mix(q, c, 0.04), uPaint * (1.0 - mask) * smoothstep(160.0, 60.0, dist)); }`;
+// The shadow's own dots smoothed over by a curve, so that the border cut out of it afterwards is a clean line and not a stair.
+const SOFT_CUT = /* glsl */`if (uPaint > 0.0) { vec2 T = directionalLightShadows[0].shadowMapSize, g = q.xy * T - 0.5, i, f; float z = q.z + directionalLightShadows[0].shadowBias, s = 0.0; vec4 wx = vec4(0.0), wy = vec4(0.0);
+  #ifdef LOW
+  i = floor(g + 0.5); f = g - i; wx.xyz = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)); wy.xyz = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y)); const int N = 3;
+  #else
+  i = floor(g); f = g - i; vec2 h = 1.0 - f; wx = vec4(h.x * h.x * h.x, 4.0 - 6.0 * f.x * f.x + 3.0 * f.x * f.x * f.x, 4.0 - 6.0 * h.x * h.x + 3.0 * h.x * h.x * h.x, f.x * f.x * f.x) / 6.0; wy = vec4(h.y * h.y * h.y, 4.0 - 6.0 * f.y * f.y + 3.0 * f.y * f.y * f.y, 4.0 - 6.0 * h.y * h.y + 3.0 * h.y * h.y * h.y, f.y * f.y * f.y) / 6.0; const int N = 4;
+  #endif
+  for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) s += wx[x] * wy[y] * step(z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], (i + vec2(float(x), float(y)) - 0.5) / T))); return vec2(s, far); }`;
+const FAR_PAINT = (from, to) => `if (uPaint > 0.0) o = mix(o, pBack(pStep(pTone(o) * 0.86, 4.0)), uPaint * 0.90 * smoothstep(${from}, ${to}, distance(vPos, cameraPosition)));`;
+export function makeMat(o) {
+  const m = plainMat(o), swap = (a, b) => { const s = m.fragmentShader.replace(a, () => b); if (s === m.fragmentShader) throw new Error('the paint does not fit the snow'); m.fragmentShader = s; };
+  swap('uniform vec3 uWho; uniform vec4 uRush', `${PAINT_GLSL} uniform vec3 uWho; uniform vec4 uRush`);
+  if (!o.tree && !o.outer) swap('float turn = ign(gl_FragCoord.xy) * 6.2832', `${SOFT_CUT}\n  float turn = ign(gl_FragCoord.xy) * 6.2832 * (1.0 - uPaint)`); // a painted shadow has a border, not grain
+  if (!o.tree) { swap('b.y) * 1.7 *', 'b.y) * 1.7 * (1.0 - 0.9 * uPaint) *'); swap('tall - crest * 0.60)', 'tall - crest * 0.60 * (1.0 - uPaint))'); } // nor do its smallest waves shade themselves
+  if (o.tree) swap('gl_FragColor = vec4(clamp(air(c, vPos, cameraPosition), 0.0, 40.0)', `vec3 o = air(c, vPos, cameraPosition); if (uPaint > 0.0) { float far = smoothstep(14.0, 60.0, distance(vPos, cameraPosition)), v = pTone(o); vec3 near1 = o * exp2((pStep(v, 5.0) - v) / 0.21 * 0.8); o = mix(o, mix(near1, pBack(0.06 + 0.42 * pCut(0.44, v, 0.06)), 0.35 + 0.60 * far), uPaint); }\n  gl_FragColor = vec4(clamp(o, 0.0, 40.0)`);
+  else { if (!o.outer) { swap('c *= 1.0 - trod * (0.03 + 0.07 * dug);', 'vec3 before = c, extra = vec3(0.0); c *= 1.0 - trod * (0.03 + 0.07 * dug);'); swap('if (ice > 0.01) { // old ice', 'extra = max(c - before, 0.0);\n  if (ice > 0.01) { // old ice'); swap('face1 = 0.75 + 0.9 * b.y', 'face1 = 0.75 + 0.9 * b.y * (1.0 - 0.9 * uPaint)'); swap('vec3 o = air(c, vPos, cameraPosition);', `${SNOW_PAINT}\n  vec3 o = air(c, vPos, cameraPosition); ${FAR_PAINT('70.0', '260.0')}`); } else swap('if (!(o.r + o.g + o.b > 1e-4', `if (uPaint > 0.0) { float far = distance(vPos, cameraPosition), t = dot(G, uSunDir) / max(uSunDir.y, 0.15) * (0.35 + 0.65 * sun); t = pCut(0.62, t, 0.05) * 0.5 + pCut(1.25, t, 0.05) * 0.5; vec3 q = pBack(0.10 + 0.30 * t + 0.22 * pStep(pTone(o), 3.0) + 0.16 * smoothstep(400.0, 6000.0, far)); o = mix(o, q, uPaint * 0.92 * smoothstep(60.0, 260.0, far)); }\n  if (!(o.r + o.g + o.b > 1e-4`); }
+  return m;
+}
 // Ground height anywhere: the face, easing into the surveyed range over 340 m.
 export function groundOf(t, near) {
   return (x, z) => { const B = t.bounds, cx = Math.max(B.x0, Math.min(B.x1, x)), cz = Math.max(0, Math.min(B.z1, z)), out = Math.hypot(x - cx, z - cz); if (out < 0.01) return t.height(x, z);
@@ -113,7 +140,7 @@ function plumes(t, sun) {
   for (const [x, z, c] of at) { const o = P.length / 3, i = Math.max(0, Math.min(nx - 1, Math.round((x - t.x0) / cell))), j = Math.max(0, Math.min(nz - 1, Math.round(z / cell))), s = 0.75 + 0.5 * ((x * 7.3 + z * 3.1) % 1 + 1) % 1; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(x, t.height(x, z), z); K.push(a, b, s * (0.8 + 0.05 * Math.min(8, c)), sun[j * nx + i]); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   if (!P.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I); return g;
 }
-const plumeMat = () => new THREE.ShaderMaterial({ uniforms: { ...LOOK, tWis: { value: wisp() } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+const plumeMat = () => new THREE.ShaderMaterial({ uniforms: { ...LOOK, tWis: { value: wisp() } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   vertexShader: `attribute vec4 aK; uniform float uTime; varying vec2 vQ; varying vec3 vP; varying float vA, vS, vSeed; void main() { vQ = aK.xy; vS = aK.w; vSeed = fract(position.x * 0.137 + position.z * 0.071) * 7.0; float gust = 0.55 + 0.45 * sin(uTime * 0.7 + vSeed * 3.0) * sin(uTime * 0.31 + vSeed), L = 13.0 * aK.z, H = 3.4 * aK.z; vec3 wind = normalize(vec3(0.86, 0.10, 0.50)), p = position + wind * (aK.x * L - 0.8), up = vec3(0.0, 1.0, 0.0); p.y += (aK.y - 0.16) * H * (0.25 + 0.95 * aK.x); float d = distance(position, cameraPosition); vA = gust * smoothstep(10.0, 26.0, d) * smoothstep(300.0, 170.0, d); vP = p; gl_Position = vA < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
   fragmentShader: `${AIR_GLSL} uniform sampler2D tWis; uniform float uLocal; varying vec2 vQ; varying vec3 vP; varying float vA, vS, vSeed; void main() { float a = texture2D(tWis, vec2(vQ.x * 0.75 - uTime * 0.42, vQ.y * 0.42) + vSeed).z, b = texture2D(tWis, vec2(vQ.x * 1.9 - uTime * 0.80, vQ.y * 0.9) + vSeed * 1.7).z, y = vQ.y * 2.0 - 1.0, k = smoothstep(0.34, 0.82, a * 0.62 + b * 0.38 + 0.10 * (1.0 - vQ.x)) * (1.0 - y * y) * smoothstep(0.0, 0.10, vQ.x) * pow(1.0 - vQ.x, 1.2) * vA * 0.80; if (k < 0.004) discard; vec3 V = normalize(vP - cameraPosition); float mu = max(dot(V, uSunDir), 0.0); vec3 c = vec3(0.92, 0.95, 0.98) * (skylight(vec3(0.0, 1.0, 0.0)) * 0.9 + uSunCol * vS * (0.42 + 1.6 * pow(mu, 4.0)) * (1.0 - 0.55 * uLocal)); gl_FragColor = vec4(air(c, vP, cameraPosition) * k, k); }` });
 
@@ -140,7 +167,7 @@ function gates(t) {
 export function makeSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(30000, 48, 24), new THREE.ShaderMaterial({ uniforms: { ...LOOK, uEnv: { value: 0 } }, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `${AIR_GLSL} varying vec3 vD; uniform sampler2D tSky; uniform float uEnv, uSky;
+    fragmentShader: `${AIR_GLSL} ${PAINT_GLSL} varying vec3 vD; uniform sampler2D tSky; uniform float uEnv, uSky;
     float ice(vec2 p, vec2 comb) { vec2 q = p * comb; q += vec2(vn(p * 0.9), vn(p * 0.9 + 9.0)) * 1.6; return vn(q) * 0.45 + vn(q * 2.3 + 4.0) * 0.28 + vn(q * 5.1 + 8.0) * 0.17 + vn(q * 11.0) * 0.10; } // high ice cloud, combed by the wind
     // the photographed sky. Two street lamps stand low in it: across each of them, mix what is on its left with what is on its right
     vec3 skyPic(vec2 uv) { uv.y = clamp(uv.y, 0.002, 0.998); vec3 c = textureLod(tSky, uv, 0.0).rgb;
@@ -180,6 +207,7 @@ export function makeSky() {
       c += stars(d) * 0.55 * smoothstep(0.18, 0.6, y) * (1.0 - uEnv) * smoothstep(0.62, 0.35, m); vec2 uv = vec2(atan(d.x, d.z), asin(clamp(d.y, 0.0, 1.0))); c += vec3(0.75, 0.92, 1.15) * uEnv * smoothstep(0.55, 0.95, s) * 3.2; return mix(c, hazeCol(d), exp(-y * 9.0) * 0.6); }
     void main(){ vec3 d = normalize(vD), c; float s = dot(d, uSunDir); if (uSky < 0.5) c = sunset(d, s); else { c = uSky < 1.5 ? bluebird(d, s) : uSky < 2.5 ? storm(d, s) : uSky < 3.5 ? night(d, s) : uSky < 4.5 ? dawn(d, s) : uSky < 5.5 ? clearing(d, s) : uSky < 6.5 ? dusk(d, s) : floodlit(d, s); if (d.y < 0.0) c = mix(hazeCol(d), (skylight(vec3(0.0, 1.0, 0.0)) + uSunCol * 0.30) * 0.92, smoothstep(-0.12, -0.45, d.y)); if (uSky > 2.5 && uSky < 3.5 || uSky > 6.5) c *= 1.0 + 1.3 * uEnv; }
       c = mix(c, hazeCol(d) * (uSky > 2.5 && uSky < 3.5 || uSky > 6.5 ? 1.0 + 1.3 * uEnv : 1.0), exp(-max(d.y, 0.0) * 42.0)); // where the land ends the sky begins in the same colour
+      if (uPaint > 0.0 && uEnv < 0.5) { float v = pTone(c) * 0.62 + 0.38 * (0.62 - 0.55 * smoothstep(0.0, 0.7, max(d.y, 0.0))); vec3 q = pBack(pStep(v, 6.0)); c = mix(c, mix(q, c, 0.10) + max(c - 6.0, 0.0), uPaint); } // the sky in five or six flat washes of the one colour, the clouds as shapes cut out of it
       gl_FragColor = vec4(c, 1.0); }` }));
   m.renderOrder = 10; m.frustumCulled = false; return m;
 }
@@ -217,6 +245,7 @@ function slim(g) {
 }
 export function makeWorld(scene, terrain, kit, { low = false } = {}) {
   const known = seen.get(kit) || seen.set(kit, new Map()).get(kit), key = terrain.mountain?.id || 'own'; if (!known.has(key)) { while (known.size > (isLean() ? 0 : 2)) known.delete(known.keys().next().value); known.set(key, makeRange(terrain, kit)); }
+  BEHIND.value = BACK[key] || BACK['x-games'];
   const range = known.get(key), place = range.waiting ? { ...range.S, city: false } : range.S; if (range.waiting) known.delete(key); kit = { ...kit, near: range.near, far: range.far, nearMap: range.nearMap || kit.nearMap, farMap: range.farMap || kit.farMap }; // a true place that has not arrived yet: await loadPlace(id, kit) from places.js before building
   const t = terrain, group = new THREE.Group(), ground = groundOf(t, kit.near), sun = bakeSun(t, ground), B = t.bounds; scene.add(group);
   const add = (geo, mat, opt = {}) => { const m = new THREE.Mesh(geo, mat); Object.assign(m, opt); m.matrixAutoUpdate = false; group.add(m); return m; };

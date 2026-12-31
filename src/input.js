@@ -44,7 +44,7 @@ function value(p, code, low) { // one control of a raw controller, 0 to 1
 }
 const SAVED = 'video-part-pads', readSaved = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
 const dead = (v, d = 0.14) => (Math.abs(v) < d ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - d) / (1 - d), 1.35));
-export function makeInput(target, onPress, onPad = () => {}, { touch = null, hand = false } = {}) {
+export function makeInput(target, onPress, onPad = () => {}, { touch = null, hand = false, riding = () => false } = {}) { // riding: a ride is going on this moment, so the browser keeps its hands off the game's keys
   let own = {}; try { own = JSON.parse(localStorage.getItem('video-part-keys')) || {}; } catch { /* storage may be blocked */ } let map = keyMap(own), letters = null, words = null, catching = null; const HELD = {}, tells = {};
   const wire = () => { words = null; for (const o of [HELD, tells]) for (const k in o) delete o[k]; const put = (code, id) => { if (id in DOES) HELD[code] = DOES[id]; else tells[code] = TELLS[id]; }; for (const id in map) put(map[id], id); for (const code in ALSO) if (HELD[code] === undefined && !tells[code]) put(code, ALSO[code]); }; wire();
   const spell = () => { if (words) return words; const w = (id) => keyWord(map[id], letters); return (words = { ...NAMES.keys, pop: w('pop'), spinR: w('spinR'), spinL: w('spinL'), grab: w('grab'), indy: w('indy'), tail: w('tail'), nose: w('nose'), mute: w('mute'), stale: w('stale'), tweak: w('tweak'), pump: map.tweak === 'ShiftLeft' && HELD.KeyV === 'tweak' ? 'Shift or V' : w('tweak'), butter: `${w('spinL')} or ${w('spinR')}`, japan: w('japan'), melon: w('melon'), rocket: w('rocket'), crail: w('crail'), special: w('special'), turn: `${w('left')} and ${w('right')}`, slash: `${w('brake')} and a turn`, flip: w('brake'), tuck: w('tuck'), brake: w('brake'), left: w('left'), right: w('right'), rewind: w('rewind'), pause: w('pause'), retry: w('retry'), look: w('look') }); };
@@ -57,7 +57,8 @@ export function makeInput(target, onPress, onPad = () => {}, { touch = null, han
   target.addEventListener('keydown', (e) => {
     if (catching) { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const go = catching; catching = null; go(e.code === 'Escape' ? null : e.code); return; }
     if (/^(Meta|OS)/.test(e.code)) { down.clear(); grab = 0; } // a Mac never says a key came up while Command is down
-    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; only = false; use('keys');
+    if (typing(e)) return; const extra = e.metaKey || e.ctrlKey || e.altKey;
+    if (extra && (!riding() || HELD[e.code] === undefined && !tells[e.code] && !/^Arrow/.test(e.code))) return; if (extra) { e.preventDefault(); if (e.metaKey || HELD[e.code] === undefined) return; } /* Ctrl lies under Shift, and Alt beside the jump: hit in its place, the board did not turn and the browser came up to save the page or load it again. Command only keeps the browser out: a Mac never says that such a key came up */ only = false; use('keys');
     const k = HELD[e.code]; if (k !== undefined) { down.add(e.code); if (typeof k === 'number') grab = k; if (typeof k === 'number' || k === 'crouch') rightAt = performance.now(); if (e.target === document.body || !/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)) e.preventDefault(); }
     const slip = /^Key[MN]$/.test(e.code) && k === undefined && (performance.now() - rightAt < 500 || [...down].some((c) => typeof HELD[c] === 'number' || HELD[c] === 'crouch')); /* M and N lie between the jump and the grabs: hit along with one of them, nobody meant the music */ if (!e.repeat && !slip) onPress(tells[e.code] || (k !== undefined && /^Key[BCFGHMNPRU]$/.test(e.code) ? 'Held' : /^Key[BPR]$/.test(e.code) ? 'None' : e.code), e);
   });
@@ -76,8 +77,8 @@ export function makeInput(target, onPress, onPad = () => {}, { touch = null, han
   }
   // A worn stick rests off centre. Whatever it says while nobody could be holding it that still becomes its middle.
   const rests = new Map(); function settle(p, now) {
-    const key = `${p.index ?? 0} ${p.id}`; let q = rests.get(key); if (!q) rests.set(key, q = { mid: [0, 0, 0, 0], at: [0, 0, 0, 0], was: [0, 0, 0, 0], out: { id: p.id, connected: true, buttons: p.buttons, axes: [0, 0, 0, 0] } }); q.out.buttons = p.buttons;
-    for (let i = 0; i < 4; i++) { const v = Number.isFinite(p.axes[i]) ? p.axes[i] : 0; if (Math.abs(v - q.was[i]) > 0.012 || Math.abs(v) > 0.3) { q.was[i] = v; q.at[i] = now; } else if (now - q.at[i] > 2500) q.mid[i] = v; const m = q.mid[i], d = v - m; q.out.axes[i] = Math.max(-1, Math.min(1, d / (1 - Math.abs(m) * Math.sign(d) * Math.sign(m || 1)))); } return q.out;
+    const key = `${p.index ?? 0} ${p.id}`; let q = rests.get(key); if (!q) rests.set(key, q = { first: [0, 1, 2, 3].map((i) => (Math.abs(p.axes[i]) > 0.5 ? p.axes[i] : 0)), mid: [0, 0, 0, 0], at: [0, 0, 0, 0], was: [0, 0, 0, 0], out: { id: p.id, connected: true, buttons: p.buttons, axes: [0, 0, 0, 0] } }); q.out.buttons = p.buttons;
+    for (let i = 0; i < 4; i++) { const v = Number.isFinite(p.axes[i]) ? p.axes[i] : 0; if (Math.abs(v - q.was[i]) > 0.012 || Math.abs(v) > 0.3) { q.was[i] = v; q.at[i] = now; } else if (now - q.at[i] > 2500) q.mid[i] = v; if (q.first[i]) { if (Math.abs(v - q.first[i]) > 0.05) q.first[i] = 0; else { q.out.axes[i] = 0; continue; } } /* a pedal or a throttle rests at one end: until it moves, nobody is holding it */ const m = q.mid[i], d = v - m; q.out.axes[i] = Math.max(-1, Math.min(1, d / (1 - Math.abs(m) * Math.sign(d) * Math.sign(m || 1)))); } return q.out;
   }
   const active = (q) => q.buttons.some((e) => e.value > 0.5) || q.axes.slice(0, 4).some((v) => Math.abs(v) > 0.4), motor = (k, f) => { try { f()?.catch?.(() => {}); return true; } catch { return false; } };
   function poll(now) {

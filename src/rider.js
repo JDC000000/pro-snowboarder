@@ -1,7 +1,7 @@
 // The rider: one body in simulated clothes, skinned to 17 bones, posed by maths from one snapshot of the ride.
 // Board space: +z nose, +y up. A regular rider faces -x (right of travel); goofy is the mirror image.
 import * as THREE from 'three'; import { makePlait } from './plait.js';
-import { outdoors } from './shade.js'; import { isLean, picture } from './files.js';
+import { outdoors, painted } from './shade.js'; import { isLean, picture } from './files.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const THIGH = 0.421, SHIN = 0.382, UARM = 0.258, FARM = 0.242, HAND = 0.075, ARM = UARM + FARM + HAND * 0.6, REACH = ARM - 0.035, TORSO = 0.474, STANCE = 0.288, ANKLE = 0.165, GRABS = 18, SHIFTY = 17, ST = 24; // ST: numbers in one snapshot. A tape without the last two (pump, press) leaves them at 0
@@ -181,7 +181,7 @@ function cloth(o, e, uniforms) {
   mat.onBeforeCompile = (s) => { base(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aPat; varying vec4 vPat; ${FOLD.replace('uniform float uWind;', '')}`);
     s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;'); if (e.light) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `${e.light}\n#include <opaque_fragment>`); };
-  mat.customProgramCacheKey = () => JSON.stringify(['kit', e]); return mat;
+  mat.customProgramCacheKey = () => JSON.stringify(['kit', e]); return painted(mat, 'kit');
 }
 
 // The six printed bases on one sheet, fetched when a rider is first made; half the size on light machines. Until it is here the plain ground shows.

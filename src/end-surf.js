@@ -1,7 +1,7 @@
 // The crowd surfing: up a stack of beer crates and a loudspeaker, off the top like a swan, and down onto forty hands. They pass him along over their heads, on his back, then on his belly, front crawl, a high five on the way.
 // Then they throw him up in the air, slide a blow-up flamingo in under him, and he rides the crowd like a wave, with a pint. Everything is worked out from the act's clock and the beat alone.
 // Places are metres from the middle of his crowd: x across the hill, the way he dives; z down it. The lens is uphill, at -z.
-import * as THREE from 'three'; import { ACT, POSE, st, arm, leg, blend, ss, mix, clamp, V, TAU, fr } from './finale-acts.js'; import { crowdGeo, crowdMat, crewBones, grown, SHEETS } from './people.js'; import { CLIPS } from './party-crowd.js'; import { outdoors } from './shade.js';
+import * as THREE from 'three'; import { ACT, POSE, st, arm, leg, blend, ss, mix, clamp, V, TAU, fr } from './finale-acts.js'; import { crowdGeo, crowdMat, crewBones, grown, SHEETS } from './people.js'; import { CLIPS } from './party-crowd.js'; import { outdoors, painted } from './shade.js';
 const sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max, min = Math.min, PI = Math.PI, both = (f) => [f(1), f(-1)], UP = V(0, 1, 0), FWD = V(0, 0, 1), up01 = (b) => 0.5 + 0.5 * cos(TAU * b);
 
 // ---- when: seconds of the act's clock. C: caught ----
@@ -88,7 +88,7 @@ function stack() {
   for (const [y, r] of [[c[1] - 0.76, 0.30], [c[1] - 0.24, 0.16]]) { L.add(new THREE.TorusGeometry(r, 0.03, 8, 28), 0x8c919c, c[0] + 0.05, y, -0.56).add(new THREE.CylinderGeometry(r * 0.95, r * 0.45, 0.06, 26, 1, true), 0x2b2d34, c[0] + 0.05, y, -0.545, -PI / 2).add(egg(r * 0.46, r * 0.46, 0.04, 14, 8), 0x50545e, c[0] + 0.05, y, -0.55); L.add(new THREE.CircleGeometry(r * 0.96, 26), 0x222329, c[0] + 0.05, y, -0.553, 0, PI); }
   return L.geo((x, y) => 0.55 + 0.45 * ss(-0.1, 0.5, y));
 }
-export const rubber = (rough) => outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, side: THREE.DoubleSide }), { uniforms: { uSunK: { value: 1 }, uWind: { value: 0 } } });
+export const rubber = (rough) => painted(outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, side: THREE.DoubleSide }), { uniforms: { uSunK: { value: 1 }, uWind: { value: 0 } } }), 'thing');
 
 // ---- the crowd that carries him: the party's own people (party-crowd.js), but each with a row of the dance sheet to himself, written anew for every picture, so their hands can be just where he is ----
 // role h: under him; d: dances round it; p: the one who slaps his hand and throws him the pint
