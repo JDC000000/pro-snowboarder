@@ -34,3 +34,5 @@ export const BAND_AT = { bike: [6.12, 7.62], tub: [6.92, 8.42], surf: [6.49, 8.0
 export const bandLook = (ending, w) => { const q = BAND_AT[ending]; return q && w >= q[0] && w < q[1] ? (w - q[0]) / (q[1] - q[0]) : -1; }; // how far through it, or -1
 // Metres from the middle of the stage (x across the party, up over the boards, z down the hill): the lens, first and last, what it looks at, and the name on its balloons.
 export const BAND_EYE = { from: [[5.1, 2.5, -13.1], [4.8, 2.3, -12.3]], at: [[0.50, 3.62, 0], [0.45, 3.57, 0]], fov: 54, name: [2.86, 4.4, -5.34, 2.25, -0.30] };
+// On an upright phone, how far down the picture his head begins: under the score and the line for the thumb. The two who talk sit below him then (host.js), so he may fill the rest.
+export const HEAD = 0.24;
