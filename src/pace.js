@@ -36,9 +36,9 @@ export function makeView() {
 // Frames a second, and the slowest one in a hundred, over the last ten seconds.
 export function makeMeter(N = 600) { const ring = new Float32Array(N), l = new Float32Array(N); let n = 0; return { add(ms) { if (ms > 0 && ms < 2000) ring[n++ % N] = ms; }, reset() { n = 0; }, read() { const m = Math.min(n, N); if (!m) return { fps: 0, low: 0 }; let sum = 0; const from = Math.max(0, n - 60); for (let i = from; i < n; i++) sum += ring[i % N]; l.fill(0); for (let i = 0; i < m; i++) l[i] = ring[i]; l.sort(); const k = Math.max(1, Math.round(m / 100)); let w = 0; for (let i = 0; i < k; i++) w += l[N - 1 - i]; return { fps: Math.round(1000 * (n - from) / sum), low: Math.round(1000 * k / w) }; } }; }
 
-// The three pictures. pixels: the most drawn before the picture is enlarged to the window, screen: how fine the window itself may be.
+// The three pictures. pixels: the most drawn before the picture is enlarged to the window, screen: how fine the window itself may be, party: the same at a good phone's party.
 // Full depends on the card (gauge() below): 2560 x 1440 on a good one and wherever it could not be told, 1920 x 1200 on a plain laptop. Slow frames bring it down from there, never under three quarters of the width.
-let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0 }, full: { name: 'Full', get pixels() { return power > 3000 ? 4.2e6 : power > 1400 ? 3.7e6 : power > 0 && power < 500 ? 2.1e6 : 3.2e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
+let power = 0; export const PICTURE = { light: { name: 'Light', pixels: 1.1e6, screen: 1, samples: 0, party: 1.75 }, full: { name: 'Full', get pixels() { return power > 3000 ? 4.2e6 : power > 1400 ? 3.7e6 : power > 0 && power < 500 ? 2.1e6 : 3.2e6; }, screen: 2, samples: 4 }, max: { name: 'Max', pixels: 8.3e6, screen: 2, samples: 4 } };
 export const SCALES = [1, 0.93, 0.86, 0.79, 0.73, 0.67];
 // Chooses how large the picture is drawn. It goes down after about two seconds of slow frames (one when they are very slow), only at a calm moment, by as much as is needed in one go. A size that was too slow is not tried again.
 // Where the card can say how long it worked (makeTimer below) it goes down before the first picture comes late, leaves the size alone when the wait is not the card's fault, and comes back up one size at a time once there has been room for three windows on end.
@@ -49,7 +49,7 @@ export function makeScaler(at = 0, { least = 0.73 } = {}) {
   let i = at, n = 0, took = 0, fell = 0, slow = 0, from = 0, before = at, base = 60, bad = 0, good = 0, ups = 0, due = -1, top = 0, roomy = 0, rest = 0, wait = 9, rose = false, idle = 0; const fails = new Uint8Array(SCALES.length); const ring = new Float64Array(240), card = new Float64Array(240); let nc = 0; const mid = (l, m, k) => l[Math.floor((m - 1) * k)];
   return {
     get scale() { return SCALES[i]; }, get held() { return base === 30; }, get weak() { return bad >= 5; }, get easy() { return good >= 40; },
-    set(k) { i = SCALES.findIndex((q) => q <= k + 1e-6); if (i < 0 || i > END) i = END; n = nc = took = slow = 0; due = -1; return SCALES[i]; },
+    set(k, anew) { if (anew) { fell = ups = top = 0; fails.fill(0); } i = SCALES.findIndex((q) => q <= k + 1e-6); if (i < 0 || i > END) i = END; n = nc = took = slow = 0; due = -1; return SCALES[i]; },
     step(dt, { calm = true, riding = true, gpu = 0 } = {}) { // seconds since the last picture, and what the card needed for one, in thousandths, 0 when it cannot say; answers a new scale, or 0
       if (!(dt > 0) || dt > 0.25) return 0; if (n < 240) ring[n++] = dt; took += dt; if (gpu > 0 && nc < 240) card[nc++] = gpu;
       if (n >= 60 || (took > 1.1 && n >= 16)) {

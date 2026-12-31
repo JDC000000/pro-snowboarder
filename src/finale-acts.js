@@ -3,6 +3,15 @@
 import * as THREE from 'three'; import { BIKE, RAMP, rampAt, turned } from './dirtbike.js';
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max, min = Math.min, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, fr = (x) => x - Math.floor(x), wrap = (x) => x - TAU * Math.round(x / TAU);
 
+// ---- a picture made to measure, for an upright screen: whoever it is about stands from `head` to `base` (parts of the picture's height from its top) and at `x` across it ----
+// p: the lowest point of him that counts, in the world; tall: metres from there to the top of his head; dir: which way over the ground from him to the lens; up: how high the lens is above p; fov: of the height. ground(x, z): the lens stays above the snow.
+export function framed({ p, tall, dir, up = 1, head = 0.38, base = 0.95, x = 0.5, fov = 40, aspect = 0.46, ground = null }) {
+  const t = Math.tan(fov * Math.PI / 360), l = Math.hypot(dir[0], dir[1]) || 1, dx = dir[0] / l, dz = dir[1] / l, a1 = Math.atan(t * (1 - 2 * head)), a0 = Math.atan(t * (1 - 2 * base)), h = tall / Math.tan(a1 - a0); let D = 4, c = up;
+  for (let i = 0; i < 3; i++) { D = (h + Math.sqrt(Math.max(0, h * h + 4 * c * (tall - c)))) / 2; if (!ground) break; c = Math.max(up, ground(p[0] + dx * D, p[2] + dz * D) + 0.42 - p[1]); }
+  const pitch = Math.atan(-c / D) - a0, q = Math.atan((2 * x - 1) * t * aspect / Math.cos(pitch)), cq = Math.cos(q), sq = Math.sin(q), fx = -dx * cq - dz * sq, fz = -dz * cq + dx * sq, from = [p[0] + dx * D, p[1] + c, p[2] + dz * D];
+  return { from, to: [from[0] + fx * 4, from[1] + Math.tan(pitch) * 4, from[2] + fz * 4], fov };
+}
+
 // ---- when things happen, in seconds of the act after he has stopped ----
 export const ACT = { hop: 0.58, land: 0.86, kick: 0.94, plant: 1.40, grab: 1.50, rip: 2.00, hero: 2.56, run: 3.08, cut: 3.52, end: 1e3 };
 // The act's own clock: with the clothes in the air time runs slower for a moment, let in and let out softly. It never stands still.
