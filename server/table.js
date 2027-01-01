@@ -79,7 +79,13 @@ export function after(old, day, now) {
   const l = order(old.riders), seen = (q) => (now - noonOf(q.seen)) / DAY < OPEN.keep, zones = {}; for (const z of BOARDS) { const q = l.filter((o) => o.best[z]).sort((a, b) => b.best[z][0] - a.best[z][0] || a.best[z][2] - b.best[z][2])[0]; if (q) zones[z] = { name: q.name, points: q.best[z][0] }; }
   return { riders: [], news: [], rev: 0, held: [...l.map((q) => ({ name: q.name, key: q.key, seen: day })), ...(old.held || [])].filter(seen).slice(0, OPEN.held), last: l[0] && totalOf(l[0]) ? { day, top: l.filter(totalOf).slice(0, 3).map((q) => ({ name: q.name, total: totalOf(q) })), zones } : null };
 }
-export const standing = (w, f, now) => ({ code: w.code, day: w.day, opens: w.opens, closes: w.closes, now, rev: f?.rev | 0, ...(w.open && { last: f?.last || null }), riders: order(f?.riders || []).map((q) => ({ name: q.name, total: totalOf(q), best: Object.fromEntries(Object.entries(q.best).map(([z, b]) => [z, b.slice(0, 2)])) })), news: (f?.news || []).filter((q) => q.at > Math.min(now, w.closes) - DAY) });
+// More riders for everybody's first week, from the setting BOARD_MORE: [[name, { zone: [points, trick] }]]. Shown, never filed. A name somebody rides under stays his.
+export function guests(w, riders, text = process.env.BOARD_MORE) {
+  if (!text || !w.first) return riders; try {
+    const own = new Set(riders.map((q) => key(q.name))), at = w.opens + DAY; return [...riders, ...JSON.parse(text).slice(0, 20).map(([n, best]) => ({ name: cleanName(n), at, best: Object.fromEntries(BOARDS.filter((z) => whole(best?.[z]?.[0], 1, TOP)).map((z) => [z, [best[z][0], String(best[z][1] || '').slice(0, 48), at]])) })).filter((q) => q.name && !own.has(key(q.name)))];
+  } catch { return riders; }
+}
+export const standing = (w, f, now) => ({ code: w.code, day: w.day, opens: w.opens, closes: w.closes, now, rev: f?.rev | 0, ...(w.open && { last: f?.last || null }), riders: order(guests(w, f?.riders || [])).map((q) => ({ name: q.name, total: totalOf(q), best: Object.fromEntries(Object.entries(q.best).map(([z, b]) => [z, b.slice(0, 2)])) })), news: (f?.news || []).filter((q) => q.at > Math.min(now, w.closes) - DAY) });
 
 // The answers. store: { read(id) -> { file, tag } , write(id, file, tag) -> true, or false when someone else was first }. Returns [status, body, seconds it may be kept by the network].
 export function makeTable(store, clock = Date.now) {
