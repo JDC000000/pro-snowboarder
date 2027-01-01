@@ -252,22 +252,22 @@ export function clear(home, side, x, z) {
 }
 
 // On an upright phone: he fills the picture from his head to his boots, the name over him, the edge of the boards below
-function onPhone(w, h, f, e) {
+function onPhone(w, h, f, e, near) {
   const s = hero(w, 0), P = (x, y, z) => f.at(x, y, z).toArray(), way = (a, b) => { const p = P(...a), q = P(...b); return [q[0] - p[0], q[2] - p[2]]; }, fit = (cut, p, o) => ({ ...h.fit({ p: P(...p), ...o }), exact: true, cut }), jolt = (at, k, d = 6) => { const u = w - at; return u > 0 && u < 0.6 ? k * Math.exp(-d * u) * sin(u * 68) : 0; };
   if (w < CUT1) { const a = ss(C, CUT1, w), p = [e * s.x, max(-0.55, s.y - 0.6 * s.snow) + 0.16 * a, s.z]; return fit(1, p, { tall: 1.8, dir: way(p, [e * (0.2 - 0.5 * a), 0, 3.4]), up: 0.8, head: HEAD, base: mix(0.86, 0.92, a), x: 0.52, fov: 44 }); }
   if (w < CUT2) { const a = ss(CUT1, T.stop, w), g = ss(T.grab - 0.35, T.grab, w), p = [e * s.x * mix(1, 0.85, a), 0.9 * max(0, s.y), AT[1]]; return fit(2, p, { tall: mix(1.30, 1.36, g), dir: way(p, [e * mix(-0.5, -0.55, a), 0, 5]), up: 0.45, head: 0.28, base: 0.88, x: mix(0.52, 0.40, a), fov: 40 }); }
   if (w < CUT3) { const a = ss(CUT2, T.big, w), g = ss(T.big, T.leap + 0.2, w) * ss(T.home + 0.7, T.home + 0.1, w), p = [0, 1.05 * s.y, AT[1]]; return fit(3, p, { tall: 1.72, dir: way(p, [e * -0.55, 0, 5]), up: 0.42, head: mix(HEAD, 0.27, g), base: mix(0.90, 0.86, g) + jolt(T.big, 0.02, 7), x: 0.42, fov: 42 }); }
   if (w < CUT4) { const a = (w - CUT3) / (CUT4 - CUT3), p = [0, 0.42, AT[1]]; return fit(4, p, { tall: 1.30, dir: way(p, [0.75 - 0.45 * a, 0, 5]), up: 0.8, head: HEAD, base: 0.90, x: 0.38, fov: 38 }); }
-  const d = 0.40 * sin((w - CUT4) * 0.22), g = ss(SMASH.up, T.again - 0.1, w), p = [0, 0, AT[1]], j = jolt(T.again, 0.025); return fit(5, p, { tall: 1.74, dir: way(p, [e * 0.10 + d, 0, 5]), up: 0.5, head: mix(HEAD, 0.27, g) + j, base: 0.91 + j, x: 0.42, fov: 42 });
+  const d = 0.40 * sin((w - CUT4) * 0.22), g = ss(SMASH.up, T.again - 0.1, w), p = [0, 0, AT[1]], j = jolt(T.again, 0.025); return fit(5, p, { tall: 1.74, dir: way(p, [e * 0.10 + d, 0, 5]), up: near ? 0.1 : 0.5 /* he looks down at his strings: from lower there is his face */, head: mix(HEAD, 0.27, g) + j, base: 0.91 + j, x: 0.42, fov: 42 });
 }
 // ---- the pictures: the slide, the chord, the hands on the neck, and the one that stays ----
 export function shot(w, info, h) {
   const e = info.side < 0 ? -1 : 1, f = floorOf(info.W, info.spots.home, e), P = (x, y, z) => f.at(x, y, z).toArray(), t = h.tall, k = h.far, still = h.still || h.card, now = info.now;
-  if (h.phone && !still) return onPhone(w, h, f, e);
+  if (h.phone && !still) return onPhone(w, h, f, e, info.near);
   if (!still && w < CUT1) { const s = hero(w, 0), a = ss(C, CUT1, w); return { from: P(e * (0.10 - 0.25 * a), 0.92, 1.38), to: P(e * s.x, max(-0.1, now.y - f.y) + mix(0.62, 1.12, a), s.z), fov: mix(36, 50, a) + (t ? 4 : 0), cut: 1 }; } // from the boards, as he comes at the lens
   if (!still && w < CUT2) { const s = hero(w, 0), a = ss(CUT1, T.stop, w), g = ss(T.grab - 0.35, T.grab, w); return { from: P(e * mix(-0.5, -0.55, a), 0.60, mix(5.0, 4.8, a) * k), to: P(e * s.x * 0.85, 0.80 + 0.22 * g, 0.5), fov: 38, cut: 2 }; }
   if (!still && w < CUT3) { const a = ss(CUT2, T.big, w), g = ss(T.big, T.leap + 0.3, w), q = w - T.big, j = q > 0 && q < 0.5 ? 0.05 * Math.exp(-7 * q) * sin(q * 70) : 0; return { from: P(e * -0.55, 0.40, (mix(4.95, 4.45, a) + 0.75 * g) * k), to: P(0.08, 1.08 + j + 0.30 * g + (t ? 0.15 : 0), 0.4), fov: 42, cut: 3 }; }
   if (!still && w < CUT4) { const a = (w - CUT3) / (CUT4 - CUT3); return { from: P(0.75 - 0.45 * a, 1.18, 3.15 * k), to: P(0.10, 1.10, AT[1]), fov: 37, cut: 4 }; }
   const d = still ? 0 : sin((w - CUT4) * 0.22), z = still ? 0 : ss(CUT4, CUT4 + 2.6, w); { const u = w - T.again, g = still ? 0 : ss(SMASH.up, T.again - 0.1, w), j = !still && u > 0 && u < 0.6 ? 0.07 * Math.exp(-6 * u) * sin(u * 66) : 0; if (g > 0) return { from: P(e * 0.10 + 0.40 * d, mix(0.95 - 0.35 * z, 0.62, g), (5.0 - (t ? 0.5 : 1.0) * z + (t ? 0.2 : 0.35) * g) * k), to: P(mix(t ? 0.12 : 0.16, t ? 0.10 : 0.26, g), mix(t ? 1.30 : 1.12, t ? 1.86 : 1.60, g) + j, 0.3), fov: t ? 41 : 40, cut: 5 }; }
-  return { from: P(e * 0.10 + 0.40 * d, 0.95 - 0.35 * z, (5.0 - (t ? 0.5 : 1.0) * z) * k), to: P(t ? 0.12 : 0.16, t ? 1.30 : 1.12, 0.3), fov: t ? 41 : 38, cut: 5 };
+  return { from: P(e * 0.10 + 0.40 * d, info.near ? 0.45 : 0.95 - 0.35 * z, (5.0 - (t ? 0.5 : 1.0) * z) * k), to: P(t ? 0.12 : 0.16, t ? 1.30 : 1.12, 0.3), fov: t ? 41 : 38, cut: 5 };
 }
