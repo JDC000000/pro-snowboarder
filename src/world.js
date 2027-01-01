@@ -207,7 +207,7 @@ export function makeSky() {
       c += stars(d) * 0.55 * smoothstep(0.18, 0.6, y) * (1.0 - uEnv) * smoothstep(0.62, 0.35, m); vec2 uv = vec2(atan(d.x, d.z), asin(clamp(d.y, 0.0, 1.0))); c += vec3(0.75, 0.92, 1.15) * uEnv * smoothstep(0.55, 0.95, s) * 3.2; return mix(c, hazeCol(d), exp(-y * 9.0) * 0.6); }
     void main(){ vec3 d = normalize(vD), c; float s = dot(d, uSunDir); if (uSky < 0.5) c = sunset(d, s); else { c = uSky < 1.5 ? bluebird(d, s) : uSky < 2.5 ? storm(d, s) : uSky < 3.5 ? night(d, s) : uSky < 4.5 ? dawn(d, s) : uSky < 5.5 ? clearing(d, s) : uSky < 6.5 ? dusk(d, s) : floodlit(d, s); if (d.y < 0.0) c = mix(hazeCol(d), (skylight(vec3(0.0, 1.0, 0.0)) + uSunCol * 0.30) * 0.92, smoothstep(-0.12, -0.45, d.y)); if (uSky > 2.5 && uSky < 3.5 || uSky > 6.5) c *= 1.0 + 1.3 * uEnv; }
       c = mix(c, hazeCol(d) * (uSky > 2.5 && uSky < 3.5 || uSky > 6.5 ? 1.0 + 1.3 * uEnv : 1.0), exp(-max(d.y, 0.0) * 42.0)); // where the land ends the sky begins in the same colour
-      if (uPaint > 0.0 && uEnv < 0.5) { float v = pTone(c) * 0.62 + 0.38 * (0.62 - 0.55 * smoothstep(0.0, 0.7, max(d.y, 0.0))); vec3 q = pBack(pStep(v, 6.0)); c = mix(c, mix(q, c, 0.10) + max(c - 6.0, 0.0), uPaint); } // the sky in five or six flat washes of the one colour, the clouds as shapes cut out of it
+      if (uPaint > 0.0 && uEnv < 0.5) { float v = pTone(c) * 0.62 + 0.38 * (0.62 - 0.55 * smoothstep(0.0, 0.7, max(d.y, 0.0))); vec3 q = pBack(pStep(v, 6.0)); c = mix(c, mix(q, c, 0.02) + max(c - 6.0, 0.0), uPaint); } // the sky in five or six flat washes of the one colour, the clouds as shapes cut out of it
       gl_FragColor = vec4(c, 1.0); }` }));
   m.renderOrder = 10; m.frustumCulled = false; return m;
 }
