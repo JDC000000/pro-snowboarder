@@ -4,7 +4,7 @@ const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 export const paintAt = (since) => ss(0, 0.9, since); // since: seconds since the finish line, far below nothing before it
 export const BEHIND = { value: [0.1, 0.2, 0.5] }; // the colour of the zone being ridden, for every material (world.js sets it)
 // What stands behind the party in each zone: one bold colour, light at the snow and deep at the top of the sky, linear light
-export const BACK = { 'x-games': [0.10, 0.12, 0.55], seymour: [0.62, 0.10, 0.36], callahan: [0.05, 0.42, 0.44], 'peak-chair': [0.10, 0.45, 0.60], backcountry: [0.05, 0.36, 0.25] };
+export const BACK = { 'x-games': [0.10, 0.12, 0.55], seymour: [0.62, 0.10, 0.36], callahan: [0.05, 0.42, 0.44], 'peak-chair': [0.10, 0.45, 0.60], backcountry: [0.05, 0.345, 0.31] };
 // The brush, for any shader that also has AIR_GLSL. Every step is as wide as a pixel at its edge, so it neither shimmers nor shows stairs.
 export const PAINT_GLSL = /* glsl */`uniform float uPaint; uniform vec3 uBack;
 float pLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }

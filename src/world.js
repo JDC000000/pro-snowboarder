@@ -23,7 +23,7 @@ const SOFT_CUT = /* glsl */`if (uPaint > 0.0) { vec2 T = directionalLightShadows
   i = floor(g); f = g - i; vec2 h = 1.0 - f; wx = vec4(h.x * h.x * h.x, 4.0 - 6.0 * f.x * f.x + 3.0 * f.x * f.x * f.x, 4.0 - 6.0 * h.x * h.x + 3.0 * h.x * h.x * h.x, f.x * f.x * f.x) / 6.0; wy = vec4(h.y * h.y * h.y, 4.0 - 6.0 * f.y * f.y + 3.0 * f.y * f.y * f.y, 4.0 - 6.0 * h.y * h.y + 3.0 * h.y * h.y * h.y, f.y * f.y * f.y) / 6.0; const int N = 4;
   #endif
   for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) s += wx[x] * wy[y] * step(z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], (i + vec2(float(x), float(y)) - 0.5) / T))); return vec2(s, far); }`;
-const FAR_PAINT = (from, to) => `if (uPaint > 0.0) o = mix(o, pBack(pStep(pTone(o) * 0.86, 4.0)), uPaint * 0.90 * smoothstep(${from}, ${to}, distance(vPos, cameraPosition)));`;
+const FAR_PAINT = (from, to) => `if (uPaint > 0.0) o = mix(o, pBack(pStep(pTone(o) * 0.86, 4.0)), uPaint * 0.97 * smoothstep(${from}, ${to}, distance(vPos, cameraPosition)));`;
 export function makeMat(o) {
   const m = plainMat(o), swap = (a, b) => { const s = m.fragmentShader.replace(a, () => b); if (s === m.fragmentShader) throw new Error('the paint does not fit the snow'); m.fragmentShader = s; };
   swap('uniform vec3 uWho; uniform vec4 uRush', `${PAINT_GLSL} uniform vec3 uWho; uniform vec4 uRush`);
